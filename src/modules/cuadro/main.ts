@@ -2237,7 +2237,7 @@ function aviso3904(x){
 const LS_REGLAS='essa_reglas_dup';
 const REGLAS_DEF={
   v:1, dias:8, simil:85,
-  base:{idCorreo:true, contenido:true, parrafo:true, cuenta:true, remAsunto:true, reenvio:true, doc:true, correoSimil:true, simil:true},
+  base:{idCorreo:true, contenido:true, parrafo:true, cuenta:true, remAsunto:true, reenvio:true, doc:true, correoExacto:true, correoSimil:true, simil:true},
   listas:{ correosIncl:[], correosExcl:[], cuentasIncl:[], cuentasExcl:['1434245','1434248','1234','12345'],
            nombresIncl:[], nombresExcl:[], palabrasIncl:[], palabrasExcl:['cordial saludo','atentamente','buenos dias','buenas tardes'],
            docsIncl:[], docsExcl:[], dominiosIncl:[], dominiosExcl:[], asuntosIncl:[], asuntosExcl:[],
@@ -2330,14 +2330,23 @@ function docsTexto(t){
     if(n.length>=6&&n.length<=11&&!/^(\d)\1+$/.test(n)) out.add(n); }
   return out;
 }
+/* Factura genérica que aparece en muchas solicitudes y no identifica un caso. */
+const FACTURA_GEN='254709455';
+function facturasDe(t){
+  const s=sinTilde(String(t||'')), out=new Set();
+  const re=/\bfactura\s*(?:n(?:o|ro|umero)?\.?\s*|n[º°]?\s*|#\s*)?[:.#-]?\s*(\d{3,})/g;
+  let m; while((m=re.exec(s))){ const n=m[1].replace(/\D/g,''); if(n.length>=3) out.add(n); }
+  return out;
+}
 function clavesDup(d){
   const t=String(d.contenido||''), basura=n=>/^(\d)\1+$/.test(n)||/^0+$/.test(n);
-  const ids=new Set(), pars=new Set(), ctas=new Set(), mails=new Set();
+  const ids=new Set(), pars=new Set(), ctas=new Set(), ctasTodas=new Set(), mails=new Set();
   (t.match(/\bID\s+(\d{3,})/ig)||[]).forEach(m=>ids.add(m.replace(/\D/g,'')));
   parrafos(t).forEach(p=>pars.add(p));
-  (d.cuentas||[]).forEach(x=>{ const n=ctaNorm(x); if(n.length>=3&&!basura(n)&&!RD.ctaEx.has(n)) ctas.add(n); });
-  const mailOk=e=>!/essa\.com\.co$/.test(e)&&!RD.corEx.has(e)&&!RD.domEx.has(domDe(e));
-  (t.toLowerCase().match(/[\w.+-]+@[\w-]+\.[\w.]+/g)||[]).forEach(e=>{ e=e.replace(/[.,;]+$/,''); if(mailOk(e)) mails.add(e); });
+  (d.cuentas||[]).forEach(x=>{ const n=ctaNorm(x); if(n.length>=3&&!basura(n)){ ctasTodas.add(n); if(!RD.ctaEx.has(n)) ctas.add(n); } });
+  /* Los correos .gov.co son buzones institucionales: nunca relacionan radicados. */
+  const mailOk=e=>!/essa\.com\.co$/.test(e)&&!/\.gov\.co$/.test(e)&&!RD.corEx.has(e)&&!RD.domEx.has(domDe(e));
+  (t.toLowerCase().match(/[\w.+-]+@[\w-]+\.[\w.]+/g)||[]).forEach(e=>{ e=e.replace(/[.,;]+$/,'').toLowerCase(); if(mailOk(e)) mails.add(e); });
   const docs=docsTexto(t); (d.ceds||[]).forEach(c=>{ const n=docNorm(c); if(n.length>=6&&!basura(n)) docs.add(n); });
   [...docs].forEach(n=>{ if(RD.docEx.has(n)||RD.docEx.has(docNorm(n))) docs.delete(n); });
   const pc=partesCorreo(t), rem=(pc.rem&&mailOk(pc.rem))?pc.rem:'';
@@ -2354,8 +2363,9 @@ function clavesDup(d){
   /* Fuera de la búsqueda: radicado excluido, ruta excluida o ruta fuera de las incluidas. */
   const fuera=RD.radEx.has(rad) || (ruta&&RD.rutEx.some(x=>ruta.includes(x))) || (RD.rutIn.length>0 && !RD.rutIn.some(x=>ruta.includes(x)));
   const grupos=new Set(); RD.radGr.forEach((g,i)=>{ if(g.has(rad)) grupos.add(i); });
-  return {ids,pars,ctas,mails,docs,rem,asunto:(!asuEx&&pc.asunto.split(' ').length>=4)?pc.asunto:'',asuL,reenvio:pc.reenvio,
-    sim, simTok:tokSimil(sim), sol, pals, mun, ruta, fuera, grupos,
+  const facturas=facturasDe(t);
+  return {ids,pars,ctas,ctasTodas,mails,docs,rem,asunto:(!asuEx&&pc.asunto.split(' ').length>=4)?pc.asunto:'',asuL,reenvio:pc.reenvio,
+    sim, simTok:tokSimil(sim), sol, pals, mun, ruta, fuera, grupos, facturas, facturaGen:facturas.has(FACTURA_GEN),
     doms:new Set([...mails].map(domDe).filter(x=>x&&RD.domIn.has(x))), normCont:normTxt(d.contenido)};
 }
 /* Evalúa una condición de una regla personalizada entre dos radicados. */
@@ -2375,11 +2385,32 @@ function cumpleCond(c,kd,ko,sim){
   }
   return false;
 }
+/* Etiqueta visible de una regla personalizada. Si el nombre promete una condición
+   que la regla no evalúa, se avisa para no atribuir la coincidencia a otro dato. */
+function etiquetaRegla(r){
+  const tipos=new Set(r.conds.map(c=>c.t)), faltan=[];
+  if(/cuenta/i.test(r.nombre) && !tipos.has('mismaCuenta')) faltan.push('cuenta');
+  if(/correo/i.test(r.nombre) && !['mismoCorreo','mismoRemitente','reenvio'].some(t=>tipos.has(t))) faltan.push('correo');
+  return faltan.length ? r.nombre+' · sin condición de '+faltan.join(' ni ') : r.nombre;
+}
 function relacionarDup(d,o,kd,ko){
   const F=new Set(), W=new Set(), B=RD.base;
-  const dias=d.fSol&&o.fSol?Math.abs(difDias(d.fSol,o.fSol)):0, cerca=dias<=RD.dias, mismoDia=dias===0;
+  const fechasOk=!!(d.fSol && o.fSol);
+  const dias=fechasOk?Math.abs(difDias(d.fSol,o.fSol)):0;
+  const cerca=dias<=RD.dias, mismoDia=fechasOk&&dias===0;
+  /* La cuenta y el correo exacto solo relacionan dentro de los 8 días siguientes o antes. */
+  const cercaCta=fechasOk && dias<=Math.min(RD.dias,VENT_DUP);
   const ctas=[...kd.ctas].filter(c=>ko.ctas.has(c));
-  const ctasDistintas=kd.ctas.size>0 && ko.ctas.size>0 && !ctas.length;
+  /* «Cuentas distintas» se calcula con todas las cuentas, incluso las genéricas
+     excluidas: si una cuenta está en la lista de exclusión, antes se perdía la
+     diferencia y el radicado se marcaba como posible duplicado. */
+  const hayCuentas=kd.ctasTodas.size>0 || ko.ctasTodas.size>0;
+  const ctasDistintas=hayCuentas && !ctas.length;
+  const manual=[...kd.grupos].some(g=>ko.grupos.has(g));
+  /* Factura genérica: si aparece en la descripción, solo relaciona cuando ambos
+     radicados comparten exactamente el mismo número de factura. */
+  const facturaBloquea=!manual && (kd.facturaGen||ko.facturaGen) && ![...kd.facturas].some(f=>ko.facturas.has(f));
+  if(facturaBloquea) return {F,W};
   const mismoTxt=()=>{ const a=kd.normCont, b=ko.normCont; return a.length>=10 && a===b; };
   let _s=null; const sim=()=>_s!==null?_s:(_s=similitud(kd.simTok,ko.simTok));
   const pct=()=>Math.round(sim()*100)+' %';
@@ -2387,24 +2418,26 @@ function relacionarDup(d,o,kd,ko){
   if(B.idCorreo) kd.ids.forEach(i=>{ if(ko.ids.has(i)) F.add('Mismo ID '+i); });
   if(B.contenido && mismoTxt()) F.add('Contenido idéntico');
   if(B.parrafo){ let np=0; kd.pars.forEach(p=>{ if(ko.pars.has(p)) np++; });
-    if(np && ctas.length && !mismoTxt()) F.add(np>1?np+' párrafos idénticos y misma cuenta':'Párrafo idéntico y misma cuenta'); }
-  if(B.cuenta) ctas.forEach(c=>{
-    if(cerca) F.add('Misma cuenta '+c+' · '+dias+' día(s)'); else W.add('Misma cuenta '+c+' · '+dias+' días');
-    if(cerca && [...kd.mails].some(m=>ko.mails.has(m))) F.add('Mismo correo y cuenta');
-    if(cerca && kd.sol && kd.sol===ko.sol) F.add('Mismo solicitante y cuenta'); });
+    if(np && ctas.length && cercaCta && !mismoTxt()) F.add(np>1?np+' párrafos idénticos y misma cuenta':'Párrafo idéntico y misma cuenta'); }
+  if(B.cuenta && cercaCta) ctas.forEach(c=>{
+    F.add('Misma cuenta '+c+' · '+dias+' día(s)');
+    if([...kd.mails].some(m=>ko.mails.has(m))) F.add('Mismo correo y cuenta');
+    if(kd.sol && kd.sol===ko.sol) F.add('Mismo solicitante y cuenta'); });
   const mismoRem=!!(kd.rem && kd.rem===ko.rem), mismoAs=!!(kd.asunto && kd.asunto===ko.asunto);
   if(B.remAsunto && mismoRem && mismoAs && cerca) pon('Mismo remitente y asunto · '+dias+' día(s)');
   if(B.reenvio && mismoRem && mismoAs && mismoDia && (kd.reenvio||ko.reenvio))
     pon(ko.reenvio&&!kd.reenvio?'Reenvío de este radicado':kd.reenvio&&!ko.reenvio?'Este es un reenvío':'Reenvío del mismo correo');
   if(B.doc) [...kd.docs].filter(x=>ko.docs.has(x)).forEach(n=>{
-    if(cerca && !ctasDistintas) F.add('Mismo NIT/cédula '+n+' · '+dias+' día(s)'); else W.add('Mismo NIT/cédula '+n+' · '+dias+' días'); });
+    if(cerca && !ctasDistintas) F.add('Mismo NIT/cédula '+n+' · '+dias+' día(s)');
+    else W.add('Mismo NIT/cédula '+n+' · '+(fechasOk?dias+' días':'sin fecha')+(ctasDistintas?' · cuentas distintas':'')); });
   const mail=[...kd.mails].some(m=>ko.mails.has(m));
-  const porCorreo=B.correoSimil && mail && cerca && sim()>=RD.simil;
-  if(porCorreo) pon('Mismo correo · solicitud '+pct()+' similar');
+  const porCorreo=B.correoSimil && mail && cercaCta && sim()>=RD.simil;
+  if(B.correoExacto && mail && cercaCta) F.add('Mismo correo electrónico · '+dias+' día(s)');
+  else if(porCorreo) pon('Mismo correo · solicitud '+pct()+' similar');
   if(B.simil && !F.size && !porCorreo && cerca && kd.simTok.length>=6 && ko.simTok.length>=6 && sim()>=RD.simil && !mismoTxt())
     pon('Solicitud '+pct()+' similar');
-  /* Listas de inclusión (siempre relacionan dentro de los días configurados) */
-  ctas.filter(c=>RD.ctaIn.has(c)).forEach(c=>F.add('Cuenta en lista: '+c));
+  /* Listas de inclusión: la cuenta respeta el tope de 8 días; el resto usa los días configurados. */
+  if(cercaCta) ctas.filter(c=>RD.ctaIn.has(c)).forEach(c=>F.add('Cuenta en lista: '+c));
   if(cerca){
     [...kd.mails].filter(m=>ko.mails.has(m)&&RD.corIn.has(m)).forEach(m=>F.add('Correo en lista: '+m));
     if(kd.sol && kd.sol===ko.sol && RD.nomIn.some(x=>kd.sol.includes(x))) F.add('Solicitante en lista');
@@ -2415,14 +2448,16 @@ function relacionarDup(d,o,kd,ko){
     if(kd.mun && kd.mun===ko.mun && RD.munIn.has(kd.mun) && sim()>=RD.simil) W.add('Municipio en lista: '+kd.mun+' · '+pct()+' similar');
   }
   /* Radicados agrupados a mano: siempre se relacionan, sin importar los días. */
-  if([...kd.grupos].some(g=>ko.grupos.has(g))) F.add('Relacionados manualmente');
+  if(manual) F.add('Relacionados manualmente');
   /* Reglas personalizadas: se deben cumplir todas sus condiciones */
   RD.reglas.forEach(r=>{
-    if(dias>r.dias) return;
+    const pideCuenta=r.conds.some(c=>c.t==='mismaCuenta');
+    if(pideCuenta && !fechasOk) return;
+    if(dias>(pideCuenta?Math.min(r.dias,VENT_DUP):r.dias)) return;
     if(ctasDistintas && r.ctas==='ignorar') return;
     if(!r.conds.every(c=>cumpleCond(c,kd,ko,sim))) return;
     const dest=(ctasDistintas && r.ctas==='validar')?W:(r.res==='W'?W:F);
-    dest.add(r.nombre);
+    dest.add(etiquetaRegla(r));
   });
   return {F,W};
 }
@@ -2485,16 +2520,16 @@ function esAdminDup(){
   for(const h of huellasDeNombre(NOMBRE_FIRMANTE)) if(adm.has(h)) return true;
   return false;
 }
-const BASE_NOM={idCorreo:'Mismo ID de correo',contenido:'Contenido idéntico',parrafo:'Párrafo idéntico + misma cuenta',
-  cuenta:'Misma cuenta (en los días configurados)',remAsunto:'Mismo remitente + mismo asunto',reenvio:'Reenvío (Rv/Fw) del mismo correo el mismo día',
-  doc:'Mismo NIT o cédula en el texto',correoSimil:'Mismo correo + solicitud parecida',simil:'Solicitud parecida (sin otro dato en común)'};
+const BASE_NOM={idCorreo:'Mismo ID de correo',contenido:'Contenido idéntico',parrafo:'Párrafo idéntico + misma cuenta (máx. 8 días)',
+  cuenta:'Misma cuenta (máx. 8 días)',remAsunto:'Mismo remitente + mismo asunto',reenvio:'Reenvío (Rv/Fw) del mismo correo el mismo día',
+  doc:'Mismo NIT o cédula en el texto',correoExacto:'Mismo correo electrónico (máx. 8 días)',correoSimil:'Mismo correo + solicitud parecida (máx. 8 días)',simil:'Solicitud parecida (sin otro dato en común)'};
 const LISTAS_NOM=[
   ['correos','Correos','Ej.: notificaciones@entidad.gov.co','correosIncl','correosExcl',
     'Si dos radicados vienen de este correo, se relacionan siempre.','Este correo nunca se usa para relacionar (buzones genéricos).'],
   ['dominios','Dominios','Ej.: alcaldia.gov.co','dominiosIncl','dominiosExcl',
     'Mismo dominio y solicitud parecida (≥ parecido mínimo): se relacionan.','Ningún correo de este dominio se usa para relacionar (ej.: buzones masivos).'],
   ['cuentas','Cuentas','Ej.: 1434245','cuentasIncl','cuentasExcl',
-    'Si dos radicados comparten esta cuenta, se relacionan sin importar los días.','Cuenta genérica: nunca relaciona radicados por sí sola.'],
+    'Si dos radicados comparten esta cuenta dentro de los 8 días, se relacionan.','Cuenta genérica: nunca relaciona radicados por sí sola.'],
   ['docs','NIT / cédula','Ej.: 900575973 o 1098765432','docsIncl','docsExcl',
     'Si dos radicados tienen este NIT o cédula, se relacionan siempre.','Este NIT o cédula nunca se usa para relacionar (ej.: NIT de ESSA o de una entidad que radica todo).'],
   ['nombres','Nombres','Ej.: Conjunto Residencial Santa Isabel','nombresIncl','nombresExcl',
@@ -2583,7 +2618,7 @@ function rgPinta(){
   const c=$('rgCuerpo');
   if(RG_TAB==='ayuda'){ c.innerHTML=rgAyudaHtml(); return; }
   if(RG_TAB==='ajustes'){
-    c.innerHTML='<div class="rgRow"><label for="rgDias">DÍAS MÁXIMOS ENTRE RADICADOS</label><input type="number" id="rgDias" min="0" max="60" value="'+REGLAS_DUP.dias+'" style="width:80px">'+
+    c.innerHTML='<div class="rgRow"><label for="rgDias">DÍAS MÁXIMOS ENTRE RADICADOS (CUENTA Y CORREO: MÁX. 8)</label><input type="number" id="rgDias" min="0" max="60" value="'+REGLAS_DUP.dias+'" style="width:80px">'+
       '<label for="rgSim">PARECIDO MÍNIMO DE LA SOLICITUD (%)</label><input type="number" id="rgSim" min="50" max="100" value="'+REGLAS_DUP.simil+'" style="width:80px">'+
       '<button class="btn mini" id="rgGuardaAj" type="button">Guardar</button></div>'+
       '<p style="font-size:12px;color:var(--m2-mut,#5B6B7F);margin:4px 0 10px">Reglas base (vienen con el aplicativo). Apaga las que generen demasiados falsos duplicados:</p>'+
@@ -2668,7 +2703,11 @@ function rgAyudaHtml(){
   '<li><b>Excluir</b>: ese dato nunca sirve para relacionar. Úsalo para buzones genéricos, cuentas comodín (1434245, 1434248) o frases como «cordial saludo».</li>'+
   '<li>Escribe el valor y pulsa <b>Agregar</b> (o Enter). La <b>×</b> lo quita.</li></ul>'+
   '<h5>4. Ajustes generales</h5><ul><li><b>Días máximos</b> y <b>parecido mínimo</b> que usan las reglas base.</li><li>Puedes <b>apagar una regla base</b> si genera falsos duplicados.</li></ul>'+
-  '<h5>5. Compartir con el equipo</h5><ul><li>Las reglas se guardan <b>en este equipo</b>.</li><li><b>Exportar reglas</b> descarga un archivo .json; en otro equipo usa <b>Importar reglas</b> para cargarlo.</li><li><b>Restablecer todo</b> vuelve a la configuración inicial.</li></ul>'+
+  '<h5>5. Reglas fijas del aplicativo</h5><ul>'+
+  '<li><b>Misma cuenta</b> y <b>mismo correo electrónico</b>: solo relacionan si los radicados se radicaron con <b>8 días o menos</b> de diferencia. Si falta la fecha en alguno, no se aplican.</li>'+
+  '<li><b>Correos .gov.co</b>: se omiten siempre; nunca relacionan dos radicados.</li>'+
+  '<li><b>Factura 254709455</b>: si aparece en la descripción, el radicado solo se relaciona cuando ambos comparten <b>exactamente el mismo número de factura</b>.</li></ul>'+
+  '<h5>6. Compartir con el equipo</h5><ul><li>Las reglas se guardan <b>en este equipo</b>.</li><li><b>Exportar reglas</b> descarga un archivo .json; en otro equipo usa <b>Importar reglas</b> para cargarlo.</li><li><b>Restablecer todo</b> vuelve a la configuración inicial.</li></ul>'+
   '<h5>Consejos</h5><ul><li><b>Municipio</b>, <b>ruta</b> y <b>parecido</b> son muy comunes: combínalos siempre con otra condición (correo, cuenta, NIT o palabra).</li>'+
   '<li>Si dudas, usa el resultado <b>Por validar</b>: el radicado se marca, pero no se lleva al Word como duplicado.</li></ul></div>';
 }

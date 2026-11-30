@@ -381,6 +381,12 @@ const global: any = typeof window !== 'undefined' ? window : globalThis;
     setProfile,
     refreshProfile,
     getRows: key => rows[key],
+    /* El archivo puede venir de otro iframe (otro realm), donde `instanceof Blob` falla:
+       se comprueba la forma del objeto en lugar de su constructor. */
+    getResourceBlob: key => {
+      const b = blobs[key];
+      return (b && typeof b === 'object' && typeof b.size === 'number' && typeof b.arrayBuffer === 'function') ? b : null;
+    },
     getTemplates: () => (state.plantillas.status === STATUS.READY && state.plantillas.file) ? state.plantillas.file.items : Object.freeze([]),
     getTemplateBlob: id => { const e = (blobs.plantillas || []).find(x => tplId(x.fileName) === String(id || '').toLowerCase()); return e ? e.blob : null; },
     isReady: key => state[key] && state[key].status === STATUS.READY,

@@ -11,6 +11,8 @@
 (function(){var r=function(){try{var b=document.body;if(b&&getComputedStyle(b).visibility==='hidden')b.style.visibility='visible';}catch(e){}};
 window.addEventListener('error',r,true);setTimeout(r,10000);})();
 </script>
+<!-- JSZip que ya distribuye el proyecto (se reutiliza en Cambio de formato). -->
+<script src="../vendor/jszip.min.js"></script>
 </head>
 <body>
 <div class="app">
@@ -91,6 +93,16 @@ window.addEventListener('error',r,true);setTimeout(r,10000);})();
               </svg>
             </span>
             <span>Construir mi plantilla</span>
+          </button>
+          <button type="button" class="more-item" id="btnCambioFormato" role="menuitem">
+            <span class="more-ic">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 7h13l-3-3"/><path d="M20 17H7l3 3"/>
+                <rect x="3.2" y="10.2" width="7.6" height="3.6" rx="1.2" stroke-width="1.5"/>
+                <rect x="13.2" y="10.2" width="7.6" height="3.6" rx="1.2" stroke-width="1.5"/>
+              </svg>
+            </span>
+            <span>Cambio de formato</span>
           </button>
           <button type="button" class="more-item" id="btnGuide" role="menuitem" data-guide-trigger>
             <span class="more-ic">

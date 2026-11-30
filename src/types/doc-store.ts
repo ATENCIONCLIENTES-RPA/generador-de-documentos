@@ -30,7 +30,8 @@ export interface DocStoreApi {
   readonly STATUS: Readonly<Record<'EMPTY' | 'LOADING' | 'PROCESSING' | 'READY' | 'ERROR', ResourceStatusValue>>;
   readonly config: Readonly<{ resources: Readonly<Record<ResourceKey, ResourceConfig>>; order: readonly ResourceKey[]; modules: Readonly<Record<ModuleId, ModuleMeta>> }>;
   getState(): DocStoreSnapshot; getProfile(): Profile | null; setProfile(value: Record<string, unknown> | null): Profile | null; refreshProfile(): Profile | null;
-  getRows(key: ResourceKey): ReadonlyArray<Record<string, unknown>> | null; getTemplates(): readonly TemplateMeta[]; getTemplateBlob(id: string): Blob | null; isReady(key: ResourceKey): boolean;
+  getRows(key: ResourceKey): ReadonlyArray<Record<string, unknown>> | null; getResourceBlob(key: ResourceKey): Blob | null;
+  getTemplates(): readonly TemplateMeta[]; getTemplateBlob(id: string): Blob | null; isReady(key: ResourceKey): boolean;
   subscribe(fn: (snap: DocStoreSnapshot, evt: DocStoreEvent) => void, opts?: { immediate?: boolean }): () => boolean;
   load(key: ResourceKey, files: FileList | File[], opts?: Record<string, unknown>): Promise<LoadResult>;
   remove(key: ResourceKey, opts?: Record<string, unknown>): Promise<void>; clear(): Promise<void>; reprocess(key: ResourceKey): Promise<void>;

@@ -1278,3 +1278,8 @@ html[data-theme="dark"] .more-ic{background:#243044;color:#8AB4F8}
 .btn-more{position:relative}
 .btn-more .pulse-dot{position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;background:#D21624}
 .btn-more .pulse-dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:#D21624;animation:pulseDotGuide 1.8s ease-out infinite}
+
+/* Cambio de formato: overlay integrado dentro del Módulo 3 (el contenido vive en Shadow DOM). */
+.cf-overlay{position:fixed;inset:0;z-index:300;background:#F2F6FC}
+.cf-overlay[hidden]{display:none!important}
+html.cf-open,html.cf-open body{overflow:hidden}

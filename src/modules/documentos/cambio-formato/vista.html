@@ -1,0 +1,57 @@
+<div class="cf-app">
+  <header class="top">
+    <div class="brand"><span class="logo" data-ic="doccheck"></span><div><small>Módulo 3 · Generación documental</small><b>Cambio de formato</b></div></div>
+    <div class="seg" id="segFmt" data-f="rebote" role="tablist" aria-label="Formato"><i class="thumb"></i>
+      <button type="button" data-f="rebote" class="on" role="tab">Rebote de correo</button><button type="button" data-f="fisico" role="tab">Cambio a físico</button></div>
+    <div class="tools">
+      <button class="icoBtn theme" id="btnTema" type="button" aria-label="Cambiar tema" title="Cambiar tema"><span class="moon" data-ic="moon"></span><span class="sun" data-ic="sun"></span></button>
+      <button class="icoBtn cf-close" id="btnCerrar" type="button" aria-label="Cerrar Cambio de formato" title="Cerrar">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="cf-res" id="cfRes">
+    <span class="cf-res-pill" id="resSac" data-ok="0" data-estado="empty"><i class="dot"></i><span class="cf-res-k">SAC TRÁMITE</span><span class="cf-res-v" id="resSacTxt">Sin cargar en Recursos</span></span>
+    <span class="cf-res-pill" id="resFirma" data-ok="0"><img id="resFirmaImg" alt="Firma" hidden><i class="dot"></i><span class="cf-res-k">Firma</span><span class="cf-res-v" id="resFirmaTxt">Sin cargar en Recursos</span></span>
+    <span class="cf-res-note">Se toman automáticamente del Módulo 1 – Recursos.</span>
+  </div>
+
+  <div class="cf-alert" id="cfAlert" role="alert" hidden>
+    <span class="cf-alert-ic" data-ic="alert"></span>
+    <div class="cf-alert-tx"><b>Faltan recursos del Módulo 1</b><span id="cfAlertTxt"></span></div>
+    <button class="btnP cf-alert-btn" id="btnRecursos" type="button"><span class="cIco" data-ic="upload"></span>Ir a Recursos</button>
+  </div>
+
+  <input type="file" id="fDoc" accept=".docx" multiple hidden>
+
+  <main class="stage">
+    <section id="work" hidden>
+      <div class="titleRow"><h1><span class="tIco" data-ic="files"></span>Cartas<span class="count" id="nCount">0</span></h1>
+        <button class="ghostIco" id="btnAll" type="button" aria-label="Expandir o contraer todo" data-ic="chevs"></button></div>
+      <div class="lista" id="lista"></div>
+      <label class="addStrip" for="fDoc"><span data-ic="plus"></span>Agregar cartas</label>
+    </section>
+    <section class="hero" id="hero">
+      <div class="heroTop"><div class="hi"><span class="tile" data-ic="doccheck"></span><h2>Cambio de formato</h2></div>
+        <svg class="wave" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0,34 C150,64 320,4 500,30 C680,56 820,6 1000,30 C1100,44 1160,38 1200,28 L1200,60 L0,60 Z"/></svg></div>
+      <label class="dropBig" for="fDoc"><span class="up" data-ic="upload"></span><b>Arrastra tus cartas aquí</b>
+        <span class="btnP"><span class="cIco" data-ic="plus"></span>Seleccionar archivos</span><span class="ext">.DOCX</span></label>
+    </section>
+  </main>
+
+  <footer class="dock">
+    <div class="l"><button class="btnG" id="limpiar" type="button" disabled><span data-ic="trash"></span>Vaciar</button></div>
+    <div class="chips">
+      <span class="pillc c-b" id="chL" hidden><span class="ci" data-ic="check"></span><span><b>0</b> <span class="lab">listas</span></span></span>
+      <span class="pillc c-a" id="chA" hidden><span class="ci" data-ic="alert"></span><span><b>0</b> <span class="lab">con avisos</span></span></span>
+      <span class="pillc c-u" id="chU" hidden><span class="ci" data-ic="edit"></span><span><b>0</b> <span class="lab">por completar</span></span></span>
+      <span class="pillc c-g" id="chG" hidden><span class="ci" data-ic="download"></span><span><b>0</b> <span class="lab">generadas</span></span></span>
+      <span class="pillc c-r" id="chR" hidden><span class="ci" data-ic="x"></span><span><b>0</b> <span class="lab">no leídas</span></span></span>
+    </div>
+    <div class="r"><button class="cta" id="genTodos" type="button" disabled><span class="cIco" data-ic="arrow"></span><span class="cTx">Generar todos</span><span class="cBd" hidden>0</span></button></div>
+  </footer>
+
+  <div id="toasts" aria-live="polite"></div>
+  <div id="dz"><div class="dzc"><span class="dzi" data-ic="upload"></span><b>Suelta tus cartas</b></div></div>
+</div>

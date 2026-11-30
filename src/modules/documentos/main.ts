@@ -1968,3 +1968,30 @@ function formatoTitulo(v){
     if(e.key==='Escape'&&!menu.hidden){ setOpen(false); btn.focus(); }
   });
 })();
+
+/* Cambio de formato: aplicación integrada dentro del Módulo 3 (se carga bajo demanda). */
+(function(){
+  const btn=document.getElementById('btnCambioFormato');
+  if(!btn)return;
+  let cargando=false;
+  btn.addEventListener('click',async()=>{
+    if(cargando)return;
+    cargando=true;
+    btn.setAttribute('aria-busy','true');
+    try{
+      const mod=await import('./cambio-formato/index');
+      await mod.openCambioFormato();
+    }catch(err){
+      console.error('[Cambio de formato] No se pudo abrir la aplicación.',err);
+      const n=document.createElement('div');
+      n.setAttribute('role','alert');
+      n.style.cssText='position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:9999;padding:10px 16px;border-radius:12px;background:#FBE7E8;color:#A01119;border:1px solid #F3C3C7;font:600 13px Segoe UI,Arial,sans-serif;box-shadow:0 10px 30px -12px rgba(0,0,0,.3)';
+      n.textContent='No se pudo abrir Cambio de formato. Recarga la página e inténtalo de nuevo.';
+      document.body.appendChild(n);
+      setTimeout(()=>n.remove(),7000);
+    }finally{
+      cargando=false;
+      btn.removeAttribute('aria-busy');
+    }
+  });
+})();
