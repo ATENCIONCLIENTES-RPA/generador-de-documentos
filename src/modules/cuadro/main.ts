@@ -2311,6 +2311,7 @@ function partesCorreo(t){
 function textoSimil(t){
   const p=partesCorreo(t);
   let s=normTxt(p.asunto+' '+String(p.cuerpo).replace(/Observacion PQRs:/ig,' '))
+    .replace(/[\w.+-]+@[\w-]+\.gov\.co\b/g,' ')
     .replace(/\b\d{1,2} \d{1,2} \d{2,4}\b/g,' ').replace(/\bid \d+\b/g,' ').replace(/\b\d{1,2} \d{2}( \d{2})?\b/g,' ');
   RD.palEx.forEach(w=>{ s=(' '+s+' ').split(' '+w+' ').join(' '); });
   return s.replace(/\s+/g,' ').trim();
@@ -2452,11 +2453,14 @@ function relacionarDup(d,o,kd,ko){
   /* Reglas personalizadas: se deben cumplir todas sus condiciones */
   RD.reglas.forEach(r=>{
     const pideCuenta=r.conds.some(c=>c.t==='mismaCuenta');
+    /* Si el nombre promete «misma cuenta» pero la regla no evalúa esa condición,
+       no se deja que marque un posible duplicado cuando las cuentas son distintas. */
+    const prometeCuenta=/cuenta/i.test(r.nombre) && !pideCuenta;
     if(pideCuenta && !fechasOk) return;
     if(dias>(pideCuenta?Math.min(r.dias,VENT_DUP):r.dias)) return;
     if(ctasDistintas && r.ctas==='ignorar') return;
     if(!r.conds.every(c=>cumpleCond(c,kd,ko,sim))) return;
-    const dest=(ctasDistintas && r.ctas==='validar')?W:(r.res==='W'?W:F);
+    const dest=(ctasDistintas && (r.ctas==='validar' || prometeCuenta))?W:(r.res==='W'?W:F);
     dest.add(etiquetaRegla(r));
   });
   return {F,W};
