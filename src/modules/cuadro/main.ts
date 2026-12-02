@@ -2311,7 +2311,7 @@ function partesCorreo(t){
 function textoSimil(t){
   const p=partesCorreo(t);
   let s=normTxt(p.asunto+' '+String(p.cuerpo).replace(/Observacion PQRs:/ig,' '))
-    .replace(/[\w.+-]+@[\w-]+\.gov\.co\b/g,' ')
+    .replace(/[\w.+-]+@[\w.-]+\.gov\.co\b/g,' ')
     .replace(/\b\d{1,2} \d{1,2} \d{2,4}\b/g,' ').replace(/\bid \d+\b/g,' ').replace(/\b\d{1,2} \d{2}( \d{2})?\b/g,' ');
   RD.palEx.forEach(w=>{ s=(' '+s+' ').split(' '+w+' ').join(' '); });
   return s.replace(/\s+/g,' ').trim();
@@ -2346,7 +2346,7 @@ function clavesDup(d){
   parrafos(t).forEach(p=>pars.add(p));
   (d.cuentas||[]).forEach(x=>{ const n=ctaNorm(x); if(n.length>=3&&!basura(n)){ ctasTodas.add(n); if(!RD.ctaEx.has(n)) ctas.add(n); } });
   /* Los correos .gov.co son buzones institucionales: nunca relacionan radicados. */
-  const mailOk=e=>!/essa\.com\.co$/.test(e)&&!/\.gov\.co$/.test(e)&&!RD.corEx.has(e)&&!RD.domEx.has(domDe(e));
+  const mailOk=e=>/.+@.+/.test(e)&&!/essa\.com\.co$/.test(e)&&!/\.gov\.co$/.test(e)&&!RD.corEx.has(e)&&!RD.domEx.has(domDe(e));
   (t.toLowerCase().match(/[\w.+-]+@[\w-]+\.[\w.]+/g)||[]).forEach(e=>{ e=e.replace(/[.,;]+$/,'').toLowerCase(); if(mailOk(e)) mails.add(e); });
   const docs=docsTexto(t); (d.ceds||[]).forEach(c=>{ const n=docNorm(c); if(n.length>=6&&!basura(n)) docs.add(n); });
   [...docs].forEach(n=>{ if(RD.docEx.has(n)||RD.docEx.has(docNorm(n))) docs.delete(n); });
@@ -2691,8 +2691,10 @@ function rgFormEventos(){
     if(t.conds.some(x=>x.t==='contiene'&&!String(x.v).trim())){ rgAviso('Escribe la palabra o frase de la condición',true); return; }
     const solo=t.conds.every(x=>['mismoMunicipio','mismaRuta','simil'].includes(x.t));
     if(solo){ rgAviso('Combina municipio, ruta o parecido con otra condición (correo, cuenta, NIT, palabra…)',true); return; }
+    const avisaCuenta=/cuenta/i.test(t.nombre) && !t.conds.some(x=>x.t==='mismaCuenta');
     if(RG_EDIT.i<0) REGLAS_DUP.reglas.push(t); else REGLAS_DUP.reglas[RG_EDIT.i]=t;
-    REGLAS_DUP=saneaReglas(REGLAS_DUP); RG_EDIT=null; RG_TMP=null; rgAplica('Regla guardada'); };
+    REGLAS_DUP=saneaReglas(REGLAS_DUP); RG_EDIT=null; RG_TMP=null;
+    rgAplica(avisaCuenta?'Regla guardada; el nombre menciona «cuenta» pero no la evalúa':'Regla guardada'); };
 }
 function rgAyudaHtml(){
   return '<div class="rgHelp">'+
