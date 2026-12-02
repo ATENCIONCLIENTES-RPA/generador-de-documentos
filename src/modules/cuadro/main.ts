@@ -2460,7 +2460,8 @@ function relacionarDup(d,o,kd,ko){
     if(dias>(pideCuenta?Math.min(r.dias,VENT_DUP):r.dias)) return;
     if(ctasDistintas && r.ctas==='ignorar') return;
     if(!r.conds.every(c=>cumpleCond(c,kd,ko,sim))) return;
-    const dest=(ctasDistintas && (r.ctas==='validar' || prometeCuenta))?W:(r.res==='W'?W:F);
+    const dest=(ctasDistintas && (r.ctas==='validar' || prometeCuenta))?W
+      :(prometeCuenta && !hayCuentas)?W:(r.res==='W'?W:F);
     dest.add(etiquetaRegla(r));
   });
   return {F,W};
