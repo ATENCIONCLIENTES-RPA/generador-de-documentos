@@ -65,14 +65,15 @@ window.addEventListener('error',r,true);setTimeout(r,10000);})();
         </span>
         <span>Extractor de Resolucion CREG</span>
       </a>
-      <button class="btn-chip accent-magia" id="btnTextoRad" type="button" aria-pressed="false" title="Reemplaza [RADICADO_SALIDA] y [FECHA_RAD_SALIDA] por el texto de construcción">
+      <button class="btn-chip accent-cf" id="btnCambioFormato" type="button" title="Cambiar una respuesta por correo a rebote o a físico">
         <span class="chip-ic">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m4 20 10.5-10.5"/><path d="m13 8 3 3"/>
-            <path d="M18 3v3M16.5 4.5h3M20 10v2M19 11h2M9 3.5v2M8 4.5h2" stroke-width="1.6"/>
+            <path d="M4 7h13l-3-3"/><path d="M20 17H7l3 3"/>
+            <rect x="3.2" y="10.2" width="7.6" height="3.6" rx="1.2" stroke-width="1.5"/>
+            <rect x="13.2" y="10.2" width="7.6" height="3.6" rx="1.2" stroke-width="1.5"/>
           </svg>
         </span>
-        <span class="tr-txt">Agregar texto de radicación</span>
+        <span>Cambio de formato</span>
       </button>
       <div class="more-wrap">
         <button class="btn-chip btn-more" id="btnMore" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">
@@ -94,15 +95,14 @@ window.addEventListener('error',r,true);setTimeout(r,10000);})();
             </span>
             <span>Construir mi plantilla</span>
           </button>
-          <button type="button" class="more-item" id="btnCambioFormato" role="menuitem">
+          <button type="button" class="more-item" id="btnTextoRad" role="menuitem" aria-pressed="false" title="Reemplaza [RADICADO_SALIDA] y [FECHA_RAD_SALIDA] por el texto de construcción">
             <span class="more-ic">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 7h13l-3-3"/><path d="M20 17H7l3 3"/>
-                <rect x="3.2" y="10.2" width="7.6" height="3.6" rx="1.2" stroke-width="1.5"/>
-                <rect x="13.2" y="10.2" width="7.6" height="3.6" rx="1.2" stroke-width="1.5"/>
+                <path d="m4 20 10.5-10.5"/><path d="m13 8 3 3"/>
+                <path d="M18 3v3M16.5 4.5h3M20 10v2M19 11h2M9 3.5v2M8 4.5h2" stroke-width="1.6"/>
               </svg>
             </span>
-            <span>Cambio de formato</span>
+            <span class="tr-txt">Agregar texto de radicación</span>
           </button>
           <button type="button" class="more-item" id="btnGuide" role="menuitem" data-guide-trigger>
             <span class="more-ic">

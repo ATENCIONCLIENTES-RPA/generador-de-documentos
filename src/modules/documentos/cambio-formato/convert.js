@@ -1,5 +1,7 @@
 /* Lectura de la carta .docx y conversión a «rebote de correo» / «cambio a físico» (genera el Word nuevo a partir de la plantilla). */
 import JSZip from './jszip.js';
+import { cuentaDe, procesoDe } from './proceso.js';
+import { normalizaDireccion } from '../../../services/direccion';
 
 /* ===================== Conversor «correo → rebote, físico» ===================== */
 const NS={w:'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
@@ -35,6 +37,22 @@ function reemplaza(el,buscar,poner){
     n++;
   }
   return n;
+}
+/* Convierte los saltos de línea de un texto («\n») en saltos reales de Word
+   dentro del mismo párrafo (w:br), conservando el formato del run. */
+function saltosDeLinea(el){
+  const ts=wEls(el,'t');
+  ts.forEach(t=>{
+    const s=t.textContent; if(s.indexOf('\n')<0) return;
+    const run=t.parentNode, doc=t.ownerDocument, frag=doc.createDocumentFragment();
+    s.split('\n').forEach((parte,i)=>{
+      if(i){ const br=doc.createElementNS(NS.w,'w:br'); frag.appendChild(br); }
+      const nt=t.cloneNode(false); nt.textContent=parte;
+      nt.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
+      frag.appendChild(nt);
+    });
+    run.replaceChild(frag,t);
+  });
 }
 /* ---------- 1. Lectura de la respuesta por correo ---------- */
 /* Radicado y fecha de salida. Acepta el número + fecha («20260330077939 23 de noviembre de 2026»), un texto pendiente
@@ -98,8 +116,9 @@ function extraeDatos(doc){
   T.slice(desde,hasta).forEach(t=>{ const re=new RegExp('radicado\\s+(?:No\\.?|n[uú]mero)\\s*(\\d{10,})\\s+del\\s+('+FECHA_RE+')','ig'); let m;
     while((m=re.exec(t))) if(!d.radicados.some(x=>x.r===m[1])) d.radicados.push({r:m[1],f:m[2]}); });
   const cp=T.slice(desde,hasta).join(' ');
-  const c=/Cuenta\s+No\.?\s*(\d+)/i.exec(cp), p=/Proceso\s+No\.?\s*(\d+)/i.exec(cp);
-  if(c) d.cuenta=c[1]; if(p) d.proceso=p[1];
+  /* Proceso y cuenta: «Proceso No.», «Proceso», «ID», «ID No.», «ID Proceso»… */
+  const c=cuentaDe(cp), p=procesoDe(cp);
+  if(c) d.cuenta=c; if(p) d.proceso=p;
   d.ok=iniCuerpo>=0;
   { const mS=iniCuerpo>=0?/Cordial saludo\s+Sr\(a\)\.?\s*([^,]*)/i.exec(T[iniCuerpo]):null; if(mS&&mS[1].trim()) d.saludo=mS[1].trim(); }
   return d;
@@ -355,9 +374,9 @@ async function convierteRebote(bufCorreo,bufPlantilla,datos,opts){
   const radLibre=salidaLibre(radRaw);                        /* texto de la carta que NO es un número (p. ej. «RAD EN CONSTRUCCION») */
   const radSalV=radRaw||'[RADICADO_SALIDA]', fecSalV=fecRaw||(radLibre?'':'[FECHA_RAD_SALIDA]');
   const radOk=/^\d{10,}$/.test(radSalV.replace(/\s/g,'')), fecOk=new RegExp('^'+FECHA_RE+'$','i').test(fecSalV);
-  const pares=[['Cerrito, Santander',[v.municipio,v.depto].filter(Boolean).join(', ')],['del municipio de Cerrito','del municipio de '+(v.municipio||'')],
+  const pares=[['Cerrito, Santander',[v.municipio,v.depto].filter(Boolean).join('\n')],['del municipio de Cerrito','del municipio de '+(v.municipio||'')],
     [M.radSal,radSalV],[M.fechaSal,fecSalV],[M.radicado,v.radicados[0].r],[M.fechaRad,v.radicados[0].f],[M.nombre,v.nombre],
-    [M.correo,v.correo],[M.direccion,v.direccion],[M.telefono,v.telefono],[M.cuenta,v.cuenta],[M.proceso,v.proceso],[M.cod1,v.cod1],[M.cod2,v.cod2],['Narly',saludoNombre]];
+    [M.correo,v.correo],[M.direccion,normalizaDireccion(v.direccion)],[M.telefono,v.telefono],[M.cuenta,v.cuenta],[M.proceso,v.proceso],[M.cod1,v.cod1],[M.cod2,v.cod2],['Narly',saludoNombre]];
   /* Radicados adicionales (duplicados): una línea por radicado */
   const extra=v.radicados.slice(1);
   if(extra.length){
@@ -375,6 +394,7 @@ async function convierteRebote(bufCorreo,bufPlantilla,datos,opts){
   const vivos=cab.filter(e=>e.parentNode);
   vivos.forEach(e=>pares.forEach(([a],i)=>reemplaza(e,a,'\u2063'+i+'\u2064')));
   vivos.forEach(e=>pares.forEach(([,b],i)=>reemplaza(e,'\u2063'+i+'\u2064',b==null?'':String(b))));
+  vivos.forEach(e=>saltosDeLinea(e));      /* municipio y departamento en dos renglones */
   vivos.forEach(e=>formateaSalida(e,radOk,fecOk,!!fecSalV));   /* Arial 10 + amarillo si quedó pendiente */
   fijaSdt(tBody);
   /* Hipervínculos mailto de la plantilla */

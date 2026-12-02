@@ -562,6 +562,35 @@ html[data-theme="dark"] .btn-chip{--acc:#8AB4F8;--acc-bg:#1E2B40;--acc-bd:#34507
 .btn-chip.accent-magia.is-busy .chip-ic svg{animation:trWand .9s ease-in-out infinite;}
 @keyframes trSweep{to{transform:translateX(120%);}}
 @keyframes trWand{0%,100%{transform:rotate(0);}50%{transform:rotate(-18deg) scale(1.08);}}
+
+/* Cambio de formato: botón principal del encabezado (más llamativo, acorde con el tema).
+   Los selectores incluyen «html» para ganar a las reglas de tema claro/oscuro de .btn-chip. */
+html .btn-chip.accent-cf{
+  --acc:#fff;--acc-bg:rgba(255,255,255,.18);--acc-bd:rgba(255,255,255,.3);--acc-bd-h:rgba(255,255,255,.5);
+  position:relative;overflow:hidden;color:#fff;border-color:transparent;
+  background:linear-gradient(120deg,#0B3F8F 0%,#1E6FD9 55%,#12A07A 100%);
+  box-shadow:0 8px 18px -10px rgba(11,63,143,.85),inset 0 1px 0 rgba(255,255,255,.28);
+  font-weight:700;
+}
+html .btn-chip.accent-cf::after{content:"";position:absolute;inset:0;transform:translateX(-130%);background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);pointer-events:none;}
+html .btn-chip.accent-cf:hover{color:#fff;background:linear-gradient(120deg,#0D4AA4 0%,#2480EC 55%,#14B189 100%);border-color:transparent;box-shadow:0 14px 26px -12px rgba(11,63,143,.95),inset 0 1px 0 rgba(255,255,255,.32);}
+html .btn-chip.accent-cf:hover::after{animation:trSweep .9s ease;}
+html .btn-chip.accent-cf .chip-ic{background:rgba(255,255,255,.2);color:#fff;border:1px solid rgba(255,255,255,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.22);}
+html .btn-chip.accent-cf:hover .chip-ic{background:rgba(255,255,255,.3);color:#fff;}
+html .btn-chip.accent-cf.is-busy{pointer-events:none;opacity:.85;}
+html[data-theme="dark"] .btn-chip.accent-cf{
+  background:linear-gradient(120deg,#124A9E 0%,#2C7EE8 55%,#16A97F 100%);
+  box-shadow:0 10px 22px -12px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.22);
+}
+html[data-theme="dark"] .btn-chip.accent-cf:hover{background:linear-gradient(120deg,#1557B8 0%,#3B8CF5 55%,#1BBD8E 100%);}
+
+/* «Agregar texto de radicación» ahora vive en el menú «Más». */
+.more-item.is-on{background:#F1EDFC;color:#4A2FA8;}
+.more-item.is-on .more-ic{background:#5B3FBF;color:#fff;}
+.more-item.is-busy{pointer-events:none;opacity:.7;}
+html[data-theme="dark"] .more-item.is-on{background:#2A2245;color:#C9B8FF;}
+html[data-theme="dark"] .more-item.is-on .more-ic{background:#7C5CE0;color:#fff;}
+
 #magicCanvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9550;}
 .preview-host.tr-shine::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:5;border-radius:6px;
   background:linear-gradient(115deg,transparent 35%,rgba(167,139,250,.28) 47%,rgba(255,255,255,.65) 50%,rgba(96,165,250,.25) 53%,transparent 65%);
@@ -1279,7 +1308,7 @@ html[data-theme="dark"] .more-ic{background:#243044;color:#8AB4F8}
 .btn-more .pulse-dot{position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;background:#D21624}
 .btn-more .pulse-dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:#D21624;animation:pulseDotGuide 1.8s ease-out infinite}
 
-/* Cambio de formato: overlay integrado dentro del Módulo 3 (el contenido vive en Shadow DOM). */
-.cf-overlay{position:fixed;inset:0;z-index:300;background:#F2F6FC}
+/* Cambio de formato: ventana flotante dentro del Módulo 3 (el contenido vive en Shadow DOM). */
+.cf-overlay{position:fixed;inset:0;z-index:300;background:rgba(8,20,45,.46);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 .cf-overlay[hidden]{display:none!important}
 html.cf-open,html.cf-open body{overflow:hidden}

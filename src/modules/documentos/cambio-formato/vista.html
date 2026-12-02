@@ -12,15 +12,13 @@
   </header>
 
   <div class="cf-res" id="cfRes">
-    <span class="cf-res-pill" id="resSac" data-ok="0" data-estado="empty"><i class="dot"></i><span class="cf-res-k">SAC TRÁMITE</span><span class="cf-res-v" id="resSacTxt">Sin cargar en Recursos</span></span>
-    <span class="cf-res-pill" id="resFirma" data-ok="0"><img id="resFirmaImg" alt="Firma" hidden><i class="dot"></i><span class="cf-res-k">Firma</span><span class="cf-res-v" id="resFirmaTxt">Sin cargar en Recursos</span></span>
-    <span class="cf-res-note">Se toman automáticamente del Módulo 1 – Recursos.</span>
-  </div>
-
-  <div class="cf-alert" id="cfAlert" role="alert" hidden>
-    <span class="cf-alert-ic" data-ic="alert"></span>
-    <div class="cf-alert-tx"><b>Faltan recursos del Módulo 1</b><span id="cfAlertTxt"></span></div>
-    <button class="btnP cf-alert-btn" id="btnRecursos" type="button"><span class="cIco" data-ic="upload"></span>Ir a Recursos</button>
+    <button class="cf-sync" id="resSac" type="button" data-ok="0" data-estado="empty" title="Abrir Recursos">
+      <span class="cf-sync-dot" aria-hidden="true"></span><span class="cf-sync-k">SAC</span><span class="cf-sync-v" id="resSacTxt">Pendiente</span>
+    </button>
+    <button class="cf-sync" id="resFirma" type="button" data-ok="0" title="Abrir Recursos">
+      <span class="cf-sync-dot" aria-hidden="true"></span><span class="cf-sync-k">Firma</span><span class="cf-sync-v" id="resFirmaTxt">Pendiente</span>
+    </button>
+    <span class="cf-res-note">Se sincroniza con el Módulo 1 – Recursos.</span>
   </div>
 
   <input type="file" id="fDoc" accept=".docx" multiple hidden>

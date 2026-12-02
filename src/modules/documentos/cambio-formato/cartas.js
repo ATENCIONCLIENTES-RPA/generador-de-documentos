@@ -1,6 +1,7 @@
 /* Reglas de cada carta: campos obligatorios, estado, observaciones (diferencias) y datos para generar. */
 import { SAC, buscaEnSac, sacFilas } from './sac.js';
 import { FECHA_RE, salidaLibre } from './convert.js';
+import { normalizaDireccion } from '../../../services/direccion';
 import { PART_NOM, fechaBonita, fechaEsISO, serialISO, sinTodo } from './textos.js';
 
 const CAMPOS=['nombre','direccion','municipio','depto','telefono','correo','radicados','cuenta','proceso','radSal','fechaSal'];
@@ -22,9 +23,10 @@ function completaSacItem(it){
      si el usuario reemplaza el SAC en el Módulo 1, los datos de contacto se actualizan solos. */
   ['nombre','direccion','municipio','depto','telefono'].forEach(k=>{
     if(!s[k]) return;
+    const valor=k==='direccion'?normalizaDireccion(s[k]):s[k];
     const cur=String(it.v[k]||'').trim(), auto=it.sacAuto[k];
     if(!cur||(k==='nombre'&&it.d.nombreRespetado&&it.v.nombre===it.d.nombre)||(auto!==undefined&&cur===auto)){
-      it.v[k]=s[k]; it.sacAuto[k]=s[k];
+      it.v[k]=valor; it.sacAuto[k]=valor;
     }
   });
 }
@@ -78,6 +80,7 @@ function computeObs(it){
 
 function datosDe(it){
   const v={}; ['radSal','fechaSal','nombre','correo','direccion','municipio','depto','telefono','cuenta','proceso'].forEach(k=>v[k]=String(it.v[k]||'').trim());
+  v.direccion=normalizaDireccion(v.direccion);
   v.cod1=it.d.cod1||''; v.cod2=it.d.cod2||''; v.saludo=it.d.saludo||'';
   v.radicados=String(it.v.radicados||'').split(/[;\n]+/).map(s=>s.trim()).filter(Boolean).map(s=>{ const m=/(\d{10,})\s*(?:del\s+)?(.*)$/i.exec(s); return m?{r:m[1],f:m[2].trim()}:null; }).filter(Boolean);
   return v;

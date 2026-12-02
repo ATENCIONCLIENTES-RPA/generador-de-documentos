@@ -1,49 +1,163 @@
-/* Integración visual del Cambio de formato dentro del Módulo 3. */
-:host{display:block;height:100%;background:var(--bg);color:var(--tx)}
-.cf-app{height:100%;overflow-y:auto;overflow-x:hidden;isolation:isolate;font-family:var(--ff-text,"DM Sans","Segoe UI",system-ui,-apple-system,sans-serif)}
+/* Cambio de formato: ventana flotante dentro del Módulo 3. */
+
+/* El host es el fondo de la ventana; la ventana se mueve y redimensiona sola. */
+:host{display:block;position:fixed;inset:0;z-index:300;background:rgba(8,20,45,.46);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:var(--tx)}
+:host([hidden]){display:none!important}
+
+.cf-win{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(1180px,calc(100vw - 28px));height:min(880px,calc(100vh - 28px));
+  display:flex;flex-direction:column;overflow:hidden;background:var(--bg);
+  border:1px solid var(--line2);border-radius:20px;
+  box-shadow:0 44px 100px -34px rgba(6,20,50,.7),0 0 0 1px rgba(255,255,255,.05);
+  container-type:size;container-name:cfwin;animation:cfFade .22s ease both}
+@keyframes cfFade{from{opacity:0}to{opacity:1}}
+
+.cf-app{flex:1 1 auto;min-height:0;height:auto;display:flex;flex-direction:column;overflow:hidden;isolation:isolate;font-family:var(--ff-text,"DM Sans","Segoe UI",system-ui,-apple-system,sans-serif)}
+.cf-app > .top{position:relative;flex:none;cursor:grab;user-select:none;touch-action:none}
+.cf-app > .top button,.cf-app > .top input,.cf-app > .top label{cursor:pointer}
+:host(.cf-drag) .cf-app > .top{cursor:grabbing}
+.cf-app > .stage{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;padding-bottom:26px}
+.cf-app > .dock{position:relative;flex:none;height:auto;min-height:74px;padding:10px 24px}
+
 .cf-close{color:var(--mut)}
 .cf-close:hover{color:var(--r1);background:var(--card);border-color:var(--line);transform:translateY(-1px);box-shadow:var(--sh1);opacity:1}
 
-.cf-res{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 28px;background:var(--card);border-bottom:1px solid var(--line);font-size:12px;position:relative;z-index:35}
-.cf-res-pill{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--seg);color:var(--mut);max-width:100%}
-.cf-res-pill .dot{width:8px;height:8px;border-radius:50%;background:var(--mut2);flex:none;transition:background .3s,box-shadow .3s}
-.cf-res-pill[data-ok="1"]{border-color:#A9E3C3;background:var(--gT);color:var(--g1)}
-.cf-res-pill[data-ok="1"] .dot{background:var(--g2);box-shadow:0 0 0 3px rgba(45,190,108,.18)}
-.cf-res-pill[data-ok="0"]{border-color:#F5D58A;background:var(--amT);color:#8A5600}
-.cf-res-pill[data-ok="0"] .dot{background:var(--am)}
-.cf-res-pill[data-estado="loading"] .dot{background:var(--b2);animation:blink 1s infinite}
-.cf-res-pill[data-estado="error"]{border-color:#F4BDC4;background:#FDECEE;color:var(--r1)}
-.cf-res-pill[data-estado="error"] .dot{background:var(--r2)}
-.cf-res-k{font-weight:750;color:var(--tx);white-space:nowrap}
-.cf-res-v{min-width:0;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cf-res-pill img{width:38px;height:22px;object-fit:contain;background:#fff;border-radius:6px;border:1px solid var(--line);flex:none}
+/* Estado de sincronización con el Módulo 1: solo un punto que se pone verde. */
+.cf-res{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 24px;background:var(--card);border-bottom:1px solid var(--line);font-size:12px;position:relative;z-index:35}
+.cf-sync{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--seg);color:var(--mut);font:inherit;font-size:12px;font-weight:650;white-space:nowrap;transition:transform .25s var(--ease),box-shadow .25s,border-color .25s,background .25s}
+.cf-sync:hover{transform:translateY(-1px);box-shadow:var(--sh1);border-color:var(--line2)}
+.cf-sync-dot{width:9px;height:9px;border-radius:50%;background:var(--mut2);flex:none;transition:background .3s,box-shadow .3s}
+.cf-sync-k{font-weight:800;color:var(--tx)}
+.cf-sync-v{color:var(--mut);font-variant-numeric:tabular-nums}
+.cf-sync[data-ok="1"]{border-color:#A9E3C3;background:var(--gT);color:var(--g1)}
+.cf-sync[data-ok="1"] .cf-sync-dot{background:var(--g2);box-shadow:0 0 0 3px rgba(45,190,108,.18)}
+.cf-sync[data-ok="1"] .cf-sync-v{color:var(--g1);font-weight:750}
+.cf-sync[data-estado="loading"] .cf-sync-dot{background:var(--b2);animation:blink 1s infinite}
+.cf-sync[data-estado="error"]{border-color:#F4BDC4;background:#FDECEE;color:var(--r1)}
+.cf-sync[data-estado="error"] .cf-sync-dot{background:var(--r2)}
+.cf-sync[data-estado="error"] .cf-sync-v{color:var(--r1)}
 .cf-res-note{margin-left:auto;color:var(--mut2);font-size:11.5px}
-:host([data-theme="dark"]) .cf-res-pill[data-ok="1"]{border-color:#1E5A3A}
-:host([data-theme="dark"]) .cf-res-pill[data-ok="0"]{border-color:#6A4F12;color:#FFC94D}
-:host([data-theme="dark"]) .cf-res-pill[data-estado="error"]{border-color:#6A222C;background:#2A1218;color:#FF8A96}
-:host([data-theme="dark"]) .cf-res-k{color:var(--tx)}
+:host([data-theme="dark"]) .cf-sync[data-ok="1"]{border-color:#1E5A3A}
+:host([data-theme="dark"]) .cf-sync[data-estado="error"]{border-color:#6A222C;background:#2A1218;color:#FF8A96}
 
-.cf-alert{max-width:1180px;margin:18px auto 0;padding:14px 18px;border-radius:16px;border:1px solid #F5D58A;background:var(--amT);color:#7A4A00;display:flex;align-items:center;gap:14px;box-shadow:var(--sh1)}
-.cf-alert-ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:20px;color:#B36B00;background:rgba(255,255,255,.55);flex:none}
-.cf-alert-tx{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-.cf-alert-tx b{font-size:13.5px;letter-spacing:-.01em}
-.cf-alert-tx span{font-size:12.5px;line-height:1.45}
-.cf-alert-btn{height:38px;padding:0 16px 0 6px;font-size:12.5px;flex:none}
-.cf-alert-btn .cIco{width:28px;height:28px;font-size:14px}
-:host([data-theme="dark"]) .cf-alert{border-color:#6A4F12;background:#33280E;color:#FFD98A}
-:host([data-theme="dark"]) .cf-alert-ic{color:#FFC94D;background:rgba(0,0,0,.18)}
+/* Esquina de redimensionado. */
+.cf-resize{position:absolute;right:2px;bottom:2px;width:22px;height:22px;display:grid;place-items:center;cursor:nwse-resize;z-index:70;color:var(--mut2);touch-action:none}
+.cf-resize::before{content:"";width:10px;height:10px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;border-radius:0 0 3px 0;opacity:.55}
+.cf-resize:hover::before{opacity:1}
 
-@media (max-width:820px){
-  .top{grid-template-columns:1fr auto;height:auto;padding:12px 16px;gap:10px}
-  .brand{grid-column:1/-1}
-  .seg{justify-self:start}
-  .seg button{padding:9px 16px}
-  .cf-res{padding:10px 16px}
+/* Avisos y arrastre dentro de la ventana. */
+#toasts{position:absolute;bottom:86px}
+#toasts .toast{max-width:calc(100% - 32px)}
+#dz{position:absolute}
+
+/* ============================ Adaptación al tamaño de la ventana ============================ */
+/* Primero se compacta en vertical (portátiles de poca altura)… */
+@container cfwin (max-height: 800px){
+  .top{height:60px;padding:0 18px;gap:12px}
+  .brand{gap:10px}
+  .logo{width:36px;height:36px;border-radius:11px;font-size:19px}
+  .brand small{font-size:8.5px;letter-spacing:.16em}
+  .brand b{font-size:15.5px}
+  .seg{padding:4px}
+  .seg .thumb{top:4px;bottom:4px;left:4px;width:calc(50% - 4px)}
+  .seg button{padding:8px 15px;font-size:12.5px}
+  .icoBtn{width:33px;height:33px;border-radius:10px;font-size:16px}
+  .tools{gap:6px}
+  .cf-res{padding:7px 18px;gap:8px;font-size:11.5px}
+  .cf-sync{height:28px;padding:0 10px;font-size:11.5px}
+  .stage{padding:16px 18px 20px}
+  .titleRow{margin:0 2px 12px}
+  .titleRow h1{font-size:19px;gap:9px}
+  .titleRow h1 .tIco{width:32px;height:32px;border-radius:10px;font-size:16px}
+  .count{min-width:26px;height:22px;font-size:11.5px}
+  .ghostIco{width:34px;height:34px;border-radius:10px;font-size:16px}
+  .hero{margin-top:12px;border-radius:20px}
+  .heroTop{height:100px;padding:16px 22px}
+  .heroTop .hi{gap:12px}
+  .heroTop .tile{width:44px;height:44px;border-radius:14px;font-size:22px}
+  .heroTop h2{font-size:19px}
+  .heroTop .wave{height:30px}
+  .dropBig{margin:4px 18px 18px;padding:24px 16px;gap:9px;border-radius:16px}
+  .dropBig .up{width:52px;height:52px;border-radius:16px;font-size:24px}
+  .dropBig b{font-size:15px}
+  .dropBig .ext{font-size:10.5px}
+  .btnP{height:38px;padding:0 18px 0 6px;font-size:12.5px}
+  .btnP .cIco{width:28px;height:28px;font-size:14px}
+  .lista{gap:10px}
+  .card{border-radius:16px}
+  .card .head{padding:10px 12px 10px 16px;gap:10px}
+  .card .tile{width:38px;height:38px;border-radius:12px;font-size:18px}
+  .rad{font-size:13.5px;padding:3px 9px}
+  .who{font-size:13px}
+  .fname{font-size:11.5px}
+  .stChip{height:24px;padding:0 9px;font-size:11px}
+  .gen{height:34px;font-size:12px;padding:0 14px 0 11px}
+  .mseg button{padding:5px 10px;font-size:11px}
+  .icb{width:30px;height:30px;border-radius:9px;font-size:15px}
+  .warnBtn{width:32px;height:32px;font-size:16px}
+  .grid{padding:2px 16px 16px 20px;gap:9px 10px}
+  .f span{font-size:9.5px}
+  .f input{height:34px;border-radius:10px;padding:0 11px;font-size:12.5px}
+  .addStrip{height:48px;border-radius:16px;font-size:12.5px}
+  .dock{min-height:58px;padding:8px 18px}
+  .chips{gap:7px}
+  .pillc{height:30px;padding:0 11px 0 4px;font-size:11px;gap:6px}
+  .pillc .ci{width:22px;height:22px;font-size:12px}
+  .btnG{height:36px;padding:0 15px 0 10px;font-size:12px}
+  .cta{height:44px;padding:0 19px 0 6px;font-size:13px;gap:9px}
+  .cta .cIco{width:32px;height:32px;font-size:15px}
+}
+
+@container cfwin (max-height: 640px){
+  .top{height:52px}
+  .brand small{display:none}
+  .logo{width:32px;height:32px;border-radius:9px;font-size:17px}
+  .brand b{font-size:14px}
+  .seg button{padding:6px 12px;font-size:11.5px}
+  .icoBtn{width:30px;height:30px}
+  .cf-res{padding:6px 14px}
+  .stage{padding:12px 14px 14px}
+  .heroTop{height:82px;padding:12px 18px}
+  .heroTop .tile{width:38px;height:38px;border-radius:12px;font-size:19px}
+  .heroTop h2{font-size:17px}
+  .dropBig{padding:16px 14px;gap:7px;margin:2px 14px 14px}
+  .dropBig .up{width:44px;height:44px;border-radius:14px;font-size:20px}
+  .dropBig b{font-size:14px}
+  .dock{min-height:52px;padding:6px 14px}
+  .cta{height:40px;font-size:12.5px}
+  .cta .cIco{width:28px;height:28px;font-size:14px}
+  .btnG{height:32px}
+  .titleRow h1{font-size:17px}
+}
+
+/* …y después se refluye el encabezado cuando la ventana es angosta (dos filas,
+   alto automático) para que ningún control se salga de la cabecera. */
+@container cfwin (max-width: 980px){
   .cf-res-note{display:none}
-  .cf-res-v{max-width:180px}
-  .cf-alert{margin:14px 14px 0;flex-wrap:wrap}
-  .cf-alert-btn{margin-left:auto}
-  .stage{padding:20px 14px 130px}
-  .dock{height:auto;min-height:78px;padding:8px 14px;gap:8px;grid-template-columns:auto 1fr auto}
+  .top{grid-template-columns:1fr auto;height:auto;min-height:62px;padding:8px 16px;gap:6px 10px;align-content:center}
+  .brand{grid-column:1;grid-row:1;min-width:0;gap:10px}
+  .brand small{display:none}
+  .logo{width:32px;height:32px;border-radius:9px;font-size:17px}
+  .brand b{font-size:15px}
+  .seg{grid-column:1/-1;grid-row:2;justify-self:stretch;width:100%}
+  .seg button{padding:7px 12px;font-size:12px}
+  .tools{grid-column:2;grid-row:1;justify-self:end;gap:6px}
+  .stage{padding:16px 14px 20px}
+  .dock{padding:8px 14px;gap:8px;grid-template-columns:auto 1fr auto}
   .dock .chips{display:none}
+}
+
+/* Pantallas muy angostas (ventana reducida). */
+@container cfwin (max-width: 720px){
+  .top{padding:6px 12px;gap:6px 8px}
+  .brand b{font-size:14px}
+  .logo{width:28px;height:28px;border-radius:8px;font-size:15px}
+  .icoBtn{width:30px;height:30px;border-radius:9px;font-size:15px}
+  .seg button{padding:6px 10px;font-size:11.5px}
+  .cf-sync-v{display:none}
+  .cf-res{padding:6px 12px;gap:6px}
+  .cf-res-note{display:none}
+  .stage{padding:10px 10px 14px}
+  .card .who{display:none}
+  .grid{padding:2px 10px 10px 14px}
 }

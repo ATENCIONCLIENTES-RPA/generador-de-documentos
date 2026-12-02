@@ -7,6 +7,7 @@ import '../shared/module-bridge';
 import { GuidedTour } from '../../components/guided-tour/guided-tour';
 import { mejorarTextoLocal, setOrtografia } from './corrector';
 import { ordenaNombreSolicitante, esNit } from './nombre-solicitante';
+import { normalizaDireccion } from '../../services/direccion';
 import './validador-correo';
 
 const SVG = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
@@ -375,7 +376,8 @@ function formatoTitulo(v){
   }
   window.radicacionMagic={
     success(sub){
-      const b=document.getElementById('btnTextoRad').getBoundingClientRect(),host=document.getElementById('previewHost'),h=host.getBoundingClientRect();
+      const tr=document.getElementById('btnTextoRad'), ancla=(tr&&tr.offsetParent)?tr:document.getElementById('btnMore');
+      const b=ancla.getBoundingClientRect(),host=document.getElementById('previewHost'),h=host.getBoundingClientRect();
       const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
       if(!reduce){spawn({x:b.left+b.width/2,y:b.top+b.height/2},{x:h.left+h.width/2,y:h.top+Math.min(h.height,700)/2,w:h.width,h:Math.min(h.height,700)});if(!raf)raf=requestAnimationFrame(tick);}
       setTimeout(()=>{host.classList.remove('tr-shine');void host.offsetWidth;host.classList.add('tr-shine');setTimeout(()=>host.classList.remove('tr-shine'),1200);},reduce?0:700);
@@ -427,7 +429,7 @@ function formatoTitulo(v){
     const set=(k,txt,ph)=>{const el=rec.querySelector(`[data-k="${k}"]`);el.textContent=txt||ph;el.classList.toggle('empty',!txt);
       if(changed!==undefined&&(changed===k||(k==='mun'&&(changed==='municipio'||changed==='departamento')))){el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),500);}};
     set('nombre',v.nombre,PH.nombre);
-    set('direccion',v.direccion,PH.direccion);
+    set('direccion',normalizaDireccion(v.direccion),PH.direccion);
     set('correo',correoMin(v.correo),PH.correo);
     set('mun',[v.municipio,v.departamento].filter(Boolean).join(', '),'Municipio, Departamento');
     all.forEach(i=>i.classList.toggle('filled',!!i.value.trim()));
@@ -440,7 +442,7 @@ function formatoTitulo(v){
   all.forEach(i=>i.addEventListener('input',()=>sync(i.dataset.k)));
   $$('#panelSolicitante .field input[data-k]').forEach(i=>i.addEventListener('click',e=>e.stopPropagation()));
   all.filter(i=>CAMPOS_TITULO.has(i.dataset.k)).forEach(i=>{
-    i.addEventListener('change',()=>{const f=formatoTitulo(i.value);
+    i.addEventListener('change',()=>{const f=i.dataset.k==='direccion'?normalizaDireccion(formatoTitulo(i.value)):formatoTitulo(i.value);
       if(f && f!==i.value){i.value=f;i.dispatchEvent(new Event('input',{bubbles:true}));}});
   });
   sync();
@@ -1157,8 +1159,8 @@ function formatoTitulo(v){
       RADICADO_ENTRADA:fields.radicado_entrada||sacValue(activeRecord,['RADICADO_ENTRADA']),RADICADO_SALIDA:fields.radicado_salida||sacValue(activeRecord,['RADICADO_SALIDA']),
       FECHA_SOLICITUD:longDateEs(requestDate),FECHA_RAD_SALIDA:longDateEs(today),FECHA_RADICADO_SALIDA:longDateEs(today),
       NUMERO_CUENTA:sacValue(activeRecord,['NUMERO_CUENTA']),NUMERO_PROCESO:fields.proceso||sacValue(activeRecord,['NUMERO_PROCESO']),
-      DIRECCION_SOLICITANTE:fields.direccion||formatoTitulo(sacValue(activeRecord,['DIRECCION_SOLICITANTE','DIRECCION_SUSCRIPTOR','DIRECCION'])),
-      DIRECCION_NOTIFICACION:fields.direccion||formatoTitulo(sacValue(activeRecord,['DIRECCION_SOLICITANTE','DIRECCION_SUSCRIPTOR','DIRECCION'])),
+      DIRECCION_SOLICITANTE:normalizaDireccion(fields.direccion||formatoTitulo(sacValue(activeRecord,['DIRECCION_SOLICITANTE','DIRECCION_SUSCRIPTOR','DIRECCION']))),
+      DIRECCION_NOTIFICACION:normalizaDireccion(fields.direccion||formatoTitulo(sacValue(activeRecord,['DIRECCION_SOLICITANTE','DIRECCION_SUSCRIPTOR','DIRECCION']))),
       DEPARTAMENTO:departamento,
       DEPARTAMENTO_SOLICITANTE:departamento,
       MUNICIPIO:fields.municipio||formatoTitulo(sacValue(activeRecord,['MUNICIPIO_SOLICITANTE','MUNICIPIO_SUSCRIPTOR'])),
@@ -1472,6 +1474,7 @@ function formatoTitulo(v){
          con NIT (9 dígitos que inician en 8 o 9) se conserva el orden original. */
       const ced=r?valueText(sacValue(r,['CEDULA_SOLICITANTE'])):'';
       i.value=(k==='nombre'&&t&&ced&&!esNit(ced))?ordenaNombreSolicitante(t,ced)
+        :k==='direccion'?normalizaDireccion(formatoTitulo(t))
         :CAMPOS_TITULO.has(k)?formatoTitulo(t):(k==='correo'?correoMin(t):t);
       i.dispatchEvent(new Event('input',{bubbles:true}));
     });

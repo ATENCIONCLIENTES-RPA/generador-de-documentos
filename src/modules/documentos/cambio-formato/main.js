@@ -17,7 +17,7 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
   let ITEMS = [], NID = 0, RUN = false, PROG = null;
   let FORMATO = 'rebote';                 /* formato aplicado a los documentos nuevos */
   let FIRMA = null;                       /* firma del perfil {bytes,ext,w,h,nombre}; null = no hay */
-  let FIRMA_URL = null, FIRMA_DATA = '';
+  let FIRMA_DATA = '';
   let SAC_FILE = null, SAC_BLOB = null, SAC_ESTADO = 'empty', SAC_ERROR = '';
   let REFRESCANDO = null, REFRESCAR_OTRA = false;
   let DESTRUIDO = false;
@@ -244,14 +244,6 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
   $('btnTema').onclick = () => { try { if (ad && ad.theme) ad.theme.toggle(); } catch (_) { } setTimeout(aplicaTema, 0); };
 
   /* ==================================== Recursos del Módulo 1 ==================================== */
-  function pintaFirma() {
-    if (FIRMA_URL) { URL.revokeObjectURL(FIRMA_URL); FIRMA_URL = null; }
-    const img = $('resFirmaImg');
-    if (FIRMA) {
-      FIRMA_URL = URL.createObjectURL(new Blob([FIRMA.bytes], { type: FIRMA.ext === 'png' ? 'image/png' : 'image/jpeg' }));
-      img.src = FIRMA_URL; img.hidden = false;
-    } else { img.removeAttribute('src'); img.hidden = true; }
-  }
 
   const cargaImagen = url => new Promise((ok, ko) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => ko(new Error('No se pudo leer la firma')); img.src = url; });
 
@@ -275,19 +267,13 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
     const sacPill = $('resSac'), firmaPill = $('resFirma');
     sacPill.dataset.ok = sacOk ? '1' : '0'; sacPill.dataset.estado = SAC_ESTADO;
     firmaPill.dataset.ok = firmaOk ? '1' : '0';
-    $('resSacTxt').textContent = SAC_ESTADO === 'loading' ? 'Leyendo…'
-      : SAC_ESTADO === 'ready' ? ((SAC_FILE && SAC_FILE.name) || 'Cargado')
-        : SAC_ESTADO === 'error' ? 'No se pudo leer' : 'Sin cargar en Recursos';
-    $('resSacTxt').title = SAC_ESTADO === 'error' ? SAC_ERROR : ($('resSacTxt').textContent || '');
-    $('resFirmaTxt').textContent = firmaOk ? 'Cargada en el perfil' : 'Sin cargar en Recursos';
-    const listos = recursosListos();
-    $('cfAlert').hidden = listos;
-    if (!listos) {
-      const faltan = [];
-      if (!sacOk) faltan.push('el SAC TRÁMITE');
-      if (!firmaOk) faltan.push('la firma');
-      $('cfAlertTxt').textContent = 'Para usar Cambio de formato, carga ' + faltan.join(' y ') + ' en el Módulo 1 – Recursos. Se conectarán automáticamente.';
-    }
+    const sacTxt = SAC_ESTADO === 'loading' ? 'Sincronizando…'
+      : SAC_ESTADO === 'ready' ? 'Sincronizado'
+        : SAC_ESTADO === 'error' ? 'Error al leer' : 'Pendiente';
+    $('resSacTxt').textContent = sacTxt;
+    sacPill.title = (SAC_ESTADO === 'error' ? (SAC_ERROR || 'No se pudo leer el SAC') : 'SAC TRÁMITE: ' + sacTxt) + ' · abrir Recursos';
+    $('resFirmaTxt').textContent = firmaOk ? 'Sincronizado' : 'Pendiente';
+    firmaPill.title = 'Firma: ' + (firmaOk ? 'Sincronizada' : 'Pendiente') + ' · abrir Recursos';
     refreshDock();
     ITEMS.forEach(it => updateCard(it, { skipObs: true }));
   }
@@ -330,7 +316,6 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
       if (data !== FIRMA_DATA) {
         FIRMA_DATA = data;
         FIRMA = await firmaDesdePerfil(prof);
-        pintaFirma();
         ITEMS.forEach(it => { if (it.estado === 'ok') { it.estado = ''; updateCard(it, { skipObs: true }); } });
       }
 
@@ -386,7 +371,9 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
 
   /* ==================================== Acciones de la cabecera ==================================== */
   $('btnCerrar').onclick = () => { closePop(true); if (onClose) onClose(); };
-  $('btnRecursos').onclick = () => { try { if (ad && ad.navigate) void ad.navigate('recursos'); } catch (_) { } };
+  const irRecursos = () => { try { if (ad && ad.navigate) void ad.navigate('recursos'); } catch (_) { } };
+  $('resSac').onclick = irRecursos;
+  $('resFirma').onclick = irRecursos;
 
   /* ==================================== Inicio ==================================== */
   $$('[data-ic]').forEach(e => { e.innerHTML = ic(e.dataset.ic); });
@@ -417,7 +404,6 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
       DESTRUIDO = true;
       try { if (unsub) unsub(); } catch (_) { }
       try { mo.disconnect(); } catch (_) { }
-      if (FIRMA_URL) { URL.revokeObjectURL(FIRMA_URL); FIRMA_URL = null; }
     }
   };
 }
