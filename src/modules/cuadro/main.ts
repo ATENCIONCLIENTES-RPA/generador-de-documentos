@@ -964,6 +964,8 @@ function poblarFiltros(){
 }
 
 let DIA_SEL=null, RAD_SEL=null;
+/* Radicados que se están mostrando en «Radicados del día» (para exportarlos). */
+let RAD_ACTUAL=[];
 
 const DIA_CORTO=['dom','lun','mar','mié','jue','vie','sáb'];
 function lunesDe(d){ const x=new Date(d); const w=x.getDay();
@@ -1130,7 +1132,10 @@ function render(){
         '<div class="kNum"><span class="v">'+nfmt(f.length)+'</span><span class="kUni">'+(f.length===1?'expediente activo':'expedientes activos')+'</span></div></div>'+
       '<span class="kGo" aria-hidden="true">Ver</span>'+
       '<div class="notaRT"><span class="nIc">'+M2I(M2P.info)+'</span><span>No es en tiempo real: <b>no incluye lo radicado hoy</b></span></div></div>';
-  $('kpis').querySelector('.kpi').onclick=()=>abrir('Total en trámite',etiqueta(),f);
+  /* El export de «Total en trámite» incluye también lo que quedó en la bandeja
+     después del día 15 (vencidas), no solo la ventana de 15 días hábiles. */
+  const activos=(()=>{ const v=new Set(); return f.concat(V).filter(x=>!v.has(x)&&v.add(x)); })();
+  $('kpis').querySelector('.kpi').onclick=()=>abrir('Total en trámite',etiqueta(),activos);
   const uSel=usuarioHoyDef(true), ph=procHoy(uSel), pend=ph.filter(x=>!CHK[clave(HOY)+'|'+x.p.numero]).length;
   const k2=document.createElement('div'); k2.className='kpi kpiHoy'; k2.setAttribute('role','button'); k2.tabIndex=0;
   k2.innerHTML='<i class="kBeam" aria-hidden="true"></i>'+
@@ -1330,6 +1335,7 @@ function pintaRadicados(){
   const multi=modoMulti();
   const conPlazo=esUsuarioPlazoEspecial();
   if(DIA_SEL===null && !multi){
+    RAD_ACTUAL=[];
     $('radTit').textContent='Radicados del día'; $('radSub').textContent='Selecciona un día en la tabla o en la gráfica.'; $('radSub').style.display='';
     $('tRad').querySelector('thead').innerHTML='<tr><th style="width:26px"></th><th>Radicado</th><th class="thProc">Procesos</th><th class="thDup" style="width:92px">Duplicados</th><th style="width:96px">Detalles</th>'+
       (conPlazo?'<th class="thVto">Vencimiento</th>':'')+'<th style="width:232px"></th></tr>';
@@ -1353,6 +1359,7 @@ function pintaRadicados(){
     $('radSub').style.display='none';
   }
   regs.sort((a,b)=>cmpRad(a.radicado,b.radicado)*(ORDEN_RAD==='desc'?-1:1));
+  RAD_ACTUAL=regs.slice();
   $('tRad').querySelector('thead').innerHTML='<tr><th style="width:26px"></th><th class="thOrden" id="thRadOrden" title="Ordenar por radicado">Radicado <span class="flechaOrd">'+
     (ORDEN_RAD==='desc'?'▼':'▲')+'</span></th><th class="thProc">Procesos</th>'+(multi?'<th style="width:70px">Día</th>':'')+
     '<th class="thDup" style="width:92px">Duplicados</th>'+
@@ -1886,6 +1893,13 @@ function exportar(regs,nombre){
   XLSXW.descargar(nombre,[{nombre:'PQRS',filas:[h].concat(l)}]);
 }
 $('mExp').onclick=()=>exportar(DET,'detalle_pqrs.xlsx');
+/* Exporta los radicados que se ven en «Radicados del día» (el día seleccionado o los días filtrados). */
+const btnRadExp=$('radExp');
+if(btnRadExp) btnRadExp.onclick=()=>{
+  if(!RAD_ACTUAL.length) return alert('No hay radicados del día para exportar.');
+  const nombre=modoMulti()?'radicados_dias_filtrados.xlsx':('radicados_dia_'+(DIA_SEL??'')+'.xlsx');
+  exportar(RAD_ACTUAL,nombre);
+};
 
 let _tRenderFiltro=0;
 const programaRenderFiltro=()=>{ clearTimeout(_tRenderFiltro); _tRenderFiltro=setTimeout(()=>{ _tRenderFiltro=0; try{ render(); }catch(e){ reportaError('Filtros del cuadro',e); } },120); };

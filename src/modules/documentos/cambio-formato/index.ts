@@ -52,7 +52,9 @@ function aplicaGeometria() {
   const h = Math.min(Math.max(MIN_H, geometria.h), maxH);
   const x = Math.min(Math.max(MARGEN, geometria.x), Math.max(MARGEN, innerWidth - w - MARGEN));
   const y = Math.min(Math.max(MARGEN, geometria.y), Math.max(MARGEN, innerHeight - h - MARGEN));
-  geometria = { x, y, w, h };
+  /* Se conserva el tamaño deseado: al encoger la ventana solo se recorta la vista,
+     de modo que al maximizar de nuevo recupere el tamaño anterior. */
+  geometria = { x, y, w: geometria.w, h: geometria.h };
   win.style.width = w + 'px';
   win.style.height = h + 'px';
   win.style.left = x + 'px';
@@ -91,10 +93,10 @@ function instalaVentana() {
     if (e.button !== 0 || !geometria) return;
     const t = e.target as HTMLElement;
     if (t.closest('button, input, select, textarea, label, a')) return;
-    const sx = e.clientX, sy = e.clientY, ox = geometria!.x, oy = geometria!.y, rect = win.getBoundingClientRect();
-    const ancho = rect.width, alto = rect.height;
+    const sx = e.clientX, sy = e.clientY, ox = geometria!.x, oy = geometria!.y, ancho = geometria!.w, alto = geometria!.h;
     host?.classList.add('cf-drag');
     const mueve = (ev: PointerEvent) => {
+      /* Mover no cambia el tamaño deseado (aunque la vista esté recortada). */
       geometria = { x: ox + ev.clientX - sx, y: oy + ev.clientY - sy, w: ancho, h: alto };
       aplicaGeometria();
     };
@@ -116,7 +118,9 @@ function instalaVentana() {
     if (e.button !== 0 || !geometria) return;
     const sx = e.clientX, sy = e.clientY, ow = geometria!.w, oh = geometria!.h;
     const mueve = (ev: PointerEvent) => {
-      geometria = { ...geometria!, w: ow + ev.clientX - sx, h: oh + ev.clientY - sy };
+      const { maxW, maxH } = limites();
+      geometria = { ...geometria!, w: Math.min(Math.max(MIN_W, ow + ev.clientX - sx), maxW),
+        h: Math.min(Math.max(MIN_H, oh + ev.clientY - sy), maxH) };
       aplicaGeometria();
     };
     const suelta = () => {
@@ -152,16 +156,7 @@ async function monta(): Promise<void> {
     '<div class="cf-win" id="cfWin" role="document">' + vistaHtml +
     '<div class="cf-resize" id="cfResize" title="Redimensionar" aria-hidden="true"></div></div>';
 
-  /* Clic en el fondo (fuera de la ventana) cierra la aplicación. */
-  host.addEventListener('click', (e: MouseEvent) => {
-    if ((e.composedPath()[0] as Node) === host) cierra();
-  });
-
-  /* Escape cierra aunque el foco esté fuera de la ventana. */
-  document.addEventListener('keydown', (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && host && !host.hidden) { e.preventDefault(); cierra(); }
-  });
-
+  /* La ventana solo se cierra con la X: ni el clic en el fondo ni Escape la cierran. */
   const mod: any = await import('./main.js');
   api = mod.montaCambioFormato({ root: shadow, host, ad, onClose: cierra });
   instalaVentana();

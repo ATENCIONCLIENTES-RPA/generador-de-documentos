@@ -10,6 +10,7 @@ import { convierteRebote, extraeDatos } from './convert.js';
 import { toast } from './toast.js';
 import { plantilla } from './plantilla.js';
 import { SAC, cargaSac, olvidaSac } from './sac.js';
+import { normalizaDireccion } from '../../../services/direccion';
 
 export function montaCambioFormato({ root, host, ad, onClose }) {
   setRoot(root);
@@ -64,12 +65,16 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
     const mo = c.querySelector('[data-more]'); mo.textContent = rads.length > 1 ? '+' + (rads.length - 1) : ''; mo.hidden = rads.length < 2;
     const fn = c.querySelector('[data-n]'); fn.textContent = it.f.name; fn.title = it.f.name; const wh = c.querySelector('[data-who]'); wh.textContent = it.v.nombre || ''; wh.title = it.v.nombre || '';
     const ww = c.querySelector('[data-warn]');
-    if (ww.dataset.n !== String(w.length)) {
-      ww.dataset.n = String(w.length);
-      ww.innerHTML = w.length ? '<button class="warnBtn" type="button" data-act="warn" aria-label="Diferencias encontradas">' + ic('alert') + '<b>' + w.length + '</b></button>' : '';
+    if (ww.dataset.n !== String(w.length) || ww.dataset.m !== String(miss)) {
+      ww.dataset.n = String(w.length); ww.dataset.m = String(miss);
+      ww.innerHTML = w.length
+        ? '<button class="warnBtn" type="button" data-act="warn" aria-label="Diferencias encontradas">' + ic('alert') + '<b>' + w.length + '</b></button>'
+        : miss ? '<span class="warnIco" title="Faltan ' + miss + ' datos por completar" aria-label="Faltan datos">' + ic('alert') + '</span>'
+        : '';
     }
     const chip = c.querySelector('[data-chip]');
-    const par = st === 'err' ? ['err', 'Error'] : st === 'run' ? ['run', 'Generando…'] : st === 'ok' ? ['ok', 'Generado'] : miss ? ['need', 'Faltan ' + miss] : ['ready', 'Listo'];
+    const par = st === 'err' ? ['err', 'Error'] : st === 'run' ? ['run', 'Generando…'] : st === 'ok' ? ['ok', 'Generado']
+      : st === 'blue' ? ['blue', 'Proceso actualizado'] : miss ? ['need', 'Faltan ' + miss] : ['ready', 'Listo'];
     chip.dataset.t = par[0]; chip.textContent = par[1]; chip.title = st === 'err' ? (it.msg || '') : '';
     c.querySelector('.mseg').dataset.f = it.formato || FORMATO;
     const g = c.querySelector('.gen'), run = it.estado === 'run', done = it.estado === 'ok', gs = run ? 'run' : done ? 'done' : 'idle';
@@ -148,16 +153,30 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
   function closePopFor(it) { if (POP && POP.id === it.id) closePop(); }
   function warnHTML(it) {
     const L = obsUI(it), n = warnList(it).length;
+    /* Si el proceso difiere del SAC, se pregunta si el analista ya lo cambió. */
+    const ask = it.procDif && !it.procAck
+      ? '<div class="askProc"><span>¿Lo cambiaste?</span><div class="askBtns">' +
+        '<button type="button" data-act="procs" data-v="1">Sí</button>' +
+        '<button type="button" data-act="procs" data-v="0">No</button></div></div>'
+      : '';
     return '<div class="popH"><span class="pi">' + ic('alert') + '</span>Diferencias encontradas<small>' + n + '</small></div><ul class="obsL">' +
-      L.map((o, k) => '<li class="' + (o.t === 'w' ? '' : 'i') + '" style="--k:' + k + '">' + ic(o.t === 'w' ? 'alert' : 'info') + '<span>' + esc(o.m) + '</span></li>').join('') + '</ul>';
+      L.map((o, k) => '<li class="' + (o.t === 'w' ? '' : 'i') + '" style="--k:' + k + '">' + ic(o.t === 'w' ? 'alert' : 'info') + '<span>' + esc(o.m) + '</span></li>').join('') + '</ul>' + ask;
   }
   function abreWarn(it, anchor) { if (POP && POP.kind === 'warn' && POP.id === it.id) { closePop(); return; } openPop('warn', it.id, anchor, warnHTML(it)); }
 
   root.addEventListener('mousedown', e => { if (POP && !POP.el.contains(e.target) && !POP.anchor.contains(e.target)) closePop(); });
+  /* Escape solo cierra la ventana emergente; la aplicación se cierra con la X. */
   root.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    if (POP) { closePop(); e.stopPropagation(); return; }
-    closePop(true); if (onClose) onClose();
+    if (POP) { closePop(); e.stopPropagation(); }
+  });
+  /* Respuesta a «¿Lo cambiaste?»: si confirma, la ficha queda en azul cuando no hay pendientes. */
+  root.addEventListener('click', e => {
+    const b = e.target.closest('[data-act="procs"]'); if (!b || !POP) return;
+    const it = ITEMS.find(x => x.id === POP.id); if (!it) return;
+    it.procAck = b.dataset.v === '1';
+    it.obs = computeObs(it);
+    updateCard(it, { skipObs: true }); refreshDock();
   });
   root.addEventListener('scroll', () => closePop(), true);
   window.addEventListener('resize', () => closePop());
@@ -179,8 +198,16 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
     const inp = e.target.closest('input[data-k]'); if (!inp) return;
     const it = ITEMS.find(x => x.id === +inp.closest('.card').dataset.id); if (!it) return;
     it.v[inp.dataset.k] = inp.value; if (it.estado === 'ok') it.estado = '';
+    if (inp.dataset.k === 'proceso') it.procAck = false;   /* si se edita el proceso, la confirmación deja de valer */
     updateCard(it, { skipObs: true }); refreshDock();
     clearTimeout(it._to); it._to = setTimeout(() => { updateCard(it); refreshDock(); }, 320);   /* las diferencias se recalculan al dejar de escribir */
+  });
+  /* La dirección se normaliza al salir del campo (Cll → Calle, etc.). */
+  listEl.addEventListener('change', e => {
+    const inp = e.target.closest('input[data-k]'); if (!inp || inp.dataset.k !== 'direccion') return;
+    const it = ITEMS.find(x => x.id === +inp.closest('.card').dataset.id); if (!it) return;
+    const norm = normalizaDireccion(inp.value);
+    if (norm !== inp.value) { it.v.direccion = norm; inp.value = norm; updateCard(it); refreshDock(); }
   });
 
   async function agrega(files) {
@@ -192,7 +219,10 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
         const z = await JSZip.loadAsync(await f.arrayBuffer());
         const d = extraeDatos(new DOMParser().parseFromString(await z.file('word/document.xml').async('string'), 'application/xml'));
         if (!d.ok) throw new Error('No se encontró «Cordial saludo»: no parece una respuesta por correo.');
-        it.d = d; CAMPOS.forEach(k2 => it.v[k2] = d[k2] || ''); it.v.radicados = (d.radicados || []).map(x => x.r + ' del ' + x.f).join('; ');
+        it.d = d; CAMPOS.forEach(k2 => it.v[k2] = d[k2] || '');
+        const rads = d.radicados || [], f0 = rads.map(x => x.f).find(Boolean) || '';
+        it.v.radicados = rads.map(x => x.r + ' del ' + (x.f || f0)).join('; ');
+        it.v.direccion = normalizaDireccion(it.v.direccion);
         completaSacItem(it); it.obs = computeObs(it); it.abierto = !!(missingN(it) || warnList(it).length);
       } catch (e) { it.error = /central directory|zip/i.test(e.message || '') ? 'El archivo no es un Word (.docx) válido o está dañado.' : (e.message || 'No se pudo leer el archivo.'); }
       ITEMS.push(it); n++; syncView();
@@ -289,7 +319,7 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
       SAC_ESTADO = 'ready';
       let n = 0, t = 0;
       ITEMS.forEach(it => {
-        if (it.error) return; t++; completaSacItem(it); if (it.sac) n++; syncInputs(it);
+        if (it.error) return; t++; it.procAck = false; completaSacItem(it); if (it.sac) n++; syncInputs(it);
         it.obs = computeObs(it); if (!it.tog) it.abierto = !!(missingN(it) || warnList(it).length); if (it.estado === 'ok') it.estado = ''; updateCard(it, { skipObs: true });
       });
       refreshDock(); syncAll();

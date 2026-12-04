@@ -116,6 +116,18 @@ html[data-theme="dark"] .icoBtn .dot{border-color:var(--bg)}
 .card[data-st="ok"] .accent{background:linear-gradient(180deg,var(--g1),var(--g2))}
 .card[data-st="err"] .accent{background:linear-gradient(180deg,var(--r1),var(--r2))}
 .card[data-st="run"] .accent{background:linear-gradient(180deg,var(--b1),var(--b3));animation:pulseBar 1s ease-in-out infinite}
+.card[data-st="blue"] .accent{background:linear-gradient(180deg,var(--b1),var(--b3))}
+/* Ficha completa en naranja cuando falta un dato o hay diferencias. */
+.card[data-st="need"],.card[data-st="warn"]{background:linear-gradient(180deg,#FFF9ED,#FFF3DC);border-color:#EFC266;
+  box-shadow:0 0 0 3px rgba(242,161,0,.16),var(--sh1)}
+.card[data-st="need"]:hover,.card[data-st="warn"]:hover{box-shadow:0 0 0 3px rgba(242,161,0,.22),var(--sh2)}
+html[data-theme="dark"] .card[data-st="need"],html[data-theme="dark"] .card[data-st="warn"]{
+  background:linear-gradient(180deg,#241B0C,#2C200E);border-color:#6A4F12;box-shadow:0 0 0 3px rgba(242,161,0,.14),var(--sh1)}
+/* Ficha azul cuando el analista confirma que actualizó el proceso en el SAC. */
+.card[data-st="blue"]{background:linear-gradient(180deg,#F3F8FF,#EAF2FE);border-color:#B9D4F6;
+  box-shadow:0 0 0 3px rgba(47,123,224,.12),var(--sh1)}
+.card[data-st="blue"]:hover{box-shadow:0 0 0 3px rgba(47,123,224,.2),var(--sh2)}
+html[data-theme="dark"] .card[data-st="blue"]{background:linear-gradient(180deg,#0E1B30,#12233D);border-color:#25406C}
 .head{display:flex;align-items:center;gap:14px;padding:16px 18px 16px 22px;cursor:pointer;flex-wrap:nowrap}
 .tile{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;font-size:22px;color:#fff;flex:none;position:relative;
   background:linear-gradient(145deg,var(--b1),var(--b3));box-shadow:0 12px 20px -12px rgba(30,100,220,.85);transition:background .5s,box-shadow .5s}
@@ -137,6 +149,17 @@ html[data-theme="dark"] .rad.warn{color:var(--ylInk);border-color:#E07000}
 .warnBtn:hover{transform:scale(1.12) rotate(-6deg)}
 html[data-theme="dark"] .warnBtn{color:#FF9A3C;border-color:#B8560C}
 .warnBtn b{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 5px;border-radius:99px;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff;background:linear-gradient(135deg,#F36F00,#FF9A3C);border:2px solid var(--card)}
+/* Símbolo de alerta cuando la ficha solo tiene campos pendientes (sin diferencias). */
+.warnIco{width:34px;height:34px;border-radius:50%;border:1.5px solid #F2B94B;background:var(--amT);color:#B87400;display:grid;place-items:center;font-size:18px}
+html[data-theme="dark"] .warnIco{color:#FFC94D;border-color:#6A4F12}
+/* Pregunta «¿Lo cambiaste?» dentro del aviso de diferencias. */
+.askProc{display:flex;align-items:center;gap:10px;margin:12px 18px 16px;padding:10px 12px;border-radius:14px;background:var(--seg);border:1px solid var(--line)}
+.askProc>span{font-size:13px;font-weight:750;color:var(--tx)}
+.askBtns{margin-left:auto;display:inline-flex;gap:6px}
+.askBtns button{height:28px;padding:0 14px;border-radius:99px;border:1px solid var(--line2);background:var(--card);color:var(--tx);font-size:12px;font-weight:750;cursor:pointer;transition:all .25s var(--ease)}
+.askBtns button:hover{border-color:var(--b2);color:var(--b1)}
+.askBtns button[data-v="1"]{background:linear-gradient(135deg,var(--b1),var(--b3));border-color:transparent;color:#fff}
+.askBtns button[data-v="1"]:hover{color:#fff;filter:brightness(1.06)}
 .stChip{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 12px;border-radius:99px;font-size:12px;font-weight:750;border:1px solid var(--bT2);background:var(--bT);color:var(--b1);white-space:nowrap;transition:all .4s var(--ease)}
 .stChip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.9}
 .stChip[data-t="need"]{background:var(--amT);color:#9A5B00;border-color:#F5D58A}
@@ -145,6 +168,8 @@ html[data-theme="dark"] .stChip[data-t="ok"]{color:#6FE0A3;border-color:#1E5A3A}
 html[data-theme="dark"] .stChip[data-t="need"]{color:#FFC94D;border-color:#6A4F12}
 html[data-theme="dark"] .stChip{color:#9CC4FF;border-color:#25406C}
 .stChip[data-t="err"]{background:#FDECEE;color:var(--r1);border-color:#F4BDC4}
+.stChip[data-t="blue"]{background:var(--bT);color:var(--b1);border-color:var(--bT2)}
+html[data-theme="dark"] .stChip[data-t="blue"]{color:#9CC4FF;border-color:#25406C}
 .stChip[data-t="run"]::before{animation:blink 1s infinite}
 
 .mseg{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:99px;background:var(--seg);border:1px solid var(--line)}

@@ -2,7 +2,7 @@
   "name": "asistente-documental",
   "version": "2.0.0-fase1",
   "private": true,
-  "description": "Asistente Documental · ESSA — aplicación 100 % en el navegador (recursos, cuadro de mando y generación documental).",
+  "description": "Asistente Documental — aplicación 100 % en el navegador (recursos, cuadro de mando y generación documental).",
   "type": "module",
   "engines": {
     "node": ">=20.19"

@@ -2,17 +2,14 @@
 import JSZip from './jszip.js';
 import { cuentaDe, procesoDe } from './proceso.js';
 import { normalizaDireccion } from '../../../services/direccion';
+import { encabezadoFpsac069 } from './encabezado.js';
+import { muestra } from './muestra-datos.js';
 
 /* ===================== Conversor «correo → rebote, físico» ===================== */
 const NS={w:'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
   r:'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
   rel:'http://schemas.openxmlformats.org/package/2006/relationships',
   ct:'http://schemas.openxmlformats.org/package/2006/content-types'};
-/* Valores de ejemplo que trae la plantilla de rebote (se reemplazan por los del caso) */
-const MUESTRA={radSal:'20260330077939',fechaSal:'23 de noviembre de 2026',cod1:'7200',cod2:'7280',
-  nombre:'Narly Dayana Arias Villamizar',direccion:'Vereda Humala',municipio:'Cerrito',depto:'Santander',
-  telefono:'3127589519',correo:'narlydayana.09@gmail.com',radicado:'20260320059736',fechaRad:'6 de noviembre de 2026',
-  cuenta:'1257614',proceso:'73430206'};
 const parseX=s=>new DOMParser().parseFromString(s,'application/xml');
 const serX=d=>new XMLSerializer().serializeToString(d);
 const wEls=(n,l)=>Array.from(n.getElementsByTagNameNS(NS.w,l));
@@ -95,6 +92,35 @@ function extraeSalida(T,iniCuerpo){
   }
   return {};
 }
+/* Radicados de entrada: conserva TODOS los que traiga la carta, vengan en un mismo renglón
+   («20260320059355 y 20260320056887 del 5 de noviembre de 2026»), separados por comas o
+   uno por línea. La fecha se toma del renglón o del más cercano que la traiga. */
+function extraeRadicados(T,desde,hasta){
+  const out=[];
+  const add=(r,f)=>{ r=String(r||'').replace(/\D/g,''); if(!/^\d{10,16}$/.test(r)) return;
+    const ya=out.find(x=>x.r===r); if(ya){ if(!ya.f&&f) ya.f=f; return; } out.push({r,f:f||''}); };
+  const zona=T.slice(Math.max(0,desde),Math.max(0,hasta));
+  const reF=new RegExp(FECHA_RE,'i');
+  const fechaEn=t=>{ const m=reF.exec(String(t||'')); return m?m[0]:''; };
+  for(let i=0;i<zona.length;i++){
+    const t=String(zona[i]||'');
+    if(!/radicad/i.test(t)) continue;
+    let f=fechaEn(t);
+    if(!f) for(let j=i+1;j<Math.min(zona.length,i+4);j++){ f=fechaEn(zona[j]); if(f) break; }
+    (t.match(/\b\d{12,16}\b/g)||[]).forEach(n=>add(n,f));
+    /* Renglones siguientes con uno o varios radicados (y opcionalmente su fecha). */
+    for(let j=i+1;j<Math.min(zona.length,i+7);j++){
+      const u=String(zona[j]||'').trim(); if(!u) continue;
+      const nums=u.match(/\b\d{12,16}\b/g)||[]; if(!nums.length) break;
+      const resto=u.replace(reF,'').replace(/\b\d{12,16}\b/g,'')
+        .replace(/radicad[oa]s?|no\.?|n[uú]mero|del|de|y|e|,|;|\.|-|–/gi,'').replace(/\s+/g,'');
+      if(resto) break;
+      if(!f) f=fechaEn(u);
+      nums.forEach(n=>add(n,f));
+    }
+  }
+  return out;
+}
 function extraeDatos(doc){
   const body=wEls(doc,'body')[0], E=kids(body), T=E.map(txtOf), d={};
   const iniCuerpo=T.findIndex(t=>/^\s*Cordial saludo/i.test(t));
@@ -112,9 +138,7 @@ function extraeDatos(doc){
   if(!d.nombre){ for(const t of T.slice(0,hasta)){ const m=/Respetado\(a\)\s*se[ñn]or\(a\)\s*:?\s*(.+)$/i.exec(t); if(m&&nomOk(m[1])){ d.nombre=m[1].trim(); d.nombreRespetado=true; break; } } }
   const mail=T.slice(desde,hasta).join(' ').match(/[\w.+-]+@[\w-]+\.[\w.-]+/)||T.join(' ').match(/Correo electr[oó]nico:\s*([\w.+-]+@[\w-]+\.[\w.-]+)/i);
   if(mail) d.correo=(mail[1]||mail[0]).trim();
-  d.radicados=[];
-  T.slice(desde,hasta).forEach(t=>{ const re=new RegExp('radicado\\s+(?:No\\.?|n[uú]mero)\\s*(\\d{10,})\\s+del\\s+('+FECHA_RE+')','ig'); let m;
-    while((m=re.exec(t))) if(!d.radicados.some(x=>x.r===m[1])) d.radicados.push({r:m[1],f:m[2]}); });
+  d.radicados=extraeRadicados(T,0,hasta);
   const cp=T.slice(desde,hasta).join(' ');
   /* Proceso y cuenta: «Proceso No.», «Proceso», «ID», «ID No.», «ID Proceso»… */
   const c=cuentaDe(cp), p=procesoDe(cp);
@@ -273,6 +297,45 @@ function formateaSalida(raiz,radOk,fecOk,hayFec){
     wEls(sdt,'r').forEach(r=>fmtRunSalida(r,pend));
   });
 }
+/* Párrafos con texto que van después de la última imagen del cuerpo (normalmente la firma).
+   Si la carta no trae texto debajo de la firma, la lista queda vacía y no se agrega nada. */
+function textoBajoFirma(SE){
+  let ult=-1;
+  SE.forEach((e,k)=>{ if(wEls(e,'drawing').length||wEls(e,'pict').length) ult=k; });
+  if(ult<0) return [];
+  return SE.slice(ult+1).filter(e=>e.localName!=='sectPr'&&txtOf(e).trim());
+}
+/* Encabezado FPSAC069 en la primera página de todas las conversiones.
+   Se escribe como header2 (tipo «first») y se enlaza desde el sectPr. */
+function aplicaEncabezadoFpsac069(Tz,tDoc,tRels,ctDoc){
+  const {xml,logo}=encabezadoFpsac069();
+  Tz.file('word/header2.xml',xml);
+  Tz.file('word/_rels/header2.xml.rels',
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/fpsac069.jpg"/>'+
+    '</Relationships>');
+  Tz.file('word/media/fpsac069.jpg',logo);
+  if(Tz.file('word/media/image2.jpeg')) Tz.remove('word/media/image2.jpeg');
+  const ty=ctDoc.documentElement;
+  if(!Array.from(ty.getElementsByTagNameNS(NS.ct,'Default')).some(d=>String(d.getAttribute('Extension')).toLowerCase()==='jpg')){
+    const d=ctDoc.createElementNS(NS.ct,'Default'); d.setAttribute('Extension','jpg'); d.setAttribute('ContentType','image/jpeg'); ty.insertBefore(d,ty.firstChild);
+  }
+  let rel=Array.from(tRels.getElementsByTagNameNS(NS.rel,'Relationship')).find(r=>/header2\.xml$/i.test(r.getAttribute('Target')||''));
+  if(!rel){
+    rel=tRels.createElementNS(NS.rel,'Relationship'); rel.setAttribute('Id','rIdHdrFpsac069');
+    rel.setAttribute('Type','http://schemas.openxmlformats.org/officeDocument/2006/relationships/header');
+    rel.setAttribute('Target','header2.xml'); tRels.documentElement.appendChild(rel);
+  }
+  const sect=wEls(tDoc,'sectPr').pop(); if(!sect) return;
+  const rid=rel.getAttribute('Id');
+  const ref=kids(sect,'headerReference').find(r=>r.getAttributeNS(NS.w,'type')==='first');
+  if(ref) ref.setAttributeNS(NS.r,'r:id',rid);
+  else{ const n=tDoc.createElementNS(NS.w,'w:headerReference'); n.setAttributeNS(NS.w,'w:type','first'); n.setAttributeNS(NS.r,'r:id',rid); sect.insertBefore(n,sect.firstChild); }
+  if(!kids(sect,'titlePg').length){
+    const t=tDoc.createElementNS(NS.w,'w:titlePg'); const refNode=kids(sect,'pgSz')[0]||null; sect.insertBefore(t,refNode);
+  }
+}
 /* ---------- 4. Conversión ---------- */
 async function convierteRebote(bufCorreo,bufPlantilla,datos,opts){
   opts=opts||{};
@@ -298,14 +361,15 @@ async function convierteRebote(bufCorreo,bufPlantilla,datos,opts){
   if(sI<0||sF<0) throw new Error('No se encontró el cuerpo de la respuesta (desde «Para ESSA es muy importante» o «Cordial saludo» hasta «Atentamente»).');
   if(tI<0||tF<0) throw new Error('La plantilla de rebote no tiene la estructura esperada.');
   const bloque=SE.slice(sI,sF);
+  const bajoFirma=textoBajoFirma(SE);
   /* Interlineado que usa la plantilla de rebote en el cuerpo (el más frecuente). */
   const cuenta=new Map();
   TE.slice(tI,tF).forEach(e=>(e.localName==='p'?[e]:[]).concat(wEls(e,'p')).forEach(p=>{ const sp=wEls(p,'spacing')[0];
     const l=sp&&sp.getAttributeNS(NS.w,'line'); if(l) cuenta.set(l,(cuenta.get(l)||0)+1); }));
   const LINEA=[...cuenta].sort((x,y)=>y[1]-x[1])[0]?.[0]||null;
-  /* Estilos y numeración usados en el cuerpo */
+  /* Estilos y numeración usados en el cuerpo y en el texto bajo la firma */
   const usados=new Set(), numIds=new Set();
-  bloque.forEach(e=>{ ['pStyle','rStyle','tblStyle'].forEach(k=>wEls(e,k).forEach(x=>usados.add(x.getAttributeNS(NS.w,'val'))));
+  bloque.concat(bajoFirma).forEach(e=>{ ['pStyle','rStyle','tblStyle'].forEach(k=>wEls(e,k).forEach(x=>usados.add(x.getAttributeNS(NS.w,'val'))));
     wEls(e,'numId').forEach(x=>numIds.add(x.getAttributeNS(NS.w,'val'))); });
   const {mapa,NID,NORMAL_AFTER}=importaEstilos(sSt,tSt,usados);
   const numMap=importaNumeracion(sNum,tNum,numIds);
@@ -326,40 +390,51 @@ async function convierteRebote(bufCorreo,bufPlantilla,datos,opts){
     }
     c.setAttribute('Target',tg); tRels.documentElement.appendChild(c); relMap.set(id,nid); return nid;
   };
-  const importados=[];
-  for(const e of bloque){
-    const c=tDoc.importNode(e,true);
-    /* estilos */
-    ['pStyle','rStyle','tblStyle'].forEach(k=>wEls(c,k).forEach(x=>{ const v=x.getAttributeNS(NS.w,'val'); if(mapa.has(v)) x.setAttributeNS(NS.w,'w:val',mapa.get(v)); }));
-    const ps=c.localName==='p'?[c].concat(wEls(c,'p')):wEls(c,'p');
-    ps.forEach(p=>{ let pPr=kids(p,'pPr')[0];
-      if(!pPr){ pPr=tDoc.createElementNS(NS.w,'w:pPr'); p.insertBefore(pPr,p.firstChild); }
-      if(!kids(pPr,'pStyle').length){ const st=tDoc.createElementNS(NS.w,'w:pStyle'); st.setAttributeNS(NS.w,'w:val',NID); pPr.insertBefore(st,pPr.firstChild); }
-      /* interlineado de la plantilla de rebote (conserva espacio antes/después del original) */
-      if(LINEA){ let sp=kids(pPr,'spacing')[0];
-        if(!sp){ sp=tDoc.createElementNS(NS.w,'w:spacing'); const orden=['pStyle','keepNext','keepLines','pageBreakBefore','framePr','widowControl','numPr','suppressLineNumbers','pBdr','shd','tabs','suppressAutoHyphens','kinsoku','wordWrap','overflowPunct','topLinePunct','autoSpaceDE','autoSpaceDN','bidi','adjustRightInd','snapToGrid'];
-          let ref=null; for(const ch of kids(pPr)){ if(!orden.includes(ch.localName)){ ref=ch; break; } } pPr.insertBefore(sp,ref);
-          const pst=kids(pPr,'pStyle')[0]; if(pst&&pst.getAttributeNS(NS.w,'val')===NID) sp.setAttributeNS(NS.w,'w:after',NORMAL_AFTER); }
-        sp.setAttributeNS(NS.w,'w:line',LINEA); sp.setAttributeNS(NS.w,'w:lineRule','auto'); } });
-    /* numeración */
-    wEls(c,'numId').forEach(x=>{ const v=x.getAttributeNS(NS.w,'val'); if(numMap.has(v)) x.setAttributeNS(NS.w,'w:val',numMap.get(v)); });
-    /* marcadores: ids únicos */
-    const bm=['bookmarkStart','bookmarkEnd'].flatMap(k=>wEls(c,k)); if(c.localName.startsWith('bookmark')) bm.push(c);
-    bm.forEach(b=>b.setAttributeNS(NS.w,'w:id',String(5000+ +b.getAttributeNS(NS.w,'id'))));
-    /* relaciones */
-    const conRel=[c,...c.getElementsByTagName('*')];
-    for(const n of conRel){ for(const a of Array.from(n.attributes||[])){
-      if(a.namespaceURI===NS.r&&/^(id|embed|link)$/.test(a.localName)) n.setAttributeNS(NS.r,'r:'+a.localName,await nuevaRel(a.value)); } }
-    importados.push(c);
-  }
+  /* Importa un bloque de elementos con estilos, numeración, marcadores y relaciones. */
+  const importaElementos=async lista=>{
+    const salida=[];
+    for(const e of lista){
+      const c=tDoc.importNode(e,true);
+      /* estilos */
+      ['pStyle','rStyle','tblStyle'].forEach(k=>wEls(c,k).forEach(x=>{ const v=x.getAttributeNS(NS.w,'val'); if(mapa.has(v)) x.setAttributeNS(NS.w,'w:val',mapa.get(v)); }));
+      const ps=c.localName==='p'?[c].concat(wEls(c,'p')):wEls(c,'p');
+      ps.forEach(p=>{ let pPr=kids(p,'pPr')[0];
+        if(!pPr){ pPr=tDoc.createElementNS(NS.w,'w:pPr'); p.insertBefore(pPr,p.firstChild); }
+        if(!kids(pPr,'pStyle').length){ const st=tDoc.createElementNS(NS.w,'w:pStyle'); st.setAttributeNS(NS.w,'w:val',NID); pPr.insertBefore(st,pPr.firstChild); }
+        /* interlineado de la plantilla de rebote (conserva espacio antes/después del original) */
+        if(LINEA){ let sp=kids(pPr,'spacing')[0];
+          if(!sp){ sp=tDoc.createElementNS(NS.w,'w:spacing'); const orden=['pStyle','keepNext','keepLines','pageBreakBefore','framePr','widowControl','numPr','suppressLineNumbers','pBdr','shd','tabs','suppressAutoHyphens','kinsoku','wordWrap','overflowPunct','topLinePunct','autoSpaceDE','autoSpaceDN','bidi','adjustRightInd','snapToGrid'];
+            let ref=null; for(const ch of kids(pPr)){ if(!orden.includes(ch.localName)){ ref=ch; break; } } pPr.insertBefore(sp,ref);
+            const pst=kids(pPr,'pStyle')[0]; if(pst&&pst.getAttributeNS(NS.w,'val')===NID) sp.setAttributeNS(NS.w,'w:after',NORMAL_AFTER); }
+          sp.setAttributeNS(NS.w,'w:line',LINEA); sp.setAttributeNS(NS.w,'w:lineRule','auto'); } });
+      /* numeración */
+      wEls(c,'numId').forEach(x=>{ const v=x.getAttributeNS(NS.w,'val'); if(numMap.has(v)) x.setAttributeNS(NS.w,'w:val',numMap.get(v)); });
+      /* marcadores: ids únicos */
+      const bm=['bookmarkStart','bookmarkEnd'].flatMap(k=>wEls(c,k)); if(c.localName.startsWith('bookmark')) bm.push(c);
+      bm.forEach(b=>b.setAttributeNS(NS.w,'w:id',String(5000+ +b.getAttributeNS(NS.w,'id'))));
+      /* relaciones */
+      const conRel=[c,...c.getElementsByTagName('*')];
+      for(const n of conRel){ for(const a of Array.from(n.attributes||[])){
+        if(a.namespaceURI===NS.r&&/^(id|embed|link)$/.test(a.localName)) n.setAttributeNS(NS.r,'r:'+a.localName,await nuevaRel(a.value)); } }
+      salida.push(c);
+    }
+    return salida;
+  };
   /* Controles de contenido: se dejan como texto fijo (sin enlace a datos), para que Word no
      los reemplace con los valores guardados en la plantilla o en el documento de origen. */
   const fijaSdt=raiz=>wEls(raiz,'sdtPr').forEach(sp=>['dataBinding','showingPlcHdr','date','placeholder'].forEach(k=>kids(sp,k).forEach(x=>sp.removeChild(x))));
-  importados.forEach(fijaSdt);
+  const importados=await importaElementos(bloque);
+  const importadosFirma=await importaElementos(bajoFirma);
+  importados.concat(importadosFirma).forEach(fijaSdt);
   TE.slice(tI,tF).forEach(e=>tBody.removeChild(e));
   importados.forEach(c=>tBody.insertBefore(c,TE[tF]));
+  /* Texto que la carta traía debajo de la firma: se agrega al final, después de la firma. */
+  const cierre=tBody.lastElementChild&&tBody.lastElementChild.localName==='sectPr'?tBody.lastElementChild:null;
+  importadosFirma.forEach(c=>tBody.insertBefore(c,cierre));
   /* Datos del caso en citación y encabezado de la respuesta */
-  const M=MUESTRA, v=datos, cab=kids(tBody).slice(0,kids(tBody).indexOf(importados[0]));
+  const M=muestra(), v=datos, cab=kids(tBody).slice(0,kids(tBody).indexOf(importados[0]));
+  /* Nombre de pila que trae el saludo de la plantilla (se reemplaza sin codificarlo en el código). */
+  const saludoMuestra=(()=>{ for(const e of cab){ const m=/Cordial saludo\s+Sr\(a\)\.?\s*([^\s,]+)/i.exec(txtOf(e)); if(m) return m[1]; } return ''; })();
   /* Formato «cambio a físico»: cambia el texto del primer párrafo de la citación */
   if(opts.formato==='fisico'){
     const p=cab.find(e=>e.localName==='p'&&/^\s*Electrificadora de Santander/i.test(txtOf(e)));
@@ -376,7 +451,8 @@ async function convierteRebote(bufCorreo,bufPlantilla,datos,opts){
   const radOk=/^\d{10,}$/.test(radSalV.replace(/\s/g,'')), fecOk=new RegExp('^'+FECHA_RE+'$','i').test(fecSalV);
   const pares=[['Cerrito, Santander',[v.municipio,v.depto].filter(Boolean).join('\n')],['del municipio de Cerrito','del municipio de '+(v.municipio||'')],
     [M.radSal,radSalV],[M.fechaSal,fecSalV],[M.radicado,v.radicados[0].r],[M.fechaRad,v.radicados[0].f],[M.nombre,v.nombre],
-    [M.correo,v.correo],[M.direccion,normalizaDireccion(v.direccion)],[M.telefono,v.telefono],[M.cuenta,v.cuenta],[M.proceso,v.proceso],[M.cod1,v.cod1],[M.cod2,v.cod2],['Narly',saludoNombre]];
+    [M.correo,v.correo],[M.direccion,normalizaDireccion(v.direccion)],[M.telefono,v.telefono],[M.cuenta,v.cuenta],[M.proceso,v.proceso],[M.cod1,v.cod1],[M.cod2,v.cod2]];
+  if(saludoMuestra) pares.push([saludoMuestra,saludoNombre]);
   /* Radicados adicionales (duplicados): una línea por radicado */
   const extra=v.radicados.slice(1);
   if(extra.length){
@@ -400,6 +476,8 @@ async function convierteRebote(bufCorreo,bufPlantilla,datos,opts){
   /* Hipervínculos mailto de la plantilla */
   Array.from(tRels.getElementsByTagNameNS(NS.rel,'Relationship')).forEach(r=>{ if(r.getAttribute('Target')==='mailto:'+M.correo) r.setAttribute('Target','mailto:'+(v.correo||'')); });
   if(opts.firma) cambiaFirma(Tz,tDoc,tRels,ctDoc,opts.firma);
+  /* Encabezado FPSAC069 (con logo) en la primera página de todas las conversiones. */
+  aplicaEncabezadoFpsac069(Tz,tDoc,tRels,ctDoc);
   Tz.file('word/document.xml',serX(tDoc)); Tz.file('word/_rels/document.xml.rels',serX(tRels));
   Tz.file('word/styles.xml',serX(tSt)); if(tNum) Tz.file('word/numbering.xml',serX(tNum)); Tz.file('[Content_Types].xml',serX(ctDoc));
   return Tz.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',compression:'DEFLATE'});

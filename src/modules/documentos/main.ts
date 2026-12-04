@@ -517,7 +517,7 @@ function formatoTitulo(v){
           <span class="sg-art-chip search">${searchIcon}</span>
           <span class="sg-art-chip template">${templateIcon}</span>
         </div>
-        <span class="sg-visual-note">Flujo documental ESSA</span>
+        <span class="sg-visual-note">Flujo documental</span>
       </div>
       <div class="sg-content">
         <span class="sg-badge"><span class="dot"></span><span id="sgBadgeText">Preparando tu respuesta</span></span>
@@ -1168,7 +1168,7 @@ function formatoTitulo(v){
       CORREO_SOLICITANTE:correoMin(fields.correo||sacValue(activeRecord,['CORREO_SOLICITANTE','CORREO_SUSCRIPTOR','CORREO','EMAIL'])),
       TELEFONO_SOLICITANTE:fields.telefono||sacValue(activeRecord,['CELULAR_SOLICITANTE','TELEFONO_SOLICITANTE']),
       NOMBRE_FIRMANTE:normalizeName(p.nombre||''),
-      FIRMA_DOCUMENTO:p.firma?'__ESSA_SIGNATURE__':''};
+      FIRMA_DOCUMENTO:p.firma?'__FIRMA_DOCUMENTO__':''};
     Object.entries(aliases).forEach(([k,v])=>put(k,v));
     descs.forEach(d=>{const v=fieldText(d.id);d.tokens.forEach(k=>putExact(k,v));});
     const crg=readCrgExtract();
@@ -1211,7 +1211,7 @@ function formatoTitulo(v){
     });
   }
   function drawingNode(doc,rid,w,h,id){
-    const cx=Math.round(w*9525),cy=Math.round(h*9525),xml=`<root xmlns:w="${W}" xmlns:r="${R}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Firma ESSA"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Firma ESSA"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></root>`;
+    const cx=Math.round(w*9525),cy=Math.round(h*9525),xml=`<root xmlns:w="${W}" xmlns:r="${R}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Firma"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Firma"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></root>`;
     const d=new DOMParser().parseFromString(xml,'application/xml');return doc.importNode(d.documentElement.firstElementChild,true);
   }
   function replaceXml(xml,lookup,signature,stats,scanTokens=true){
@@ -1219,7 +1219,7 @@ function formatoTitulo(v){
     replaceSimpleMergeFields(doc,lookup,stats);
     if(scanTokens)q(doc,'p').forEach(p=>{const full=q(p,'t').map(t=>t.textContent||'').join('');const seen=new Set();tokensIn(full).forEach(x=>{if(seen.has(x.token))return;seen.add(x.token);replaceToken(p,x.token,resolveValue(lookup,x.key,stats));});});
     let signatureUsed=false;
-    if(signature){q(doc,'t').forEach((t,i)=>{if(!t.textContent.includes('__ESSA_SIGNATURE__'))return;t.textContent=t.textContent.replace(/__ESSA_SIGNATURE__/g,'');t.parentNode.appendChild(drawingNode(doc,signature.rid,signature.width,signature.height,9000+i));signatureUsed=true;});}
+    if(signature){q(doc,'t').forEach((t,i)=>{if(!t.textContent.includes('__FIRMA_DOCUMENTO__'))return;t.textContent=t.textContent.replace(/__FIRMA_DOCUMENTO__/g,'');t.parentNode.appendChild(drawingNode(doc,signature.rid,signature.width,signature.height,9000+i));signatureUsed=true;});}
     return {xml:new XMLSerializer().serializeToString(doc),signatureUsed};
   }
   function relsPath(part){return part.replace(/([^/]+)$/,'_rels/$1.rels');}
@@ -1260,11 +1260,11 @@ function formatoTitulo(v){
   async function finalizeGenerated(input,data,onProgress,base){
     if(!ZIP)throw new Error('JSZip no está disponible.');const raw=input&&typeof input.arrayBuffer==='function'?await input.arrayBuffer():(ArrayBuffer.isView(input)?input.buffer.slice(input.byteOffset,input.byteOffset+input.byteLength):new Uint8Array(input).slice().buffer);
     const zip=await ZIP.loadAsync(raw,{checkCRC32:false});if(!zip.file('word/document.xml'))throw new Error('La plantilla no contiene word/document.xml.');
-    const img=await imageInfo(data.profile.firma,data.profile.firmaSize),media=img&&`word/media/essa_firma.${img.ext}`;if(img){zip.file(media,img.bytes);await ensureContentType(zip,img.ext,img.mime);}
+    const img=await imageInfo(data.profile.firma,data.profile.firmaSize),media=img&&`word/media/firma.${img.ext}`;if(img){zip.file(media,img.bytes);await ensureContentType(zip,img.ext,img.mime);}
     const parts=Object.keys(zip.files).filter(n=>/^word\/(document|header\d+|footer\d+|footnotes|endnotes|comments\d*)\.xml$/.test(n));
     const stats={tokens:new Set(base&&base.detected||[]),missing:new Set()};for(const k of stats.tokens)if(!data.lookup[k]&&!(k==='PRIMER_NOMBRE'&&data.lookup.TIPO_PERSONA_DETECTADO==='Persona jurídica'))stats.missing.add(k);
     const scanTokens=!base||!base.engine||base.engine==='ooxml-integrado';
-    for(const part of parts){const rid='rIdEssaFirma',src=await zip.file(part).async('string'),res=replaceXml(src,data.lookup,img?{...img,rid}:null,stats,scanTokens);zip.file(part,res.xml);if(res.signatureUsed&&img)await addImageRelationship(zip,part,rid,`media/essa_firma.${img.ext}`);}
+    for(const part of parts){const rid='rIdFirma',src=await zip.file(part).async('string'),res=replaceXml(src,data.lookup,img?{...img,rid}:null,stats,scanTokens);zip.file(part,res.xml);if(res.signatureUsed&&img)await addImageRelationship(zip,part,rid,`media/firma.${img.ext}`);}
     const out=await zip.generateAsync({type:'blob',mimeType:DOCX_MIME,compression:'DEFLATE',compressionOptions:{level:6}},m=>onProgress&&onProgress(m.percent));
     return {blob:out,stats:{engine:base&&base.engine||'ooxml-integrado',tokens:[...stats.tokens],missing:[...stats.missing]}};
   }
@@ -1722,7 +1722,7 @@ function formatoTitulo(v){
     {g:'Descripciones del documento',k:'OBSERVACION_REVISION',d:'Hallazgos de la revisión (Observación del insumo).',w:'Se encontró: [OBSERVACION_REVISION]',ej:'Medidor verificado en sitio.'},
     {g:'Descripciones del documento',k:'OBSERVACION_DECISION',d:'Resultado y justificación de la decisión.',w:'Decisión: [OBSERVACION_DECISION]',ej:'Se reliquida el consumo.'},
     {g:'Firmante',k:'NOMBRE_FIRMANTE',d:'Tu nombre, tomado del bloque Firmante.',w:'Atentamente, [NOMBRE_FIRMANTE]',ej:'Nombre del Gestor'},
-    {g:'Firmante',k:'FIRMA_DOCUMENTO',d:'Tu firma como imagen, tomada del bloque Firmante.',w:'[FIRMA_DOCUMENTO]',ej:'__ESSA_SIGNATURE__'}
+    {g:'Firmante',k:'FIRMA_DOCUMENTO',d:'Tu firma como imagen, tomada del bloque Firmante.',w:'[FIRMA_DOCUMENTO]',ej:'__FIRMA_DOCUMENTO__'}
   ];
   const GROUPS={'Solicitante':{c:'tg-g1',ic:IC.user},'Trámite':{c:'tg-g2',ic:IC.folder},'Descripciones del documento':{c:'tg-g3',ic:IC.text},'Firmante':{c:'tg-g4',ic:IC.pen}};
   const BY_KEY=Object.fromEntries(FIELDS.map(f=>[f.k,f]));
@@ -1808,7 +1808,7 @@ function formatoTitulo(v){
   function renderValue(v,known,raw,i){
     const st=i!=null?' style="--i:'+i+'"':'';
     if(!known)return '<span class="tg-val bad" title="Este campo no existe: revisa cómo está escrito">'+esc(raw)+'</span>';
-    if(v==='__ESSA_SIGNATURE__')return '<span class="tg-val sig"'+st+'>✍ Tu firma</span>';
+    if(v==='__FIRMA_DOCUMENTO__')return '<span class="tg-val sig"'+st+'>✍ Tu firma</span>';
     if(v==='')return '<span class="tg-val empty"'+st+'>sin dato</span>';
     return '<span class="tg-val"'+st+'>'+esc(v)+'</span>';
   }
