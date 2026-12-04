@@ -328,6 +328,9 @@ function aplicaEncabezadoFpsac069(Tz,tDoc,tRels,ctDoc){
     rel.setAttribute('Target','header2.xml'); tRels.documentElement.appendChild(rel);
   }
   const sect=wEls(tDoc,'sectPr').pop(); if(!sect) return;
+  /* Misma distancia de encabezado que el documento FPSAC069 original (284 twips):
+     así la tabla queda exactamente en la misma posición vertical. */
+  const mar=kids(sect,'pgMar')[0]; if(mar) mar.setAttributeNS(NS.w,'w:header','284');
   const rid=rel.getAttribute('Id');
   const ref=kids(sect,'headerReference').find(r=>r.getAttributeNS(NS.w,'type')==='first');
   if(ref) ref.setAttributeNS(NS.r,'r:id',rid);
