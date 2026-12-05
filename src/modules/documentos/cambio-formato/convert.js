@@ -147,6 +147,13 @@ function extraeDatos(doc){
   { const mS=iniCuerpo>=0?/Cordial saludo\s+Sr\(a\)\.?\s*([^,]*)/i.exec(T[iniCuerpo]):null; if(mS&&mS[1].trim()) d.saludo=mS[1].trim(); }
   return d;
 }
+/* Interlineado sencillo (1,0). La plantilla base trae 1,15 (line=276) y el texto
+   importado copiaba ese valor; se normaliza todo el contenido a 240. */
+function fijaInterlineado(tDoc,tSt){
+  const uno=raiz=>wEls(raiz,'spacing').forEach(sp=>{ if(sp.getAttributeNS(NS.w,'line')){
+    sp.setAttributeNS(NS.w,'w:line','240'); sp.setAttributeNS(NS.w,'w:lineRule','auto'); } });
+  uno(tDoc.documentElement); uno(tSt.documentElement);
+}
 /* ---------- 2. Estilos: «conservar formato de origen» ---------- */
 function mergeProps(base,extra){ /* base, extra: elementos rPr/pPr; los hijos de extra reemplazan a los de base */
   if(!base) return extra?extra.cloneNode(true):null; const out=base.cloneNode(true); if(!extra) return out;
@@ -349,6 +356,8 @@ async function convierteRebote(bufCorreo,bufPlantilla,datos,opts){
   const sNum=S.file('word/numbering.xml')?parseX(await S.file('word/numbering.xml').async('string')):null;
   const tNum=Tz.file('word/numbering.xml')?parseX(await Tz.file('word/numbering.xml').async('string')):null;
   const ctDoc=parseX(await Tz.file('[Content_Types].xml').async('string'));
+  /* Interlineado 1,0 en la plantilla y en los estilos antes de contar el más usado. */
+  fijaInterlineado(tDoc,tSt);
   const sBody=wEls(sDoc,'body')[0], tBody=wEls(tDoc,'body')[0];
   const SE=kids(sBody), TE=kids(tBody);
   const iniSal=(E)=>E.findIndex(e=>/^\s*Cordial saludo/i.test(txtOf(e)));
