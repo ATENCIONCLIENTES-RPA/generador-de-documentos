@@ -2,7 +2,7 @@
 import JSZip from './jszip.js';
 import { cuentaDe, procesoDe } from './proceso.js';
 import { normalizaDireccion } from '../../../services/direccion';
-import { encabezadoFpsac069 } from './encabezado.js';
+import { encabezadoFpsac058 } from './encabezado.js';
 import { muestra } from './muestra-datos.js';
 
 /* ===================== Conversor «correo → rebote, físico» ===================== */
@@ -304,25 +304,57 @@ function formateaSalida(raiz,radOk,fecOk,hayFec){
     wEls(sdt,'r').forEach(r=>fmtRunSalida(r,pend));
   });
 }
-/* Párrafos con texto que van después de la última imagen del cuerpo (normalmente la firma).
-   Si la carta no trae texto debajo de la firma, la lista queda vacía y no se agrega nada. */
+/* Texto que la carta trae debajo de la firma (p. ej. «Área Gestión Comercial»).
+   La firma puede ser una imagen en un párrafo o dentro de una tabla: se toma el texto que
+   aparece después de la última imagen, ya sea en su mismo párrafo, en su misma celda, en las
+   filas de abajo o en los elementos siguientes. Si no hay texto debajo, la lista queda vacía. */
 function textoBajoFirma(SE){
-  let ult=-1;
-  SE.forEach((e,k)=>{ if(wEls(e,'drawing').length||wEls(e,'pict').length) ult=k; });
-  if(ult<0) return [];
-  return SE.slice(ult+1).filter(e=>e.localName!=='sectPr'&&txtOf(e).trim());
+  const marcas=e=>[...wEls(e,'drawing'),...wEls(e,'pict'),...wEls(e,'object')];
+  let img=null, dueno=null;
+  SE.forEach(e=>{ const m=marcas(e); if(m.length){ img=m[m.length-1]; dueno=e; } });
+  if(!img||!dueno) return [];
+  const salida=[];
+  let pImg=img;
+  while(pImg&&!(pImg.nodeType===1&&pImg.namespaceURI===NS.w&&pImg.localName==='p')) pImg=pImg.parentNode;
+  /* 1. Texto que sigue a la imagen en su mismo párrafo. */
+  if(pImg){
+    const cp=pImg.cloneNode(true), cl=marcas(cp), lista=marcas(pImg), k=lista.indexOf(img);
+    for(let j=0;j<=k&&j<cl.length;j++){
+      let n=cl[j]; while(n.parentNode&&n.parentNode!==cp) n=n.parentNode;
+      if(n.parentNode===cp) cp.removeChild(n);
+    }
+    if(txtOf(cp).trim()) salida.push(cp);
+    /* 2. Si la firma va dentro de una tabla: texto de su misma celda y de las filas de abajo. */
+    let tc=pImg;
+    while(tc&&!(tc.nodeType===1&&tc.namespaceURI===NS.w&&tc.localName==='tc')) tc=tc.parentNode;
+    if(tc){
+      const ps=wEls(tc,'p'), i=ps.indexOf(pImg);
+      ps.slice(i+1).forEach(p=>{ if(txtOf(p).trim()) salida.push(p.cloneNode(true)); });
+      let tr=tc.parentNode;
+      while(tr&&!(tr.nodeType===1&&tr.namespaceURI===NS.w&&tr.localName==='tr')) tr=tr.parentNode;
+      const tbl=tr&&tr.parentNode;
+      if(tbl&&tbl.localName==='tbl'){
+        const filas=kids(tbl,'tr'), j=filas.indexOf(tr);
+        filas.slice(j+1).forEach(r=>wEls(r,'p').forEach(p=>{ if(txtOf(p).trim()) salida.push(p.cloneNode(true)); }));
+      }
+    }
+  }
+  /* 3. Elementos del cuerpo que van después del contenedor de la firma. */
+  const i=SE.indexOf(dueno);
+  if(i>=0) SE.slice(i+1).filter(e=>e.localName!=='sectPr'&&txtOf(e).trim()).forEach(e=>salida.push(e.cloneNode(true)));
+  return salida;
 }
-/* Encabezado FPSAC069 en la primera página de todas las conversiones.
+/* Encabezado FPSAC058 en la primera página de todas las conversiones.
    Se escribe como header2 (tipo «first») y se enlaza desde el sectPr. */
-function aplicaEncabezadoFpsac069(Tz,tDoc,tRels,ctDoc){
-  const {xml,logo}=encabezadoFpsac069();
+function aplicaEncabezadoFpsac058(Tz,tDoc,tRels,ctDoc){
+  const {xml,logo}=encabezadoFpsac058();
   Tz.file('word/header2.xml',xml);
   Tz.file('word/_rels/header2.xml.rels',
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
-    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/fpsac069.jpg"/>'+
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/fpsac058.jpg"/>'+
     '</Relationships>');
-  Tz.file('word/media/fpsac069.jpg',logo);
+  Tz.file('word/media/fpsac058.jpg',logo);
   if(Tz.file('word/media/image2.jpeg')) Tz.remove('word/media/image2.jpeg');
   const ty=ctDoc.documentElement;
   if(!Array.from(ty.getElementsByTagNameNS(NS.ct,'Default')).some(d=>String(d.getAttribute('Extension')).toLowerCase()==='jpg')){
@@ -330,14 +362,14 @@ function aplicaEncabezadoFpsac069(Tz,tDoc,tRels,ctDoc){
   }
   let rel=Array.from(tRels.getElementsByTagNameNS(NS.rel,'Relationship')).find(r=>/header2\.xml$/i.test(r.getAttribute('Target')||''));
   if(!rel){
-    rel=tRels.createElementNS(NS.rel,'Relationship'); rel.setAttribute('Id','rIdHdrFpsac069');
+    rel=tRels.createElementNS(NS.rel,'Relationship'); rel.setAttribute('Id','rIdHdrFpsac058');
     rel.setAttribute('Type','http://schemas.openxmlformats.org/officeDocument/2006/relationships/header');
     rel.setAttribute('Target','header2.xml'); tRels.documentElement.appendChild(rel);
   }
   const sect=wEls(tDoc,'sectPr').pop(); if(!sect) return;
-  /* Misma distancia de encabezado que el documento FPSAC069 original (284 twips):
+  /* Misma distancia de encabezado que el formato FPSAC058 original (851 twips):
      así la tabla queda exactamente en la misma posición vertical. */
-  const mar=kids(sect,'pgMar')[0]; if(mar) mar.setAttributeNS(NS.w,'w:header','284');
+  const mar=kids(sect,'pgMar')[0]; if(mar) mar.setAttributeNS(NS.w,'w:header','851');
   const rid=rel.getAttribute('Id');
   const ref=kids(sect,'headerReference').find(r=>r.getAttributeNS(NS.w,'type')==='first');
   if(ref) ref.setAttributeNS(NS.r,'r:id',rid);
@@ -488,8 +520,8 @@ async function convierteRebote(bufCorreo,bufPlantilla,datos,opts){
   /* Hipervínculos mailto de la plantilla */
   Array.from(tRels.getElementsByTagNameNS(NS.rel,'Relationship')).forEach(r=>{ if(r.getAttribute('Target')==='mailto:'+M.correo) r.setAttribute('Target','mailto:'+(v.correo||'')); });
   if(opts.firma) cambiaFirma(Tz,tDoc,tRels,ctDoc,opts.firma);
-  /* Encabezado FPSAC069 (con logo) en la primera página de todas las conversiones. */
-  aplicaEncabezadoFpsac069(Tz,tDoc,tRels,ctDoc);
+  /* Encabezado FPSAC058 (con logo) en la primera página de todas las conversiones. */
+  aplicaEncabezadoFpsac058(Tz,tDoc,tRels,ctDoc);
   Tz.file('word/document.xml',serX(tDoc)); Tz.file('word/_rels/document.xml.rels',serX(tRels));
   Tz.file('word/styles.xml',serX(tSt)); if(tNum) Tz.file('word/numbering.xml',serX(tNum)); Tz.file('[Content_Types].xml',serX(ctDoc));
   return Tz.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',compression:'DEFLATE'});
