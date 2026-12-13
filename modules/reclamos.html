@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Módulo 4: Reclamos</title>
+<script>try{document.documentElement.dataset.theme=(window.parent.document.documentElement.getAttribute('data-theme')||'light')}catch(e){}</script>
+<style>
+  html.ad-embedded #btnTema{display:none!important}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><span class="logo" data-ic="doccheck"></span><div><small>ESSA · Asistente</small><b>Generador de respuestas PQRS</b></div></div>
+  <div class="sp"></div>
+  <div class="tools">
+    <button class="creaBtn" id="btnCrea" type="button" title="Convertir una respuesta en Word en plantilla, o crear una nueva"><span data-ic="wand"></span><span class="lbl">Creador de plantillas</span></button>
+    <button class="ghost" id="btnToggleAll" type="button" title="Expandir o contraer todas las fichas"><span data-ic="layers"></span><span class="lbl" id="lblToggleAll">Contraer todo</span></button>
+    <button class="icoBtn" id="btnTema" type="button" aria-label="Cambiar tema" title="Cambiar tema"><span class="moon" data-ic="moon"></span><span class="sun" data-ic="sun"></span></button>
+  </div>
+</header>
+
+<main class="stage"><div class="cols">
+  <aside class="filesCol" id="filesCol">
+    <div class="dropAll" id="dropAll" tabindex="0" role="button" aria-label="Cargar los archivos del caso">
+      <span class="dIco" data-ic="upload"></span>
+      <b>Suelte aquí los archivos del caso</b>
+      <span class="dSub">o haga clic para elegirlos · puede cargar varios a la vez</span>
+      <small>R_HISFAC (PDF) · R_ANACOM (PDF o Excel AnalisisConsumosDetallados) · acta de visita (PDF, Word o imagen) · Ctrl+V pega una captura</small>
+      <input type="file" id="dropInp" multiple hidden accept=".xlsx,.xls,.csv,.pdf,.docx,image/*">
+    </div>
+    <div class="zHead">Archivos del caso</div>
+    <div class="zInd" id="zones"></div>
+    <div class="zLegend"><span class="lg r"></span>Obligatorio sin cargar<span class="lg g"></span>Cargado<span class="lg n"></span>Opcional</div>
+  </aside>
+  <div class="main">
+
+    <!-- 1 · Caso y archivos -->
+    <section class="step" id="stCaso">
+      <div class="stHead"><span class="num">1</span><h2>Caso</h2><button class="coll" type="button" title="Contraer o expandir esta ficha" aria-label="Contraer o expandir esta ficha"><span data-ic="chev"></span></button></div>
+
+      <div class="field"><label for="tplSel">Tipo de respuesta</label>
+        <div class="selW"><select id="tplSel"></select><span data-ic="chev"></span></div>
+        <div class="linkRow"><button class="link" id="tplAdd" type="button" title="Agregar una plantilla en Word hecha por usted o con Copilot"><span data-ic="plus"></span>Agregar plantilla</button><input type="file" id="tplFile" accept=".docx" hidden><button class="link" id="tplEdit" type="button" title="Abrir la plantilla completa para escribir, borrar texto o cambiar marcadores"><span data-ic="pen"></span>Editar plantilla</button><button class="link" id="tplRen" type="button" title="Cambiar el nombre de esta plantilla"><span data-ic="refresh"></span>Renombrar</button><button class="link" id="tplRestore" type="button" style="display:none" title="Volver a la plantilla original">Restaurar original</button><button class="link" id="tplDown" type="button" title="Descargar en un .zip todas las plantillas del listado (base y editadas) tal como quedan al generar en formato correo, con los marcadores sin llenar"><span data-ic="download"></span>Descargar todas</button><button class="link danger" id="tplDel" type="button" title="Quitar esta plantilla de la lista"><span data-ic="trash"></span>Eliminar plantilla</button></div></div>
+      <div class="field fmtRow" style="max-width:540px"><label>Formato de la respuesta</label>
+        <div class="seg" id="fmtSeg"><button type="button" data-fmt="correo">✉ Correo electrónico</button><button type="button" data-fmt="fisico">📮 Dirección física</button></div>
+        <div class="hint" id="fmtHint" style="font-size:12px;color:var(--mut)"></div></div>
+      <div class="field" style="max-width:540px;margin-top:16px"><label for="radicado">Radicado de entrada</label>
+        <div class="inl"><input id="radicado" inputmode="numeric" placeholder="20260320059935" autocomplete="off"><button class="btn primary" id="btnBuscar" type="button"><span data-ic="search"></span>Buscar</button></div></div>
+      <div class="status" id="sacInfo">El SAC TRÁMITE se toma de Recursos. Escribe el radicado y pulsa «Buscar».</div>
+      <div class="field" style="margin-top:16px"><label for="solicitud">Texto de la reclamación</label>
+        <textarea id="solicitud" placeholder="Viene del SAC. También puede pegar aquí el texto de la reclamación." style="min-height:130px"></textarea>
+        <div class="acts" style="margin-top:6px"><button class="btn sm" id="btnRedetect" type="button">Detectar facturas en el texto</button></div></div>
+    </section>
+
+    <!-- 2 · Solicitante -->
+    <section class="step" id="stSol">
+      <div class="stHead"><span class="num">2</span><h2>Solicitante</h2><span class="sub">Se completa solo con el SAC · el destinatario es siempre el solicitante</span><button class="coll" type="button" title="Contraer o expandir esta ficha" aria-label="Contraer o expandir esta ficha"><span data-ic="chev"></span></button></div>
+      <div class="grid g4">
+        <div class="field span2"><label for="nombre">Nombre</label><input id="nombre" data-need autocomplete="off"></div>
+        <div class="field"><label for="primerNombre">Nombre para el saludo</label><input id="primerNombre" data-need autocomplete="off"></div>
+        <div class="field"><label for="fechaSol">Fecha de la solicitud</label><input id="fechaSol" value="06/11/2026" placeholder="dd/mm/aaaa" autocomplete="off"></div>
+        <div class="field span2"><label for="correo">Correo</label><input id="correo" data-need autocomplete="off"></div>
+        <div class="field"><label for="cuenta">Cuenta</label><input id="cuenta" data-need autocomplete="off"></div>
+        <div class="field"><label for="proceso">ID proceso</label><input id="proceso" data-need autocomplete="off"></div>
+      </div>
+      <div class="grid g4" style="margin-top:14px">
+        <div class="field span2"><label for="direccion">Dirección de notificación</label><input id="direccion" autocomplete="off"></div>
+        <div class="field"><label for="municipioSol">Municipio</label><input id="municipioSol" autocomplete="off"></div>
+        <div class="field"><label for="deptoSol">Departamento</label><input id="deptoSol" autocomplete="off"></div>
+        <div class="field"><label for="telefono">Teléfono</label><input id="telefono" autocomplete="off"></div>
+      </div>
+    </section>
+
+    <!-- 3 · Revisión (aparece al cargar el histórico) -->
+    <section class="step" id="stRev">
+      <div class="stHead"><span class="num">3</span><h2>Facturas reclamadas y párrafos</h2><span class="sub">Las facturas las detecta la aplicación · los párrafos adicionales son opcionales</span><button class="coll" type="button" title="Contraer o expandir esta ficha" aria-label="Contraer o expandir esta ficha"><span data-ic="chev"></span></button></div>
+      <div class="empty" id="revEmpty">Las facturas reclamadas aparecen cuando se carga el histórico de facturación (R_HISFAC).</div>
+      <div id="usrBox" class="usrBox"></div>
+      <div id="revBody" hidden>
+        <div class="subt" style="display:flex;align-items:center;gap:10px">Facturas reclamadas<span class="cnt" id="detInfo"></span></div>
+        <div class="chips" id="facBox"></div>
+        <div class="field factorF" id="factorBox" hidden><label for="factorMed">Factor de multiplicación del medidor</label><input id="factorMed" inputmode="decimal" placeholder="1" autocomplete="off" maxlength="6" title="La lectura del medidor se multiplica por este factor"></div>
+
+        <div id="decBox"></div>
+
+        <div class="metaAlert" id="metaAlert" hidden><p id="metaAlertTxt"></p>
+          <div class="field"><label for="metaManual">Meta diaria (kWh/día)</label><input id="metaManual" placeholder="Ej.: 2,2207" autocomplete="off"></div></div>
+
+        <div id="sacRevBox"></div>
+
+        <div id="visitaCard" hidden>
+          <div class="secLbl"><span data-ic="clip"></span>Visita técnica</div>
+          <div id="visitaRes"></div>
+          <div hidden>
+            <input id="revFecha"><input id="revActa"><input id="revMarca"><input id="revSerie"><input id="revAtendio"><input id="revCausa"><input id="revResultado"><textarea id="revObs"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="secLbl" style="margin-top:24px"><span data-ic="layers"></span>Párrafos adicionales</div>
+      <p class="tip">Opcional: usted elige en qué parte del documento va cada párrafo. Puede usar marcadores como <code>[NOMBRE_SOLICITANTE]</code> o <code>[NUMERO_CUENTA]</code>. Las ubicaciones incluyen los párrafos del documento elegido. Si la ubicación ya no existe, el párrafo se agrega antes de la decisión final.</p>
+      <div class="temaBox">
+        <div class="temaH"><span data-ic="search"></span><input id="temaQ" type="search" placeholder="Buscar un tema para insertar: alumbrado, prescripción, medidor, electrodependiente…" autocomplete="off"><button class="link" id="temaTodos" type="button">Ver todos</button></div>
+        <div class="temaRes" id="temaRes" hidden></div>
+      </div>
+      <div id="extraList"></div>
+      <div class="snip"><button class="btn sm" id="btnNuevoTema" type="button"><span data-ic="plus"></span>Agregar párrafo nuevo</button><span class="tip" style="margin:0">Queda guardado en la biblioteca para buscarlo después.</span></div>
+      <select id="snipSel" hidden></select><div id="snipList" hidden></div><button id="btnAddExtra" type="button" hidden></button>
+    </section>
+
+    <!-- Cálculo detallado: solo para verificar -->
+    <details class="drawer" id="drawer" open><summary><span class="num">4</span><h2>Cálculo detallado</h2><small class="sub">Solo para verificar o ajustar</small></summary>
+      <div class="dBody">
+        <div class="seg dTabs" id="dTabs"><button type="button" data-dtab="dFac" class="on"><span class="tn">1</span>Facturas</button><button type="button" data-dtab="dDesv"><span class="tn">2</span>Desviación</button><button type="button" data-dtab="dMeta"><span class="tn">3</span>Meta CREG</button><button type="button" data-dtab="dCierre"><span class="tn">4</span>Ajuste y sumas</button></div>
+
+        <div class="dPane on" id="dFac" data-title="Facturas">
+          <div id="facTable"></div>
+          <div class="row"><div class="field"><label for="refSel">Factura sobre la que se redacta la respuesta</label><select id="refSel"></select></div></div>
+        </div>
+
+        <div class="dPane" id="dDesv" data-title="Desviación">
+          <div id="desvBox"></div>
+          <div class="hint" style="font-size:12px;color:var(--mut);margin-top:8px">Siempre se usan los 12 periodos inmediatamente anteriores al reclamado, incluidos los de consumo cero y los facturados por promedio.</div>
+        </div>
+
+        <div class="dPane" id="dMeta" data-title="Meta CREG">
+          <div class="seg msSeg" id="metaSeg"><button type="button" data-ms="msRes" class="on">Resumen</button><button type="button" data-ms="msDet">Más detalles</button></div>
+          <div class="msPane on" id="msRes"><div id="metaBox"></div></div>
+          <div class="msPane" id="msDet"><div id="metaDet"></div></div>
+        </div>
+
+        <div class="dPane" id="dCierre" data-title="Ajuste y sumas">
+          <div class="row" hidden style="display:none"><div class="field"><label for="saldoOvr">Saldo pendiente usado en el ajuste y en las sumas</label><input id="saldoOvr" type="text" inputmode="numeric" placeholder="Automático" autocomplete="off"><div class="hint" id="saldoHint" style="font-size:12px;color:var(--mut)"></div></div></div>
+          <div id="cierreDec" class="cierreDec"></div>
+          <div id="ajusteInfo"></div>
+          <div id="cardRedis">
+            <div class="sec">Redistribución de consumos y valor del ajuste</div>
+            <div id="redisBox"></div>
+            <div class="row" id="redisInputs" style="display:none">
+              <div class="field"><label for="r1">kWh del 1.er periodo (promedio)</label><input id="r1"></div>
+              <div class="field"><label for="r2">kWh del 2.º periodo (lectura)</label><input id="r2"></div>
+              <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="autoDist" checked> Repartir en partes iguales</label></div>
+            </div>
+          </div>
+          <div id="recEdBox"></div>
+          <div id="cardSumas"><h3 class="secTitle">Valores en Reclamación</h3><div id="sumasBox"></div></div>
+        </div>
+
+        <div class="dPane" id="dParam">
+          <div class="row">
+            <div class="field"><label for="pCorte">Fecha de corte del histórico</label><input id="pCorte" value="03/08/2026"></div>
+            <div class="field"><label for="pCobroDesde">Cobro desde la factura (aaaa-mm)</label><input id="pCobroDesde" value="2026-10"></div>
+          </div>
+          <label class="check"><input type="checkbox" id="pSinProm"> Excluir de la mediana los periodos facturados por promedio</label>
+        </div>
+      </div>
+    </details>
+
+    <!-- controles que decide la interfaz con botones (se leen desde aquí) -->
+    <div hidden>
+      <select id="selVisita"><option value="auto">Automático</option><option value="si">Sí hubo visita</option><option value="no">No hubo visita</option></select>
+      <select id="selMenciona"><option value="auto">Automático</option><option value="si">Sí</option><option value="no">No</option></select>
+      <select id="selDesv"><option value="auto">Automático</option><option value="si">Sí hay desviación</option><option value="no">No hay desviación</option></select>
+      <select id="selMotivo"><option value="auto">Automático</option><option value="anteriores">Desviaciones anteriores (parágrafo 7)</option><option value="lectura">Lectura tomada y secuencia de lecturas</option></select>
+      <select id="selAjuste"><option value="auto">Automático (según la plantilla)</option><option value="procede">Sí procede ajuste → «no se dejan valores en reclamación»</option><option value="no">No procede ajuste → se calculan las sumas no objeto de reclamo</option><option value="pendiente">Pendiente → ambos textos en amarillo</option></select>
+      <select id="selPago"><option value="auto">Automático</option><option value="si">Sí pagó</option><option value="no">No ha pagado</option></select>
+      <select id="selHayRec"><option value="auto">Automático</option><option value="si">Sí</option><option value="no">No</option></select>
+      <select id="selRecursos"><option value="no">No</option><option value="si">Sí</option></select>
+      <select id="pSubs"><option value="173">173 (menos de 1000 m s. n. m.)</option><option value="130">130 (1000 m s. n. m. o más)</option></select>
+      <span id="tplInfo"></span><span id="genInfo"></span>
+    </div>
+  </div>
+
+  <aside class="side">
+    <div class="pcard warnC" id="revCard" hidden><h3><span data-ic="alert"></span>Para revisar<small id="revCnt"></small></h3><div class="pad"><div id="checks"></div></div></div>
+    <div class="pcard prev"><h3><span data-ic="eye"></span>Así quedará la respuesta</h3><div class="pad"><p class="legend"><mark>Resaltado</mark> = falta o requiere validación (en el Word queda en amarillo)</p><div class="preview" id="preview"></div></div></div>
+  </aside>
+</div></main>
+
+
+<div class="cvWrap" id="cvWrap" hidden></div>
+<div class="tplEd" id="cfDlg" hidden><div class="cfBox" role="alertdialog" aria-modal="true" aria-labelledby="cfTit"><div class="cfI" data-ic="trash"></div><h3 id="cfTit"></h3><p id="cfTxt"></p><div class="row2"><button class="btn" id="cfNo" type="button">Cancelar</button><button class="btn dangerB" id="cfOk" type="button">Eliminar</button></div></div></div>
+<div class="tplEd" id="temaDlg" hidden><div class="box temaDlg" role="dialog" aria-modal="true">
+  <div class="eh"><h3 id="temaTit">Tema</h3><button class="x" id="temaX" type="button" aria-label="Cerrar">×</button></div>
+  <div class="tdNom" id="temaNomW" hidden><label for="temaNom">Título del tema <b>*</b></label><input id="temaNom" autocomplete="off" placeholder="Ej.: Poda de árboles, Cambio de medidor, Saldo a favor… (se usa para buscarlo)"></div>
+  <div class="tdBar"><span class="tdMode" id="temaModo">Lectura</span><button class="btn sm" id="temaEdit" type="button">✎ Editar</button><span class="tdFmt" id="temaFmt" hidden><button type="button" data-tf="bold" title="Negrilla"><b>N</b></button><button type="button" data-tf="italic" title="Cursiva"><i>K</i></button><button type="button" data-tf="underline" title="Subrayado"><u>S</u></button><button type="button" data-tf="hl" class="hlB" title="Resaltar en amarillo / quitar"><span>ab</span></button></span><span class="tdHint">Los <span class="tmk">[CAMPOS]</span> los llena el generador · lo <mark>resaltado</mark> debe revisarlo</span></div>
+  <div class="tdDoc" id="temaDoc"></div>
+  <div class="ef"><button class="link" id="temaReset" type="button" hidden>Restaurar el texto original del tema</button><span style="flex:1"></span><button class="btn danger" id="temaBorrar" type="button" hidden>Eliminar tema</button><button class="btn" id="temaGuardar" type="button" hidden>Guardar en la biblioteca</button><button class="btn primary" id="temaIns" type="button">Insertar en la respuesta</button></div>
+</div></div>
+<div class="tplEd" id="askDlg" hidden><div class="askBox"><h3 id="askTit"></h3><input id="askInp" autocomplete="off"><div class="row2"><button class="btn" id="askNo" type="button">Cancelar</button><button class="btn primary" id="askOk" type="button">Aceptar</button></div></div></div>
+<footer class="dock">
+  <button class="nuevoBtn" id="btnClear" type="button" title="Empezar un caso nuevo (se conservan el SAC y la firma de Recursos)"><span data-ic="plus"></span><span class="lbl">Nuevo caso</span></button>
+  <div class="dstat" id="dockStat"><i></i><span>Cargue los archivos del caso para empezar</span></div>
+  <div class="dsal"><label for="salida">Radicado de salida</label><input id="salida" inputmode="numeric" placeholder="Pendiente" data-need autocomplete="off"><label for="fechaSalida" title="Fecha de vencimiento del radicado según el SAC TRÁMITE">Vence</label><input id="fechaSalida" class="short" placeholder="dd/mm/aaaa" data-need autocomplete="off"></div>
+  <button class="cta" id="btnGen" type="button"><span data-ic="download"></span>Generar Word<span class="gbadge" id="genBadge"></span></button>
+</footer>
+<div id="toast"></div>
+
+<script type="module" src="/src/modules/reclamos/main.js"></script>
+</body>
+</html>

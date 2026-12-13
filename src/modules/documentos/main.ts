@@ -1998,3 +1998,19 @@ function formatoTitulo(v){
     }
   });
 })();
+
+/* Reclamos: abre el Módulo 4 (generador PQRS). Usa el SAC y la firma de Recursos. */
+(function(){
+  const btn=document.getElementById('btnReclamos');
+  if(!btn)return;
+  let yendo=false;
+  btn.addEventListener('click',()=>{
+    if(yendo)return;
+    yendo=true;
+    try{
+      if(window.AD&&typeof AD.navigate==='function')AD.navigate('reclamos');
+    }finally{
+      setTimeout(()=>{yendo=false;},800);
+    }
+  });
+})();

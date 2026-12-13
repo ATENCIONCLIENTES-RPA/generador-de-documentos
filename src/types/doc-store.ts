@@ -1,4 +1,4 @@
-export type ModuleId = 'recursos' | 'cuadro' | 'documentos';
+export type ModuleId = 'recursos' | 'cuadro' | 'documentos' | 'reclamos';
 export type ResourceKey = 'sac' | 'plantillas' | 'mercurio';
 export type ResourceStatusValue = 'empty' | 'loading' | 'processing' | 'ready' | 'error';
 export interface ModuleMeta { readonly id: ModuleId; readonly index: number; readonly label: string; readonly title: string }

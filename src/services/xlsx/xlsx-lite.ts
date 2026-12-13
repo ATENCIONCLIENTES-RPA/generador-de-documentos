@@ -145,6 +145,9 @@ export const XLSXLite = (function () {
     return res;
   };
 
+  const normEnc = s => String(s == null ? '' : s)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
   function parseHoja(xml, shared, esFecha, quiero) {
     const filas = [];
     let encabezado = null, idxWanted = null;
@@ -190,10 +193,17 @@ export const XLSXLite = (function () {
 
       if (!encabezado) {
         if (!celdas.some(c => c != null && String(c).trim() !== '')) continue;
-        encabezado = celdas.map(c => (c == null ? '' : String(c).trim()));
+        const crudos = celdas.map(c => (c == null ? '' : String(c).trim()));
+        encabezado = crudos.map(h => {
+          if (!quiero || !quiero.length) return h;
+          const n = normEnc(h);
+          return quiero.includes(n) ? n : h;
+        });
         if (quiero && quiero.length) {
           idxWanted = new Set();
-          encabezado.forEach((h, i) => { if (quiero.includes(h)) idxWanted.add(i); });
+          encabezado.forEach((h, i) => {
+            if (quiero.includes(h) || quiero.includes(normEnc(h))) idxWanted.add(i);
+          });
           if (!idxWanted.size) idxWanted = null;
         }
         continue;

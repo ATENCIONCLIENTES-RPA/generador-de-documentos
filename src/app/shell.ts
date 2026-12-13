@@ -9,7 +9,7 @@ import { statusOf } from './tab-status';
 import { createTaskRunner } from './task-runner';
 import { bindModuleTools } from './module-tools';
 import { bindThemeEffects, createThemeApi, readInitialTheme } from './theme';
-export const APP_VERSION = '32';
+export const APP_VERSION = '33';
 export async function startShell(): Promise<void> {
   const store = docStore, MODS = store.config.modules;
   const ROUTES = (Object.keys(MODS) as ModuleId[]).sort((a, b) => MODS[a].index - MODS[b].index);
@@ -39,10 +39,10 @@ export async function startShell(): Promise<void> {
   window.addEventListener('hashchange', () => activate(routeFromHash() || ROUTES[0]));
   document.addEventListener('keydown', e => { if (e.altKey && !e.ctrlKey && /^[1-9]$/.test(e.key) && ROUTES[+e.key - 1]) { e.preventDefault(); void runner.navigate(ROUTES[+e.key - 1]); } });
   ['dragover', 'drop'].forEach(ev => window.addEventListener(ev, e => e.preventDefault()));
-  let _lastResources: unknown = null;
+  let _lastResources: unknown = null, _lastProfile: unknown = null;
   store.subscribe(snap => {
-    if (snap.resources === _lastResources) return;
-    _lastResources = snap.resources;
+    if (snap.resources === _lastResources && snap.profile === _lastProfile) return;
+    _lastResources = snap.resources; _lastProfile = snap.profile;
     const st: Partial<Record<ModuleId, ReturnType<typeof statusOf>>> = {};
     ROUTES.forEach(id => { st[id] = statusOf(id, snap, store.config); });
     shell.getState().setTabs(st);
@@ -81,7 +81,7 @@ export async function startShell(): Promise<void> {
     try { theme.set((dataRepository.getItem('essa-theme') || dataRepository.getItem('essa_cm_theme') || theme.get()) as string); } catch { }
   })();
   const precargar = (): void => {
-    const restantes = ROUTES.filter(id => id !== inicial);
+    const restantes = ROUTES.filter(id => id !== inicial && id !== 'reclamos');
     let i = 0;
     const montarSiguiente = (): void => {
       if (i >= restantes.length) return;

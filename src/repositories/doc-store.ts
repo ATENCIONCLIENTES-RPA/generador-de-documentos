@@ -17,21 +17,23 @@ const global: any = typeof window !== 'undefined' ? window : globalThis;
     'CEDULA_SUSCRIPTOR','TELEFONO_SUSCRIPTOR','CELULAR_SUSCRIPTOR','BARRIO_SUSCRIPTOR','DEPTO_SUSCRIPTOR','ZONA_SUSCRIPTOR',
     'CICLO','AREA','TARIFA','CLASE_SERVICIO','ESTRATO','MEDIDA_TENSION','ESTADO_CLIENTE','NUMERO_FACTURA','PERIODO_FACTURA',
     'VALOR_CONGELADO_CUENTA','VALOR_RECLAMADO_CUENTA','CIRCUITO','NOMBRE_CIRCUITO','ID_TRAFO','PROPIEDAD_TRAFO',
-    'NUMERO_MEDIDOR','MARCA_MEDIDOR','TIPO_MEDIDOR','ESTADO_MEDIDOR','FACTOR_MULTIPLICACION'];
+    'NUMERO_MEDIDOR','MARCA_MEDIDOR','TIPO_MEDIDOR','ESTADO_MEDIDOR','FACTOR_MULTIPLICACION',
+    'VALOR_RECLAMADO_PROCESO','TELEFONO_SOLICITANTE'];
   const COLS_MER = ['No. Radicado','Fecha  Radicacion','Fecha Radicacion','Fecha de Entrada','Nombre de la Ruta',
     'Refencia del Documento','Referencia del Documento','Nombre del Gestor','Nombre de la Entidad Remitente','Estado'];
 
   const MODULES = {
     recursos:   { id: 'recursos',   index: 1, label: 'Recursos',             title: 'Configuración de recursos' },
     cuadro:     { id: 'cuadro',     index: 2, label: 'Cuadro de mando',      title: 'Cuadro de mando' },
-    documentos: { id: 'documentos', index: 3, label: 'Generación documental', title: 'Generación documental' }
+    documentos: { id: 'documentos', index: 3, label: 'Generación documental', title: 'Generación documental' },
+    reclamos:   { id: 'reclamos',   index: 4, label: 'Reclamos',             title: 'Respuestas PQRS' }
   };
 
   const RESOURCES = {
     sac: {
       key: 'sac', label: 'SAC Trámite', short: 'SAC', description: 'Base principal de trámites',
       kind: 'xlsx', required: true, extensions: ['xlsx'], columns: COLS_SAC,
-      keyColumns: ['NUMERO_PROCESO', 'RADICADO_ENTRADA'], consumers: ['cuadro'],
+      keyColumns: ['NUMERO_PROCESO', 'RADICADO_ENTRADA'], consumers: ['cuadro', 'reclamos'],
       note: 'Formato permitido: Libro de Excel (.xlsx).',
       sourceUrl: 'https://epmco-my.sharepoint.com/:f:/r/personal/atencionclientes_essa_com_co/Documents/SAC_TRAMITE_EXCEL_COMPARTIDO?d=wc7d2ddae58bf4835affc2ac2eb9d5791&csf=1&web=1&e=bqAsz8'
     },
