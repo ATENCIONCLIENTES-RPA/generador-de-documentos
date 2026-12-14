@@ -14,6 +14,14 @@ a{color:inherit;text-decoration:none;}
   box-shadow:0 10px 28px -24px rgba(22,60,120,.55);transition:background .35s,border-color .35s;}
 html[data-theme="dark"] .ad-bar{box-shadow:0 10px 28px -20px rgba(0,0,0,.8);}
 
+/* Fecha y plazo de hoy, en la misma línea de los módulos. Solo se muestra
+   cuando la barra tiene ancho suficiente; en ventanas estrechas el Cuadro de
+   Mando conserva su propia franja para no chocar con las pestañas. */
+.ad-hoy{display:none;flex-direction:column;gap:2px;min-width:0;max-width:320px;line-height:1.35;pointer-events:none;}
+.ad-hoy-fecha{font-size:12.5px;font-weight:750;letter-spacing:-.1px;color:var(--texto);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ad-hoy-plazo{font-size:11.5px;color:var(--texto-suave);}
+.ad-hoy-plazo b{color:var(--escarlata);font-weight:750;}
+
 .ad-nav{position:absolute;left:50%;top:50%;z-index:2;transform:translate(-50%,-50%);display:grid;
   grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:6px;width:clamp(640px,56vw,720px);height:62px;
   padding:5px;min-width:0;overflow:visible;border:1px solid var(--nav-line);border-radius:21px;
@@ -400,3 +408,10 @@ button,input,select,textarea,optgroup{font-family:inherit}
 .ad-task-copy b{font-family:var(--ff-display);font-weight:700;letter-spacing:var(--tr-sub)}
 .ad-task-pct{font-family:var(--ff-display);font-weight:700;font-variant-numeric:tabular-nums lining-nums}
 .ad-task-steps li{font-weight:500}
+
+/* La fecha cabe junto a las pestañas desde 1500 px. El corrimiento del nav deja
+   libre la esquina izquierda sin acercarse a las herramientas de la derecha. */
+@media (min-width:1500px){
+  .ad-hoy{display:flex;}
+  .ad-nav{left:calc(50% - 40px);}
+}

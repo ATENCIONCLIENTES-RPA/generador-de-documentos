@@ -265,6 +265,17 @@ html[data-theme="dark"] #mCal .tagHab{background:#173226;color:#7FD3A2;border-co
 #mCal .tagSab{background:var(--c-blue-t);color:var(--c-blue);border:1px solid var(--c-blue-l)}
 #mCal .tagDom,#mCal .tagFes{background:var(--c-red-t);color:var(--c-red);border:1px solid var(--c-red-l)}
 #mCal .pBody{padding:14px 16px 16px}
+#mCal .pPlazos{display:flex;flex-direction:column;gap:8px;padding:12px 16px;background:var(--c-soft);border-bottom:1px solid var(--c-line)}
+#mCal .pPlazo{display:flex;align-items:flex-start;gap:10px;min-width:0}
+#mCal .pzI{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none}
+#mCal .pzI svg{width:15px;height:15px}
+#mCal .pz15 .pzI{background:var(--c-blue-t);color:var(--c-blue)}
+#mCal .pz20 .pzI{background:var(--c-red-t);color:var(--c-red)}
+#mCal .pzT{flex:1;min-width:0}
+#mCal .pzT small{display:block;margin-bottom:1px;font-size:9.5px;font-weight:800;letter-spacing:.55px;text-transform:uppercase;color:var(--c-tx3)}
+#mCal .pzT p{margin:0;font-size:12px;line-height:1.35;color:var(--c-tx2)}
+#mCal .pzT b{font-weight:700;color:var(--c-tx)}
+#mCal .pz20 .pzT b{color:var(--c-red)}
 #mCal .pSub{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--c-tx3);margin:2px 0 8px}
 #mCal .pList{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:8px}
 #mCal .pList li{display:flex;gap:10px;align-items:flex-start;padding:10px 10px 10px 12px;border-radius:12px;background:var(--c-soft);
@@ -476,6 +487,12 @@ html[data-theme="dark"] body{background:#0E141E}
 #mCal .pDate p{font-size:11px}
 #mCal .tag{margin-top:7px;padding:2px 9px;font-size:9.5px}
 #mCal .pBody{padding:8px 10px 10px}
+#mCal .pPlazos{padding:8px 10px;gap:6px}
+#mCal .pPlazo{gap:8px}
+#mCal .pzI{width:26px;height:26px;border-radius:8px}
+#mCal .pzI svg{width:13px;height:13px}
+#mCal .pzT small{font-size:8.5px;letter-spacing:.4px}
+#mCal .pzT p{font-size:11px;line-height:1.3}
 #mCal .pSub{font-size:10px;margin:0 0 5px}
 #mCal .pList{gap:5px;margin-bottom:8px;max-height:180px;overflow:auto}
 #mCal .pList li{gap:8px;padding:6px 6px 6px 9px;border-radius:9px}

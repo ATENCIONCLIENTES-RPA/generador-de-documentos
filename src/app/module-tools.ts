@@ -1,5 +1,6 @@
 import type { ModuleHost } from './module-host';
 import { byId } from '../utils/dom';
+import { formatearFecha, plazosDe } from '../services/dias-habiles';
 
 type ToolAction = 'mat' | 'ciiu' | 'cal' | 'rev';
 interface ToolDeps { host: ModuleHost; go: (id: 'cuadro') => void }
@@ -55,8 +56,17 @@ export function bindModuleTools({ host, go }: ToolDeps): void {
     byId('adCalDia').textContent = String(d.getDate()).padStart(2, '0');
     byId('adCalSem').textContent = d.toLocaleDateString('es-CO', { weekday: 'short' }).replace('.', '').toUpperCase();
     byId('adCalTip').textContent = d.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' });
+    pintarPlazos(d);
     const manana = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - d.getTime();
     window.setTimeout(pintarFecha, manana + 1000);
+  }
+  /* Fecha y plazo de hoy en la barra superior, junto a los módulos. */
+  function pintarPlazos(d: Date): void {
+    const p = plazosDe(d);
+    const fecha = d.toLocaleDateString('es-CO', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).replace(',', '');
+    byId('adHoyFecha').textContent = fecha.charAt(0).toUpperCase() + fecha.slice(1);
+    byId('adHoyPlazo').innerHTML = (p.esHabil ? 'Hoy vence lo que llegó el <b>' : 'Último día hábil: venció lo que llegó el <b>')
+      + formatearFecha(p.vence15) + '</b>';
   }
   pintarFecha();
   let ultimoConteo = -1;

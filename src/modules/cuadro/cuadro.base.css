@@ -978,3 +978,8 @@ html[data-theme="dark"] .sf-badge.busy{background:#16222e;border-color:#2E4A63;c
 html[data-theme="dark"] .sf-badge.err{background:#2a1316;border-color:#4A2226;color:#FF8A92;}
 html[data-theme="dark"] .btnIrRec{background:#1B2230;border-color:#2E4A63;color:#8AB4F8;}
 @media (prefers-reduced-motion:reduce){.sf-bar,.sf-flow,.fzSpin,.sinFuentes{animation:none!important;}}
+
+/* La fecha y el plazo de hoy viven en la barra del shell (pantallas anchas); aqui solo queda el acceso a la guia. */
+@media (min-width:1500px){
+  html.ad-embedded .brand2-fecha{display:none;}
+}

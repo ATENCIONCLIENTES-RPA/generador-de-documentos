@@ -1,5 +1,6 @@
 // @ts-nocheck — lógica del calendario v40 trasladada desde calendario.html (mismo diseño y comportamiento).
 import './calendario.css';
+import { formatearFecha, plazosDe } from '../../services/dias-habiles';
 
 /* ==========================================================================
    Puente con el Asistente Documental
@@ -225,6 +226,13 @@ function renderPanel(){
   const rel=relTxt(k);
   let h='<div class="pHead"><div class="calDueno">'+ic('lock')+'<span>'+(USUARIO.nombre?'Agenda personal de <b>'+esc(USUARIO.nombre)+'</b>':'Agenda personal · solo en este equipo')+'</span></div>'
     +'<div class="pDate"><span class="pNum grad">'+d.getDate()+'</span><div><h5>'+DIA[w]+'</h5><p>'+cap(MES[d.getMonth()])+' de '+d.getFullYear()+(rel?' · '+rel:'')+'</p></div></div>'+tag+'</div>';
+  const pz=plazosDe(d),esHoy=k===hoyK(),
+    lbl15=esHoy?(pz.esHabil?'Hoy vence':'Último día hábil: venció'):'Vence',
+    lbl20=esHoy?(pz.esHabil?'Hoy es día 5 de correspondencia para lo que llegó el':'Último día hábil: día 5 de correspondencia para lo que llegó el'):'Día 5 de correspondencia para lo que llegó el';
+  h+='<div class="pPlazos" aria-label="Plazos del día seleccionado">'
+    +'<div class="pPlazo pz15"><span class="pzI">'+ic('cal')+'</span><div class="pzT"><small>Día 15 · respuesta</small><p>'+lbl15+' lo radicado el <b>'+formatearFecha(pz.vence15)+'</b></p></div></div>'
+    +'<div class="pPlazo pz20"><span class="pzI">'+ic('note')+'</span><div class="pzT"><small>Días 16 a 20 · correspondencia</small><p>'+lbl20+' <b>'+formatearFecha(pz.llego20)+'</b></p></div></div>'
+    +'</div>';
   h+='<div class="pBody"><div class="pSub"><span>Eventos del día</span><span>'+ev.length+'</span></div>';
   h+=ev.length?'<ul class="pList">'+ev.map(e=>'<li class="t-'+e.tipo+'"><span class="eI">'+ic(TIPOS[e.tipo].i)+'</span><div class="eT" data-id="'+e.id+'" tabindex="0" role="button" aria-label="Editar '+esc(e.titulo)+'"><b>'+esc(e.titulo)+'</b><span>'+TIPOS[e.tipo].lb+' · '+(e.ini?fmtH(e.ini)+(e.fin?' – '+fmtH(e.fin):''):'Todo el día')+'</span>'+(e.desc?'<p>'+esc(e.desc)+'</p>':'')+'</div>'
       +'<div class="eA"><button class="icoBtn" data-ed="'+e.id+'" aria-label="Editar">'+ic('pen')+'</button><button class="icoBtn del" data-del="'+e.id+'" aria-label="Eliminar">'+ic('trash')+'</button></div></li>').join('')+'</ul>'
