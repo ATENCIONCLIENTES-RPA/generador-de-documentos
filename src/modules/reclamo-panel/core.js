@@ -1949,6 +1949,14 @@ const Core = (function () {
         const vc = tcs(vr), hc = tcs(hr);
         if (vc.length === hc.length) {
           for (let i = vc.length - 1; i >= 0; i--) if (plan.recCols.quitar.indexOf(clave(vc[i])) >= 0 && vc.length > 1) { vr.removeChild(vc[i]); hr.removeChild(hc[i]); }
+          // conceptos con valor que la plantilla no trae como columna (p. ej., Contribución): se agregan antes del total
+          const REC_COL = { consumo: ['Energía', 'VALOR_RECLAMACION_CONSUMO'], alumbrado: ['Alumbrado público', 'VALOR_RECLAMACION_ALUMBRADO'], contribucion: ['Contribución', 'VALOR_RECLAMACION_CONTRIBUCION'] };
+          (plan.recCols.agregar || []).forEach((k) => {
+            if (!REC_COL[k]) return; const va = tcs(vr), ha = tcs(hr); if (va.some((tc) => clave(tc) === k)) return;
+            const ia = va.findIndex((tc) => clave(tc) === 'total'); const ma = ia > 0 ? ia - 1 : 0; if (!va[ma] || !ha[ma]) return;
+            const nv = va[ma].cloneNode(true), nh = ha[ma].cloneNode(true); ponTexto(nh, REC_COL[k][0]); ponTexto(nv, '[' + REC_COL[k][1] + ']');
+            vr.insertBefore(nv, ia >= 0 ? va[ia] : null); hr.insertBefore(nh, ia >= 0 ? ha[ia] : null);
+          });
           const vc2 = tcs(vr), hc2 = tcs(hr); const it = vc2.findIndex((tc) => clave(tc) === 'total'); const mi = it > 0 ? it - 1 : 0;
           plan.recCols.extras.forEach((lb, k) => { const nv = vc2[mi].cloneNode(true), nh = hc2[mi].cloneNode(true); ponTexto(nh, lb); ponTexto(nv, '[VALOR_RECLAMACION_EXTRA_' + (k + 1) + ']'); const refV = it >= 0 ? vc2[it] : null, refH = it >= 0 ? hc2[it] : null; vr.insertBefore(nv, refV); hr.insertBefore(nh, refH); });
           // columnas de igual ancho

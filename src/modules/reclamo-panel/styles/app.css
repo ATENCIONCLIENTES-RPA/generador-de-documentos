@@ -802,3 +802,32 @@ body.revOpen .revPop:not([hidden]){top:12px}
 /* ===== v38: barra de formato del editor a la derecha de «Así quedará la respuesta» ===== */
 .pcard.prev>h3{padding:8px 10px 8px 18px;min-height:46px;flex-wrap:wrap;row-gap:6px}
 .pcard.prev>h3 .wvTb{margin-left:auto}
+/* ===== v40: parámetros más compactos ===== */
+.pmTitle{display:flex;align-items:center;gap:9px;padding:9px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:14px;font-weight:750;color:var(--tx);box-shadow:var(--sh1)}
+.pmTitle [data-ic]{color:var(--b2);font-size:17px;display:inline-grid;place-items:center}
+.leftCol{gap:9px}
+.leftCol>.main{gap:9px}
+.step{padding:11px 14px 13px!important;border-radius:16px!important}
+.stHead{padding:5px 10px 5px 6px!important;margin:-5px -8px 10px -8px!important;border-radius:12px!important;gap:9px!important}
+.step.closed .stHead{margin-bottom:-5px!important}
+.stHead h2,.drawer>summary h2{font-size:14.5px!important}
+.num{width:24px!important;height:24px!important;font-size:12px!important;box-shadow:0 6px 12px -8px var(--b2),0 0 0 3px color-mix(in srgb,var(--b2) 15%,transparent)!important}
+.stHead .coll{width:26px!important;height:26px!important}
+.drawer{border-radius:16px!important}
+.drawer>summary{padding:9px 14px 9px 12px!important;gap:9px!important}
+.drawer .dBody{padding:0 14px 14px!important}
+.leftCol .field{gap:4px}
+.step>.field+.field{margin-top:8px}
+.leftCol .row{gap:10px}
+.leftCol .tip,.leftCol .hint{margin-top:4px}
+#fmtHint:empty{display:none}
+/* «Tipo de respuesta»: lista + botón «Opciones» con el menú de la plantilla */
+.tplRow{display:flex;align-items:stretch;gap:8px}
+.tplRow .selW{flex:1 1 auto;min-width:0}
+.tplOpc{position:relative;flex:none}
+.tplOpcBtn{height:100%;min-height:36px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:12px;font-weight:700}
+.tplOpcBtn .car{font-size:10px;opacity:.7}
+.tplMenu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;display:flex!important;flex-direction:column;align-items:stretch;gap:2px;margin:0!important;padding:6px;min-width:220px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 16px 36px -16px rgba(10,30,60,.45)}
+.tplMenu[hidden]{display:none!important}
+.tplMenu .link{justify-content:flex-start;text-align:left;width:100%;padding:7px 10px;border-radius:8px;text-decoration:none}
+.tplMenu .link:hover,.tplMenu .link:focus-visible{background:var(--soft)}
