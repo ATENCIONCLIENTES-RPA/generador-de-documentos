@@ -10,13 +10,6 @@ export function statusOf(id: ModuleId, snap: DocStoreSnapshot, cfg: DocStoreApi[
     const reqOk = keys.filter(k => RES[k].required).every(k => R[k].status === 'ready');
     return { state: reqOk ? 'ok' : 'pend', text: ready + ' de ' + keys.length + ' recursos listos' };
   }
-  if (id === 'reclamos') {
-    const sac = R.sac;
-    if (busy(sac)) return { state: 'busy', text: 'Leyendo el SAC…' };
-    if (sac.status === 'error') return { state: 'err', text: 'Revisa el SAC en Recursos' };
-    if (sac.status !== 'ready') return { state: 'pend', text: 'Carga el SAC en Recursos' };
-    return { state: 'ok', text: snap.profile && snap.profile.firma ? 'SAC y firma listos' : 'SAC listo · falta la firma' };
-  }
   const mine = snap.order.filter(k => RES[k].consumers.includes(id)).map(k => R[k]);
   const nReady = mine.filter(r => r.status === 'ready').length;
   if (mine.some(busy)) return { state: 'busy', text: 'Procesando datos…' };

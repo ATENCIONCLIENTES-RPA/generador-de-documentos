@@ -25,15 +25,14 @@ const global: any = typeof window !== 'undefined' ? window : globalThis;
   const MODULES = {
     recursos:   { id: 'recursos',   index: 1, label: 'Recursos',             title: 'Configuración de recursos' },
     cuadro:     { id: 'cuadro',     index: 2, label: 'Cuadro de mando',      title: 'Cuadro de mando' },
-    documentos: { id: 'documentos', index: 3, label: 'Generación documental', title: 'Generación documental' },
-    reclamos:   { id: 'reclamos',   index: 4, label: 'Reclamos',             title: 'Respuestas PQRS' }
+    documentos: { id: 'documentos', index: 3, label: 'Generación documental', title: 'Generación documental' }
   };
 
   const RESOURCES = {
     sac: {
       key: 'sac', label: 'SAC Trámite', short: 'SAC', description: 'Base principal de trámites',
       kind: 'xlsx', required: true, extensions: ['xlsx'], columns: COLS_SAC,
-      keyColumns: ['NUMERO_PROCESO', 'RADICADO_ENTRADA'], consumers: ['cuadro', 'reclamos'],
+      keyColumns: ['NUMERO_PROCESO', 'RADICADO_ENTRADA'], consumers: ['cuadro'],
       note: 'Formato permitido: Libro de Excel (.xlsx).',
       sourceUrl: 'https://epmco-my.sharepoint.com/:f:/r/personal/atencionclientes_essa_com_co/Documents/SAC_TRAMITE_EXCEL_COMPARTIDO?d=wc7d2ddae58bf4835affc2ac2eb9d5791&csf=1&web=1&e=bqAsz8'
     },

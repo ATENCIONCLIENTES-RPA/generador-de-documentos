@@ -9,7 +9,7 @@ import { statusOf } from './tab-status';
 import { createTaskRunner } from './task-runner';
 import { bindModuleTools } from './module-tools';
 import { bindThemeEffects, createThemeApi, readInitialTheme } from './theme';
-export const APP_VERSION = '34';
+export const APP_VERSION = '35';
 export async function startShell(): Promise<void> {
   const store = docStore, MODS = store.config.modules;
   const ROUTES = (Object.keys(MODS) as ModuleId[]).sort((a, b) => MODS[a].index - MODS[b].index);
@@ -81,7 +81,7 @@ export async function startShell(): Promise<void> {
     try { theme.set((dataRepository.getItem('essa-theme') || dataRepository.getItem('essa_cm_theme') || theme.get()) as string); } catch { }
   })();
   const precargar = (): void => {
-    const restantes = ROUTES.filter(id => id !== inicial && id !== 'reclamos');
+    const restantes = ROUTES.filter(id => id !== inicial);
     let i = 0;
     const montarSiguiente = (): void => {
       if (i >= restantes.length) return;

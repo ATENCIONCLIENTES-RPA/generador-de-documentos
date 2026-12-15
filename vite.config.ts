@@ -19,7 +19,7 @@ export default defineConfig({
         calendario: r('./modules/calendario.html'),
         consultaCiiu: r('./modules/consultas/ciiu.html'),
         consultaMatrices: r('./modules/consultas/matrices.html'),
-        reclamos: r('./modules/reclamos.html'),
+        reclamoPanel: r('./modules/reclamo-panel.html'),
       },
       output: {
         manualChunks(id) {

@@ -189,7 +189,9 @@ html[data-theme="dark"] .btn-cambiar.has-record{color:#fff;background:linear-gra
 .btn-reg{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--azul-real);background:#EAF2FC;padding:5px 12px;border-radius:7px;}
 .btn-reg:hover{background:#D7E6FA;}
 .btn-reg svg{width:12px;height:12px;}
-.field-row{display:grid;grid-template-columns:1.15fr 1.05fr 1.35fr .9fr .9fr 1.15fr .95fr .95fr .95fr;gap:10px;}
+.field-row{display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;padding-bottom:4px;scrollbar-width:thin;}
+.field-row>.field{flex:1 1 120px;min-width:104px;}
+.field-row>.field:first-child{flex:1.6 1 170px;}
 .field{display:flex;flex-direction:column;gap:4px;min-width:0;}
 .field label{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;color:var(--texto-suave);text-transform:uppercase;letter-spacing:.2px;}
 .lbl-ic{width:14px;height:14px;border-radius:5px;flex-shrink:0;background:var(--azul-celeste);color:var(--azul-principal);display:flex;align-items:center;justify-content:center;}
@@ -341,10 +343,6 @@ html[data-theme="dark"] .btn-cambiar.has-record{color:#fff;background:linear-gra
 
 .app-footer{display:flex;align-items:center;justify-content:space-between;padding:14px 28px;border-top:1px solid var(--bordes);background:var(--blanco);font-size:11.5px;color:var(--texto-tenue);}
 
-@media (max-width:1320px){
-  .field-row{grid-template-columns:repeat(6,minmax(0,1fr));}
-  .field-row .field:nth-child(n+7){grid-column:span 2;}
-}
 /* Portátiles: las tres tarjetas de descripción pasan a una fila completa debajo
    del documento. Así el texto dispone de más ancho y «Mejorar texto» nunca queda oculto. */
 @media (max-width:1399px) and (min-width:1181px){
@@ -361,7 +359,6 @@ html[data-theme="dark"] .btn-cambiar.has-record{color:#fff;background:linear-gra
   .solicitante-bar-wrap{position:static;}
   .col-side > .panel{position:static;max-height:none;}
   .col-side .plantilla-list{min-height:300px;}
-  .field-row{grid-template-columns:1fr 1fr;}
   .plantilla-list{min-height:300px;}
   .desc-panel .panel-body{display:grid;grid-template-columns:1fr;gap:14px;overflow:visible;}
   .desc-block{min-height:220px;}
@@ -369,7 +366,6 @@ html[data-theme="dark"] .btn-cambiar.has-record{color:#fff;background:linear-gra
 }
 @media (max-width:760px){
   .gen-slot{justify-content:center;}
-  .field-row{grid-template-columns:1fr;}
   .app-header{padding:12px 16px;}
   .main-layout,.solicitante-bar-wrap{padding-left:16px;padding-right:16px;}
   .desc-block textarea{min-height:112px;}
@@ -1272,3 +1268,39 @@ html[data-theme="dark"] .more-ic{background:#243044;color:#8AB4F8}
 html.cf-open,html.cf-open body{overflow:hidden}
 .preview-canvas[data-renderer="word-viewer"]{display:block}
 .preview-canvas[data-renderer="word-viewer"] .wvPg{margin:0 auto 14px}
+
+/* ===== Interruptor Petición / Reclamo ===== */
+html[data-gen-mode="peticion"] .field[data-solo-reclamo]{display:none}
+html[data-gen-mode="reclamo"] .field[data-solo-peticion]{display:none}
+html[data-gen-mode="reclamo"] .header-search,
+html[data-gen-mode="reclamo"] .gen-slot,
+html[data-gen-mode="reclamo"] #btnConstruir,
+html[data-gen-mode="reclamo"] #btnTextoRad,
+html[data-gen-mode="reclamo"] .dupBtnSol,
+html[data-gen-mode="reclamo"] .main-layout,
+html[data-gen-mode="reclamo"] .app-footer{display:none!important}
+html[data-gen-mode="reclamo"] .app{height:100vh;min-height:0;overflow:hidden}
+.modo-gen-wrap{display:flex;justify-content:center;padding:8px 28px 0}
+.modo-gen{display:inline-flex;padding:3px;border-radius:999px;background:var(--soft,#EEF1F7);border:1px solid var(--bordes-suave,#DCE4EF)}
+.modo-gen button{border:0;background:transparent;padding:7px 22px;border-radius:999px;font-family:inherit;font-size:13px;font-weight:700;line-height:1;color:inherit;cursor:pointer;transition:background .15s,color .15s}
+.modo-gen button:hover{color:#1664B0}
+.modo-gen button[aria-selected="true"]{background:#fff;box-shadow:0 2px 8px rgba(20,40,80,.12);color:#1664B0}
+.modo-gen button:focus-visible{outline:2px solid #1664B0;outline-offset:2px}
+html[data-theme="dark"] .modo-gen{background:#1A2130;border-color:var(--bordes,#2C3A4F)}
+html[data-theme="dark"] .modo-gen button[aria-selected="true"]{background:#26324A;color:#8CC2FF}
+.reclamo-wrap{flex:1;min-height:0;padding:8px 18px 10px;width:100%;box-sizing:border-box}
+.reclamo-wrap[hidden]{display:none}
+.reclamo-wrap iframe{display:block;width:100%;height:100%;border:0;background:transparent}
+@media (max-width:1500px){
+  .modo-gen-wrap{padding-left:18px;padding-right:18px}
+  .field label{font-size:9.5px}
+  .field input{font-size:12px;padding:6px 8px}
+}
+@media (max-width:1180px){
+  html[data-gen-mode="reclamo"] .app{height:auto;overflow:visible}
+  html[data-gen-mode="reclamo"] .reclamo-wrap{height:1400px;flex:none}
+}
+@media (max-width:760px){
+  .reclamo-wrap{padding:8px 10px 12px}
+  .modo-gen button{padding:6px 14px;font-size:12px}
+}

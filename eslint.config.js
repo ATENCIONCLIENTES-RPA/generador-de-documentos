@@ -29,7 +29,7 @@ export default tseslint.config(
     }
   },
   {
-    files: ['src/modules/reclamos/**/*.js'],
+    files: ['src/modules/reclamo-panel/**/*.js'],
     languageOptions: { globals: { ...globals.browser, XLSX: 'readonly', AD: 'readonly' } },
     rules: {
       'no-undef': 'error', '@typescript-eslint/no-unused-vars': 'off', '@typescript-eslint/no-unused-expressions': 'off',

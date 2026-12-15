@@ -408,7 +408,7 @@ function formatoTitulo(v){
   head.insertAdjacentHTML('afterbegin','<span class="completion" id="compl"><span class="bar"><i></i></span><span id="complTxt">0 de 8</span></span>');
   const rec=$('.paper-recipient');
   rec.innerHTML='<div class="name">Señor(a)</div><div class="dyn" data-k="nombre"></div><div class="dyn" data-k="direccion"></div><div class="dyn" data-k="mun"></div><div><a href="#" class="dyn" data-k="correo"></a></div>';
-  const all=$$('#panelSolicitante .field input[data-k]');
+  const all=$$('#panelSolicitante .field input[data-k]:not([data-solo-reclamo])');
   const byKey=Object.fromEntries(all.map(i=>[i.dataset.k,i]));
   const correoEl=byKey.correo;
   if(correoEl){
@@ -648,6 +648,8 @@ function formatoTitulo(v){
   window.__AD_ON_NAVIGATE=async(ctx,ctl)=>{
     const rad=ctx&&ctx.radicado!=null?String(ctx.radicado).trim():'';
     if(!rad)return {ok:true};
+    /* un enlace con radicado (Cuadro de mando) siempre abre Petición */
+    if(typeof (window as any).__AD_SET_GEN_MODE==='function')(window as any).__AD_SET_GEN_MODE('peticion');
     const C=Object.assign({step:()=>0,progress(){},detail(){}},ctl||{});
     const seq=++navSeq,otra=()=>seq!==navSeq,ERR_OTRA={ok:false,error:'Se inició otra solicitud.'};
     liberaFilas(false);
@@ -1150,7 +1152,7 @@ function formatoTitulo(v){
     const putExact=(k,v)=>{const nk=normKey(k);if(nk)lookup[nk]=v==null?'':String(v);};
     if(activeRecord)Object.entries(activeRecord).forEach(([k,v])=>put(k,v));
     const fields=Object.fromEntries(
-      Array.from(document.querySelectorAll('#panelSolicitante .field input[data-k]'))
+      Array.from(document.querySelectorAll('#panelSolicitante .field input[data-k]:not([data-solo-reclamo])'))
         .map(i=>[i.dataset.k,i.value.trim()])
     );
     const p=profile(),realName=fields.nombre||sacValue(activeRecord,['NOMBRE_SOLICITANTE','NOMBRE_SUSCRIPTOR']),kind=applicantKind(activeRecord,realName),
@@ -1487,7 +1489,7 @@ function formatoTitulo(v){
       radicado_entrada:sacValue(r,['RADICADO_ENTRADA']),
       proceso:sacValue(r,['NUMERO_PROCESO'])
     }:{nombre:'',radicado_salida:'',direccion:'',departamento:'',municipio:'',correo:'',telefono:'',radicado_entrada:'',proceso:''};
-    document.querySelectorAll('#panelSolicitante .field input[data-k]').forEach(i=>{
+    document.querySelectorAll('#panelSolicitante .field input[data-k]:not([data-solo-reclamo])').forEach(i=>{
       const k=i.dataset.k,t=valueText(vals[k]);
       /* v45 · Nombre del solicitante: con cédula se ordena «nombres + apellidos» (con tildes);
          con NIT (9 dígitos que inician en 8 o 9) se conserva el orden original. */
@@ -1660,7 +1662,7 @@ function formatoTitulo(v){
   });
   pl.addEventListener('click',e=>{const it=e.target.closest('.plantilla-item');if(!it)return;setTextoRadicacion(false);invalidateGenerated(false);mode='generated';renderDocument('generated',true);});
   retry.addEventListener('click',()=>renderDocument(mode,true));
-  document.querySelectorAll('#panelSolicitante input,.desc-panel textarea').forEach(el=>el.addEventListener('input',()=>invalidateGenerated(true)));
+  document.querySelectorAll('#panelSolicitante input,.desc-panel textarea').forEach(el=>el.addEventListener('input',()=>{if(document.documentElement.dataset.genMode==='reclamo')return;invalidateGenerated(true);}));
   addEventListener('storage',e=>{if(e.key==='essa-perfil'||e.key===CREG_LS){invalidateGenerated(false);mode='generated';renderDocument('generated',true);}});
 
   function triggerDownload(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name||'documento_generado.docx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);}
@@ -1699,7 +1701,87 @@ function formatoTitulo(v){
   if(btnTR)btnTR.addEventListener('click',agregarTextoRadicacion);
 
   window.__AD_DOCX_DIAGNOSTICS=Object.freeze({tokensIn,inspectDocx,generateDocx,generateWithDocxtemplater,generateWithEasyTemplateX,finalizeGenerated,renderBlob,replacementData,getGenerationStats:()=>generationStats,getRenderer:()=>canvas.dataset.renderer||'',getDownloadState:()=>({mode,hasBlob:!!generatedBlob,name:generatedName,ready:host.dataset.state==='ready',buttonDisabled:!!bg.disabled})});
-  downloadBtn.hidden=true;renderDocument('generated',false);
+
+  /* ===== Interruptor Petición / Reclamo ===== */
+  type GenMode='peticion'|'reclamo';
+  type ReclamoValues={nombre:string;primer_nombre:string;cuenta:string;fecha_solicitud:string;correo:string;proceso:string;radicado_entrada:string;direccion:string;municipio:string;departamento:string;telefono:string};
+  const RECLAMO_KEYS:(keyof ReclamoValues)[]=['nombre','primer_nombre','cuenta','fecha_solicitud','correo','proceso','radicado_entrada','direccion','municipio','departamento','telefono'];
+  const GEN_MODE_KEY='ad-modo-gen';
+  const genSnapshots:Record<GenMode,Record<string,string>>={peticion:{},reclamo:{}};
+  let genMode:GenMode='peticion';
+  let frameReady=false,aplicandoDesdePanel=false,barTimer=0;
+  let pendingReclamoValues:{type:'ad:reclamo:values';values:ReclamoValues}|null=null;
+  const barInputs=()=>Array.from(document.querySelectorAll<HTMLInputElement>('#panelSolicitante input[data-k]'));
+  const readBar=():Record<string,string>=>Object.fromEntries(barInputs().map(i=>[i.dataset.k!,i.value]));
+  const writeBar=(values:Record<string,string>)=>{for(const input of barInputs()){const k=input.dataset.k!;if(Object.prototype.hasOwnProperty.call(values,k))input.value=values[k]??'';}};
+  const reclamoValues=():ReclamoValues=>{const b=readBar();return Object.fromEntries(RECLAMO_KEYS.map(k=>[k,b[k]??''])) as ReclamoValues;};
+  const reclamoFrame=()=>document.getElementById('reclamoFrame') as HTMLIFrameElement|null;
+  function ensureReclamoFrame():void{const f=reclamoFrame();if(f&&f.getAttribute('src')==='about:blank'&&f.dataset.src)f.src=f.dataset.src;}
+  function postToPanel(msg:{type:'ad:reclamo:values';values:ReclamoValues}|{type:'ad:reclamo:search';radicado:string}):void{
+    if(!frameReady){if(msg.type==='ad:reclamo:values')pendingReclamoValues=msg;return;}
+    const f=reclamoFrame();try{f&&f.contentWindow&&f.contentWindow.postMessage(msg,location.origin);}catch(e){}
+  }
+  function setGenMode(next:GenMode,persist=true):void{
+    if(next===genMode)return;
+    genSnapshots[genMode]=readBar();
+    if(!Object.keys(genSnapshots[next]).length){
+      /* primera vez en el modo: se parte de los datos comunes, sin arrastrar lo exclusivo del otro modo */
+      const base={...genSnapshots[genMode]};
+      if(next==='reclamo'){delete base.radicado_salida;}
+      genSnapshots[next]=base;
+    }
+    writeBar(genSnapshots[next]);
+    genMode=next;
+    document.documentElement.dataset.genMode=next;
+    document.querySelectorAll<HTMLButtonElement>('.modo-gen [data-modo]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.modo===next)));
+    const wrap=document.getElementById('reclamoWrap');if(wrap)wrap.hidden=next!=='reclamo';
+    if(persist)try{sessionStorage.setItem(GEN_MODE_KEY,next);}catch(e){}
+    dupCerrar();
+    const first=barInputs()[0];if(first)first.dispatchEvent(new Event('input',{bubbles:true}));
+    if(next==='reclamo'){ensureReclamoFrame();postToPanel({type:'ad:reclamo:values',values:reclamoValues()});}
+    else{invalidateGenerated(false);mode='generated';renderDocument('generated',true);}
+  }
+  (window as any).__AD_SET_GEN_MODE=(m:GenMode)=>setGenMode(m);
+  document.querySelectorAll<HTMLButtonElement>('.modo-gen [data-modo]').forEach(b=>b.addEventListener('click',()=>setGenMode(b.dataset.modo==='reclamo'?'reclamo':'peticion')));
+  window.addEventListener('message',e=>{
+    const f=reclamoFrame();
+    if(!f||e.source!==f.contentWindow||e.origin!==location.origin)return;
+    const d:any=e.data||{};
+    if(d.type==='ad:reclamo:ready'){
+      frameReady=true;
+      if(genMode==='reclamo')postToPanel(pendingReclamoValues??{type:'ad:reclamo:values',values:reclamoValues()});
+      pendingReclamoValues=null;
+    }else if(d.type==='ad:reclamo:changed'){
+      const values=d.values||{};
+      genSnapshots.reclamo={...genSnapshots.reclamo,...values};
+      if(genMode==='reclamo'){
+        aplicandoDesdePanel=true;
+        try{for(const input of barInputs()){const k=input.dataset.k!;if(Object.prototype.hasOwnProperty.call(values,k))input.value=values[k]??'';}
+          const first=barInputs()[0];if(first)first.dispatchEvent(new Event('input',{bubbles:true}));}
+        finally{aplicandoDesdePanel=false;}
+      }
+    }else if(d.type==='ad:reclamo:focus-radicado'){
+      const r=document.querySelector<HTMLInputElement>('#panelSolicitante input[data-k="radicado_entrada"]');if(r){r.focus();r.select();}
+    }
+  });
+  const barPanel=document.getElementById('panelSolicitante');
+  if(barPanel){
+    barPanel.addEventListener('input',()=>{
+      if(genMode!=='reclamo'||aplicandoDesdePanel)return;
+      clearTimeout(barTimer);
+      barTimer=window.setTimeout(()=>{genSnapshots.reclamo=readBar();postToPanel({type:'ad:reclamo:values',values:reclamoValues()});},150);
+    });
+    barPanel.addEventListener('keydown',e=>{
+      const t=e.target as HTMLInputElement|null;
+      if(genMode!=='reclamo'||!t||t.dataset.k!=='radicado_entrada'||e.key!=='Enter')return;
+      e.preventDefault();clearTimeout(barTimer);
+      postToPanel({type:'ad:reclamo:values',values:reclamoValues()});
+      postToPanel({type:'ad:reclamo:search',radicado:t.value});
+    });
+  }
+  document.documentElement.dataset.genMode=genMode;
+  try{if(sessionStorage.getItem(GEN_MODE_KEY)==='reclamo')setGenMode('reclamo',false);}catch(e){}
+  downloadBtn.hidden=true;if(genMode==='peticion')renderDocument('generated',false);
 })();
 
 (function(){

@@ -1,6 +1,7 @@
 /* Interfaz del generador, adaptada al Asistente Documental (SAC y firma de Recursos). */
 import { des, Core } from './core.js';
 import { cvSrc } from './creador.js';
+import { renderWordPages, fitWordPages } from '../../services/word-viewer';
 /* =====================================================================
    INTERFAZ: plantillas, cajones con arrastrar y soltar, desviación y visita,
    meta CREG, ajuste y sumas, párrafos adicionales y generación del Word.
@@ -282,7 +283,9 @@ import { cvSrc } from './creador.js';
   function fechaDMY(v) {
     if (v === '' || v === null || v === undefined) return '';
     const p = (n) => String(n).padStart(2, '0');
-    if (v instanceof Date) return p(v.getUTCDate()) + '/' + p(v.getUTCMonth() + 1) + '/' + v.getUTCFullYear();
+    /* El SAC viene del shell (otro marco): sus fechas son Date de otra ventana y «instanceof Date» falla.
+       xlsx-lite crea la fecha en hora local, por eso se leen los campos locales. */
+    if (Object.prototype.toString.call(v) === '[object Date]') { if (isNaN(v.getTime())) return ''; return p(v.getDate()) + '/' + p(v.getMonth() + 1) + '/' + v.getFullYear(); }
     if (typeof v === 'number' && v > 30000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 86400000)); return p(d.getUTCDate()) + '/' + p(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear(); }
     const s = String(v); let m = s.match(/(\d{4})-(\d{2})-(\d{2})/); if (m) return m[3] + '/' + m[2] + '/' + m[1];
     m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? p(+m[1]) + '/' + p(+m[2]) + '/' + m[3] : s;
@@ -309,7 +312,7 @@ import { cvSrc } from './creador.js';
     if (!S.sacCount) {
       info.innerHTML = 'No hay SAC en Recursos. <button type="button" class="link" data-ad-nav="recursos">Cárgalo en Recursos</button> y vuelve a esta pestaña.';
     } else if (S.sacState !== 'found') {
-      info.textContent = S.sacCount.toLocaleString('es-CO') + ' radicados disponibles desde Recursos. Escribe el radicado y pulsa «Buscar».';
+      info.textContent = S.sacCount.toLocaleString('es-CO') + ' radicados disponibles desde Recursos. Escribe el radicado de entrada en «Información del solicitante» y pulsa Enter.';
     }
     info.className = 'status' + (S.sacState === 'found' ? ' ok' : S.sacState === 'nofound' ? ' warn' : '');
   }
@@ -338,8 +341,8 @@ import { cvSrc } from './creador.js';
       toast('El SAC se carga en Recursos como Libro de Excel (.xlsx). Guarda «' + file.name + '» en ese formato.', 'err');
       return;
     }
-    if (!window.AD || !AD.store) { toast('Abre Reclamos desde el Asistente Documental para usar el SAC de Recursos.', 'err'); return; }
-    const r = await AD.store.load('sac', [file], { origin: 'reclamos' });
+    if (!window.AD || !AD.store) { toast('Abre Generación documental desde el Asistente Documental para usar el SAC de Recursos.', 'err'); return; }
+    const r = await AD.store.load('sac', [file], { origin: 'reclamo' });
     if (!r || !r.ok) { toast('No se pudo cargar el SAC: ' + ((r && r.error) || 'revisa el archivo'), 'err'); return; }
     sincronizaSAC();
     toast('SAC cargado en Recursos: ' + ((AD.store.getRows('sac') || []).length) + ' registros.', 'ok');
@@ -381,6 +384,7 @@ import { cvSrc } from './creador.js';
     $('sacInfo').innerHTML = '✔ Radicado encontrado · Proceso <b>' + esc(g('NUMERO_PROCESO')) + '</b> · Cuenta <b>' + esc(g('NUMERO_CUENTA')) + '</b> · Titular de la cuenta: ' + esc(Core.titleCase(g('NOMBRE_SUSCRIPTOR'))) + (sn.nit ? ' · <b>Documento NIT: nombre sin cambios</b>' : '') + (S.valorReclamado ? '' : ' · <b>Sin valor reclamado en el SAC: escríbelo a mano si aplica.</b>');
     $('sacInfo').className = 'status ok';
     S.reclManual = false; autoDetect(true);
+    emiteCambios();
     return true;
   }
 
@@ -440,7 +444,7 @@ import { cvSrc } from './creador.js';
     return { desc: 'Comunicación' + (r.fecha ? ' del ' + (Core.longDate(r.fecha) || r.fecha) : '') + ' · cláusula ' + (r.clausula || 'no identificada'), msg: 'Cláusula ' + (r.clausula || '¿?') + ' · ' + r.filas.length + (r.filas.length === 1 ? ' mes' : ' meses') + ' (' + r.filas.map((f) => f.mes).join(', ') + ') · total ' + fmtN(r.total), state: r.avisos.length ? 'err' : 'ok', text };
   }
   /* descripciones que aparecen debajo del nombre de cada archivo cargado */
-  const fLarga = (d) => d instanceof Date && !isNaN(d) ? d.getDate() + ' de ' + Core.MESES[d.getMonth()] + ' de ' + d.getFullYear() : '';
+  const fLarga = (d) => Object.prototype.toString.call(d) === '[object Date]' && !isNaN(d) ? d.getDate() + ' de ' + Core.MESES[d.getMonth()] + ' de ' + d.getFullYear() : '';
   const perLargo = (p) => { const m = /^(\d{4})-(\d{1,2})$/.exec(p || ''); return m ? Core.MESES[+m[2] - 1] + ' de ' + m[1] : (p || ''); };
   function descHis(h) {
     const ps = h.facturas.map((f) => f.periodo).filter(Boolean).sort();
@@ -1477,9 +1481,41 @@ import { cvSrc } from './creador.js';
     card.hidden = !list.length; $('revCnt').textContent = list.length ? list.length + (list.length === 1 ? ' aviso' : ' avisos') : '';
     $('checks').innerHTML = list.map((c) => { const go = abreEn(c.x); return '<div class="chk ' + c.t + '"' + (go ? ' data-open="' + go + '" title="Ver el cálculo"' : '') + '><b>' + (c.t === 'err' ? '✖' : '!') + '</b><span>' + esc(c.x) + '</span>' + (go ? '<span class="go">Ver ›</span>' : '') + '</div>'; }).join('');
   }
+  /* ===== Vista previa fiel: se genera el Word real (igual que «Generar») y se dibuja con el visor compartido ===== */
+  const VW = { tok: 0, t: null };
+  function vistaWord() {
+    clearTimeout(VW.t); const tok = ++VW.tok;
+    VW.t = setTimeout(async () => {
+      try {
+        const Z = await loadLib('jszip'); if (tok !== VW.tok || !S.tpl || !S.plan) return;
+        const nP = S.tpl.K ? Math.max(1, Math.min(S.tpl.K, (S.A && S.A.win ? S.A.win.length : 1))) : 1;
+        const r = await Core.generateDocx(Z, S.tpl.bytes, Object.assign({}, S.valuesExtra, S.values), nP, 'uint8array', S.plan, { firma: S.firma, fmt: S.tpl.fmt });
+        if (tok !== VW.tok) return;
+        const html = await renderWordPages(r.blob); if (tok !== VW.tok) return;
+        const box = $('preview'); const sc = box.parentElement; const top = sc ? sc.scrollTop : 0;
+        box.innerHTML = html; box.classList.add('wv'); fitWordPages(box); if (sc) sc.scrollTop = top;
+      } catch (e) { console.error('vista previa:', e); }
+    }, 450);
+  }
+  function ajustaHojas() { const box = $('preview'); if (box) fitWordPages(box); }
+  window.addEventListener('resize', () => { clearTimeout(VW.rz); VW.rz = setTimeout(ajustaHojas, 120); });
+  /* botón «Para revisar»: parpadea cuando hay observaciones y abre la lista como ventana flotante */
+  (function () {
+    const card = $('revCard'), btn = $('revBtn'); if (!card || !btn) return;
+    const sync = () => { const n = card.querySelectorAll('#checks .chk').length; const hay = !card.hidden && n > 0; btn.hidden = !hay; btn.classList.toggle('on', hay); $('revBtnN').textContent = hay ? n : ''; if (!hay) document.body.classList.remove('revOpen'); };
+    new MutationObserver(sync).observe(card, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true });
+    btn.addEventListener('click', (e) => { e.stopPropagation(); document.body.classList.toggle('revOpen'); });
+    $('revX').addEventListener('click', () => document.body.classList.remove('revOpen'));
+    $('checks').addEventListener('click', (e) => { if (e.target.closest('[data-open]')) setTimeout(() => document.body.classList.remove('revOpen'), 0); });
+    document.addEventListener('click', (e) => { if (document.body.classList.contains('revOpen') && !e.target.closest('#revCard') && !e.target.closest('#revBtn')) document.body.classList.remove('revOpen'); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.body.classList.remove('revOpen'); });
+    sync();
+  })();
   function renderPreview() {
     if (!S.planXml) return;
     if (sinCasoCargado()) { $('preview').innerHTML = '<div class="empty">La vista previa aparecerá cuando cargue los archivos del caso.</div>'; return; }
+    if (S.plan && S.tpl && S.tpl.bytes) { if (!$('preview').classList.contains('wv')) $('preview').innerHTML = '<div class="empty">Preparando la vista de la respuesta…</div>'; vistaWord(); return; }
+    $('preview').classList.remove('wv');
     const paras = Core.previewPlanParagraphs(S.planXml, S.values, S.planIns);
     $('preview').innerHTML = paras.map((parts) => '<p>' + parts.map((x) => x.y ? '<mark>' + esc(x.s) + '</mark>' : esc(x.s)).join('') + '</p>').join('') || '<div class="note">La plantilla no tiene párrafos con marcadores.</div>';
   }
@@ -1529,6 +1565,40 @@ import { cvSrc } from './creador.js';
       $('genInfo').textContent = '✔ Word generado: ' + a.download + ' · ' + r.stats.pendientes + ' dato(s) en amarillo.'; toast('Word generado' + (r.stats.pendientes ? ' · ' + r.stats.pendientes + ' dato(s) resaltado(s)' : ' · sin datos pendientes'), 'ok');
     } catch (e) { console.error(e); toast('No se pudo generar el Word: ' + (e.message || e), 'err'); } finally { btn.disabled = false; }
   }
+
+  /* ---------- barra «Información del solicitante» (Generación documental) ⇄ panel ---------- */
+  const BAR2ID = { nombre: 'nombre', primer_nombre: 'primerNombre', cuenta: 'cuenta', fecha_solicitud: 'fechaSol', correo: 'correo', proceso: 'proceso', radicado_entrada: 'radicado', direccion: 'direccion', municipio: 'municipioSol', departamento: 'deptoSol', telefono: 'telefono' };
+  let aplicandoValores = false;
+  const leerValoresBarra = () => Object.fromEntries(Object.entries(BAR2ID).map(([k, id]) => [k, V(id)]));
+  function aplicaValoresBarra(values) {
+    aplicandoValores = true;
+    try { Object.entries(BAR2ID).forEach(([k, id]) => { if (Object.prototype.hasOwnProperty.call(values, k)) setV(id, values[k]); }); }
+    finally { aplicandoValores = false; }
+    refresh();
+  }
+  let emitTimer = 0;
+  function emiteCambios() {
+    if (aplicandoValores) return;
+    clearTimeout(emitTimer);
+    emitTimer = setTimeout(() => {
+      try { if (window.parent !== window) window.parent.postMessage({ type: 'ad:reclamo:changed', values: leerValoresBarra() }, location.origin); } catch (e) { /* sin padre */ }
+    }, 0);
+  }
+  window.addEventListener('message', (e) => {
+    if (e.source !== window.parent || e.origin !== location.origin) return;
+    const d = e.data || {};
+    if (d.type === 'ad:reclamo:values') aplicaValoresBarra(d.values || {});
+    else if (d.type === 'ad:reclamo:search') {
+      setV('radicado', String(d.radicado || '').replace(/\D/g, ''));
+      revisaRadicadoNuevo();
+      const r = searchSac();
+      refresh();
+      if (r === true) toast('Datos del SAC cargados', 'ok');
+      else if (r === false) toast('Radicado no encontrado en el SAC de Recursos', 'err');
+      else if (!S.sacIndex || !S.sacIndex.size) toast('No hay SAC en Recursos: cárgalo allí para completar los datos.', 'err');
+      emiteCambios();
+    }
+  });
   /* Un radicado nuevo empieza de cero: se conservan el SAC cargado, la plantilla y el formato de respuesta;
      las tablas y los datos del caso anterior se borran y se esperan los nuevos R_HISFAC y R_ANACOM. */
   const radDigitos = () => V('radicado').replace(/\D/g, '');
@@ -1538,7 +1608,7 @@ import { cvSrc } from './creador.js';
     setV('fechaSol', '06/11/2026'); ['selVisita', 'selDesv', 'selMotivo', 'selAjuste', 'selPago', 'selHayRec', 'selMenciona'].forEach((k) => { $(k).value = 'auto'; }); $('selRecursos').value = 'no'; $('refSel').value = ''; $('refSel').dataset.sig = '';
     if ($('autoDist')) $('autoDist').checked = true;
     S.recEd = null; Object.assign(S, { manual: {}, validated: {}, nit: false, recl: new Set(), reclManual: false, detectados: [], edit: {}, promEdit: {}, pctAP: null, pctCT: null, discEdit: {}, discOn: true, subsSumas: '', extras: [], planKey: null, sacRev: null, actaCargada: false, hisfac: null, anacom: null, telefono: '', direccion: '', municipioSol: '', departamento: '', valorReclamado: null, anchors: [], anchorSig: '' });
-    $('genInfo').textContent = ''; renderExtras();
+    $('genInfo').textContent = ''; renderExtras(); emiteCambios();
   }
   // true si el radicado escrito es distinto al del caso en curso (y por lo tanto se reinició todo)
   function revisaRadicadoNuevo() {
@@ -1555,7 +1625,8 @@ import { cvSrc } from './creador.js';
     S.recEd = null; Object.assign(S, { manual: {}, validated: {}, nit: false, recl: new Set(), reclManual: false, detectados: [], edit: {}, promEdit: {}, pctAP: null, pctCT: null, discEdit: {}, discOn: true, subsSumas: '', extras: [], planKey: null, sacRev: null, actaCargada: false });
     S.radCaso = ''; S.recEd = null; S.sacRow = null; S.sacRev = null; S.valorReclamado = null; S.sacState = (S.sacIndex && S.sacIndex.size) ? 'loaded' : 'none';
     actualizaSacInfo();
-    $('genInfo').textContent = ''; renderExtras(); refresh(); setTimeout(() => { const r = $('radicado'); r.scrollIntoView({ behavior: 'smooth', block: 'center' }); r.focus(); }, 60);
+    $('genInfo').textContent = ''; renderExtras(); refresh(); emiteCambios();
+    try { window.parent.postMessage({ type: 'ad:reclamo:focus-radicado' }, location.origin); } catch (e) { /* sin padre */ }
   }
   function tab(id) { document.querySelectorAll('#dTabs button').forEach((b) => b.classList.toggle('on', b.dataset.dtab === id)); document.querySelectorAll('.dPane').forEach((x) => x.classList.toggle('on', x.id === id)); }
   function go(p) {
@@ -1655,6 +1726,7 @@ import { cvSrc } from './creador.js';
     aplicaBase(); await loadTemplateList();
     await esperaAD(); sincronizaSAC(); await aseguraColumnasSac(); await sincronizaFirma(); suscribeStore();
     refresh();
+    try { if (window.parent !== window) window.parent.postMessage({ type: 'ad:reclamo:ready' }, location.origin); } catch (e) { /* sin padre */ }
   }
   window.__app = { S, compute, refresh, handleFile, searchSac, generar, selectTemplate, loadTemplateList, addExtra, autoDetect, go, revisaRadicadoNuevo, resetCasoNuevo, limpiar, abrirEditorPlantilla, abrirCreador, cerrarCreador, eliminarPlantilla, renombrarPlantilla, restaurarPlantilla };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

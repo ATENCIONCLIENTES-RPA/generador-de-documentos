@@ -3,25 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Módulo 4: Reclamos</title>
-<script>try{document.documentElement.dataset.theme=(window.parent.document.documentElement.getAttribute('data-theme')||'light')}catch(e){}</script>
+<title>Reclamo · Generación documental</title>
+<script>try{document.documentElement.dataset.theme=(window.top.document.documentElement.getAttribute('data-theme')||'light')}catch(e){}</script>
+<script src="../vendor/jszip.min.js"></script>
 <style>
   html.ad-embedded #btnTema{display:none!important}
 </style>
 </head>
 <body>
 
-<header class="top">
-  <div class="brand"><span class="logo" data-ic="doccheck"></span><div><small>ESSA · Asistente</small><b>Generador de respuestas PQRS</b></div></div>
-  <div class="sp"></div>
-  <div class="tools">
-    <button class="creaBtn" id="btnCrea" type="button" title="Convertir una respuesta en Word en plantilla, o crear una nueva"><span data-ic="wand"></span><span class="lbl">Creador de plantillas</span></button>
-    <button class="ghost" id="btnToggleAll" type="button" title="Expandir o contraer todas las fichas"><span data-ic="layers"></span><span class="lbl" id="lblToggleAll">Contraer todo</span></button>
-    <button class="icoBtn" id="btnTema" type="button" aria-label="Cambiar tema" title="Cambiar tema"><span class="moon" data-ic="moon"></span><span class="sun" data-ic="sun"></span></button>
-  </div>
-</header>
 
 <main class="stage"><div class="cols">
+<div class="leftCol" id="leftCol">
+  <div class="pqBar">
+    <button class="creaBtn" id="btnCrea" type="button" title="Convertir una respuesta en Word en plantilla, o crear una nueva"><span data-ic="wand"></span><span class="lbl">Creador de plantillas</span></button>
+    <button class="ghost" id="btnToggleAll" type="button" title="Expandir o contraer todas las fichas"><span data-ic="layers"></span><span class="lbl" id="lblToggleAll">Contraer todo</span></button>
+    <button class="icoBtn" id="btnTema" type="button" aria-label="Cambiar tema" title="Cambiar tema" hidden><span class="moon" data-ic="moon"></span><span class="sun" data-ic="sun"></span></button>
+  </div>
   <aside class="filesCol" id="filesCol">
     <div class="dropAll" id="dropAll" tabindex="0" role="button" aria-label="Cargar los archivos del caso">
       <span class="dIco" data-ic="upload"></span>
@@ -46,32 +44,23 @@
       <div class="field fmtRow" style="max-width:540px"><label>Formato de la respuesta</label>
         <div class="seg" id="fmtSeg"><button type="button" data-fmt="correo">✉ Correo electrónico</button><button type="button" data-fmt="fisico">📮 Dirección física</button></div>
         <div class="hint" id="fmtHint" style="font-size:12px;color:var(--mut)"></div></div>
-      <div class="field" style="max-width:540px;margin-top:16px"><label for="radicado">Radicado de entrada</label>
+      <div class="field" hidden style="max-width:540px;margin-top:16px"><label for="radicado">Radicado de entrada</label>
         <div class="inl"><input id="radicado" inputmode="numeric" placeholder="20260320059935" autocomplete="off"><button class="btn primary" id="btnBuscar" type="button"><span data-ic="search"></span>Buscar</button></div></div>
-      <div class="status" id="sacInfo">El SAC TRÁMITE se toma de Recursos. Escribe el radicado y pulsa «Buscar».</div>
+      <div class="status" id="sacInfo">El SAC TRÁMITE se toma de Recursos. Escribe el radicado de entrada en «Información del solicitante» y pulsa Enter.</div>
       <div class="field" style="margin-top:16px"><label for="solicitud">Texto de la reclamación</label>
         <textarea id="solicitud" placeholder="Viene del SAC. También puede pegar aquí el texto de la reclamación." style="min-height:130px"></textarea>
         <div class="acts" style="margin-top:6px"><button class="btn sm" id="btnRedetect" type="button">Detectar facturas en el texto</button></div></div>
     </section>
 
-    <!-- 2 · Solicitante -->
-    <section class="step" id="stSol">
-      <div class="stHead"><span class="num">2</span><h2>Solicitante</h2><span class="sub">Se completa solo con el SAC · el destinatario es siempre el solicitante</span><button class="coll" type="button" title="Contraer o expandir esta ficha" aria-label="Contraer o expandir esta ficha"><span data-ic="chev"></span></button></div>
-      <div class="grid g4">
-        <div class="field span2"><label for="nombre">Nombre</label><input id="nombre" data-need autocomplete="off"></div>
-        <div class="field"><label for="primerNombre">Nombre para el saludo</label><input id="primerNombre" data-need autocomplete="off"></div>
-        <div class="field"><label for="fechaSol">Fecha de la solicitud</label><input id="fechaSol" value="06/11/2026" placeholder="dd/mm/aaaa" autocomplete="off"></div>
-        <div class="field span2"><label for="correo">Correo</label><input id="correo" data-need autocomplete="off"></div>
-        <div class="field"><label for="cuenta">Cuenta</label><input id="cuenta" data-need autocomplete="off"></div>
-        <div class="field"><label for="proceso">ID proceso</label><input id="proceso" data-need autocomplete="off"></div>
-      </div>
-      <div class="grid g4" style="margin-top:14px">
-        <div class="field span2"><label for="direccion">Dirección de notificación</label><input id="direccion" autocomplete="off"></div>
-        <div class="field"><label for="municipioSol">Municipio</label><input id="municipioSol" autocomplete="off"></div>
-        <div class="field"><label for="deptoSol">Departamento</label><input id="deptoSol" autocomplete="off"></div>
-        <div class="field"><label for="telefono">Teléfono</label><input id="telefono" autocomplete="off"></div>
-      </div>
-    </section>
+    <!-- Los datos del solicitante se editan en la barra «Información del solicitante» de Generación documental -->
+    <div id="solOculto" hidden>
+      <div id="stSol" hidden></div>
+      <input id="nombre" autocomplete="off"><input id="primerNombre" autocomplete="off">
+      <input id="fechaSol" value="06/11/2026" autocomplete="off"><input id="correo" autocomplete="off">
+      <input id="cuenta" autocomplete="off"><input id="proceso" autocomplete="off">
+      <input id="direccion" autocomplete="off"><input id="municipioSol" autocomplete="off">
+      <input id="deptoSol" autocomplete="off"><input id="telefono" autocomplete="off">
+    </div>
 
     <!-- 3 · Revisión (aparece al cargar el histórico) -->
     <section class="step" id="stRev">
@@ -172,8 +161,10 @@
     </div>
   </div>
 
+</div><!-- /leftCol -->
   <aside class="side">
-    <div class="pcard warnC" id="revCard" hidden><h3><span data-ic="alert"></span>Para revisar<small id="revCnt"></small></h3><div class="pad"><div id="checks"></div></div></div>
+    <button type="button" class="revBtn" id="revBtn" hidden aria-haspopup="dialog" title="Ver las observaciones para revisar"><span class="rbI">!</span><span class="rbT">Para revisar</span><b id="revBtnN"></b></button>
+    <div class="pcard warnC revPop" id="revCard" hidden role="dialog" aria-label="Para revisar"><h3><span data-ic="alert"></span>Para revisar<small id="revCnt"></small><button type="button" class="revX" id="revX" aria-label="Cerrar">✕</button></h3><div class="pad"><div id="checks"></div></div></div>
     <div class="pcard prev"><h3><span data-ic="eye"></span>Así quedará la respuesta</h3><div class="pad"><p class="legend"><mark>Resaltado</mark> = falta o requiere validación (en el Word queda en amarillo)</p><div class="preview" id="preview"></div></div></div>
   </aside>
 </div></main>
@@ -197,6 +188,6 @@
 </footer>
 <div id="toast"></div>
 
-<script type="module" src="/src/modules/reclamos/main.js"></script>
+<script type="module" src="/src/modules/reclamo-panel/main.js"></script>
 </body>
 </html>

@@ -2,7 +2,13 @@ import type { AsistenteDocumentalApi } from '../../types/ad';
 import type { ModuleId } from '../../types/doc-store';
 
 function resolveAD(): AsistenteDocumentalApi | null {
-  try { return (window.parent !== window && (window.parent as any).AsistenteDocumental) || null; } catch { return null; }
+  /* El panel de Reclamo va anidado dentro de Generación documental: se busca el API en el padre y, si no está, en el shell. */
+  for (const win of [window.parent, window.top]) {
+    try {
+      if (win && win !== window && (win as any).AsistenteDocumental) return (win as any).AsistenteDocumental;
+    } catch { /* origen distinto */ }
+  }
+  return null;
 }
 
 /* El módulo va dentro del shell: se marca de inmediato, sin esperar al API,
