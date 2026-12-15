@@ -766,7 +766,7 @@ body.revOpen .revPop:not([hidden]){display:block!important;position:fixed;z-inde
   .dock{gap:8px;padding:7px 10px}
   .dsal label{font-size:10.5px}
 }
-@media (max-width:1180px){
+@media (max-width:1123px){
   html,body{height:auto}
   body{overflow:auto}
   .stage{height:auto;padding-bottom:150px}
@@ -777,3 +777,25 @@ body.revOpen .revPop:not([hidden]){display:block!important;position:fixed;z-inde
   .revBtn{position:fixed;right:14px;bottom:96px;top:auto}
 }
 .leftCol .dTabs{top:0!important}
+
+/* ===== Reclamos v36-37: mismo ancho de hoja que Peticiones, sin barra inferior ni fondo propio ===== */
+.pqBar{display:none!important}
+.dock{display:none!important}
+.stage{padding:0 0 6px!important}
+.cols{grid-template-columns:648px minmax(0,1fr)!important;gap:18px!important}
+.leftCol{padding:2px 4px 10px 0}
+@media (max-width:1343px){.cols{grid-template-columns:420px minmax(0,1fr)!important}}
+@media (max-width:1123px){.cols{grid-template-columns:1fr!important}}
+.filesCol{display:grid!important;grid-template-columns:minmax(120px,30%) minmax(0,1fr);grid-template-areas:"drop head" "drop zones" "drop legend";gap:6px 14px;align-items:start}
+.filesCol .dropAll{grid-area:drop;align-self:stretch;flex-direction:column;justify-content:center;text-align:center;gap:5px;padding:12px 8px;box-sizing:border-box}
+.filesCol .dropAll .dIco{width:32px;height:32px;font-size:17px}
+.filesCol .dropAll b{font-size:12px;line-height:1.25}
+.filesCol .dropAll .dSub{font-size:10.5px;line-height:1.3}
+.filesCol .zHead{grid-area:head;margin:0 2px}
+.filesCol #zones{grid-area:zones}
+.filesCol .zLegend{grid-area:legend}
+@media (max-width:1343px){.filesCol #zones{grid-template-columns:1fr}.filesCol .dropAll .dSub{display:none}}
+@media (max-width:1123px){.filesCol #zones{grid-template-columns:repeat(2,minmax(0,1fr))}}
+html,body,.stage{background:transparent!important}
+.revBtn{display:none!important}
+body.revOpen .revPop:not([hidden]){top:12px}

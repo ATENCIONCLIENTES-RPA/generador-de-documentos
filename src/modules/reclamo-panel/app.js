@@ -1502,7 +1502,8 @@ import { renderWordPages, fitWordPages } from '../../services/word-viewer';
   /* botón «Para revisar»: parpadea cuando hay observaciones y abre la lista como ventana flotante */
   (function () {
     const card = $('revCard'), btn = $('revBtn'); if (!card || !btn) return;
-    const sync = () => { const n = card.querySelectorAll('#checks .chk').length; const hay = !card.hidden && n > 0; btn.hidden = !hay; btn.classList.toggle('on', hay); $('revBtnN').textContent = hay ? n : ''; if (!hay) document.body.classList.remove('revOpen'); };
+    const sync = () => { const n = card.querySelectorAll('#checks .chk').length; const hay = !card.hidden && n > 0; btn.hidden = !hay; btn.classList.toggle('on', hay); $('revBtnN').textContent = hay ? n : ''; if (!hay) document.body.classList.remove('revOpen');
+      try { if (window.parent !== window) window.parent.postMessage({ type: 'ad:reclamo:rev', n: hay ? n : 0 }, location.origin); } catch (e) { /* sin padre */ } };
     new MutationObserver(sync).observe(card, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true });
     btn.addEventListener('click', (e) => { e.stopPropagation(); document.body.classList.toggle('revOpen'); });
     $('revX').addEventListener('click', () => document.body.classList.remove('revOpen'));
@@ -1551,7 +1552,7 @@ import { renderWordPages, fitWordPages } from '../../services/word-viewer';
       toast(!S.tpl ? 'Seleccione el tipo de respuesta antes de generar' : 'Elija el formato de la respuesta (correo o dirección física) antes de generar', 'err'); return;
     }
     if (V('salida') === '') {
-      const d = document.querySelector('.dsal'); d.classList.remove('sacudir'); void d.offsetWidth; d.classList.add('sacudir'); $('salida').focus();
+      try { if (window.parent !== window) window.parent.postMessage({ type: 'ad:reclamo:focus-salida' }, location.origin); } catch (e) { /* sin padre */ }
       if (!confirm('Falta el radicado de salida.\n\n¿Generar el Word de todas formas? (el dato quedará resaltado en amarillo)')) { toast('Escriba el radicado de salida y vuelva a generar', 'err'); return; }
     }
     const btn = $('btnGen'); btn.disabled = true;
@@ -1567,7 +1568,7 @@ import { renderWordPages, fitWordPages } from '../../services/word-viewer';
   }
 
   /* ---------- barra «Información del solicitante» (Generación documental) ⇄ panel ---------- */
-  const BAR2ID = { nombre: 'nombre', primer_nombre: 'primerNombre', cuenta: 'cuenta', fecha_solicitud: 'fechaSol', correo: 'correo', proceso: 'proceso', radicado_entrada: 'radicado', direccion: 'direccion', municipio: 'municipioSol', departamento: 'deptoSol', telefono: 'telefono' };
+  const BAR2ID = { nombre: 'nombre', primer_nombre: 'primerNombre', cuenta: 'cuenta', fecha_solicitud: 'fechaSol', correo: 'correo', proceso: 'proceso', radicado_entrada: 'radicado', radicado_salida: 'salida', direccion: 'direccion', municipio: 'municipioSol', departamento: 'deptoSol', telefono: 'telefono' };
   let aplicandoValores = false;
   const leerValoresBarra = () => Object.fromEntries(Object.entries(BAR2ID).map(([k, id]) => [k, V(id)]));
   function aplicaValoresBarra(values) {
@@ -1588,6 +1589,9 @@ import { renderWordPages, fitWordPages } from '../../services/word-viewer';
     if (e.source !== window.parent || e.origin !== location.origin) return;
     const d = e.data || {};
     if (d.type === 'ad:reclamo:values') aplicaValoresBarra(d.values || {});
+    else if (d.type === 'ad:reclamo:generate') { const b = $('btnGen'); if (!b || !b.disabled) generar(); }
+    else if (d.type === 'ad:reclamo:rev-toggle') { if ($('revCard') && !$('revCard').hidden) document.body.classList.toggle('revOpen'); }
+    else if (d.type === 'ad:reclamo:crea') { const b = $('btnCrea'); if (b) b.click(); }
     else if (d.type === 'ad:reclamo:search') {
       setV('radicado', String(d.radicado || '').replace(/\D/g, ''));
       revisaRadicadoNuevo();

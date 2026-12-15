@@ -762,7 +762,7 @@ function formatoTitulo(v){
     show(loading,state==='loading');show(errorBox,state==='error');show(emptyBox,state==='empty');show(canvas,state==='ready');
     if(errorDetail)errorDetail.textContent=detail||'';
     if(state!=='ready'){canvas.innerHTML='';delete canvas.dataset.renderer;if(styleHost)styleHost.innerHTML='';canvas.style.removeProperty('--preview-scale');stage.style.removeProperty('height');clearObjectUrls();lastRenderKey='';previewPages=[];headerTargets=null;}
-    const canDownload=state==='ready'&&!!generatedBlob;if(bg){bg.disabled=!canDownload;bg.classList.toggle('locked',!canDownload);bg.title=canDownload?'Descargar el documento Word generado':'El documento estará disponible al finalizar el procesamiento';}
+    const canDownload=state==='ready'&&!!generatedBlob;if(bg&&document.documentElement.dataset.genMode!=='reclamo'){bg.disabled=!canDownload;bg.classList.toggle('locked',!canDownload);bg.title=canDownload?'Descargar el documento Word generado':'El documento estará disponible al finalizar el procesamiento';}
     if(downloadBtn)downloadBtn.hidden=true;
   }
 
@@ -1704,21 +1704,22 @@ function formatoTitulo(v){
 
   /* ===== Interruptor Petición / Reclamo ===== */
   type GenMode='peticion'|'reclamo';
-  type ReclamoValues={nombre:string;primer_nombre:string;cuenta:string;fecha_solicitud:string;correo:string;proceso:string;radicado_entrada:string;direccion:string;municipio:string;departamento:string;telefono:string};
-  const RECLAMO_KEYS:(keyof ReclamoValues)[]=['nombre','primer_nombre','cuenta','fecha_solicitud','correo','proceso','radicado_entrada','direccion','municipio','departamento','telefono'];
+  type ReclamoValues={nombre:string;primer_nombre:string;cuenta:string;fecha_solicitud:string;correo:string;proceso:string;radicado_entrada:string;radicado_salida:string;direccion:string;municipio:string;departamento:string;telefono:string};
+  const RECLAMO_KEYS:(keyof ReclamoValues)[]=['nombre','primer_nombre','cuenta','fecha_solicitud','correo','proceso','radicado_entrada','radicado_salida','direccion','municipio','departamento','telefono'];
   const GEN_MODE_KEY='ad-modo-gen';
   const genSnapshots:Record<GenMode,Record<string,string>>={peticion:{},reclamo:{}};
   let genMode:GenMode='peticion';
   let frameReady=false,aplicandoDesdePanel=false,barTimer=0;
   let pendingReclamoValues:{type:'ad:reclamo:values';values:ReclamoValues}|null=null;
+  let pendingPanelMsg:{type:'ad:reclamo:search';radicado:string}|{type:'ad:reclamo:generate'}|{type:'ad:reclamo:crea'}|{type:'ad:reclamo:rev-toggle'}|null=null;
   const barInputs=()=>Array.from(document.querySelectorAll<HTMLInputElement>('#panelSolicitante input[data-k]'));
   const readBar=():Record<string,string>=>Object.fromEntries(barInputs().map(i=>[i.dataset.k!,i.value]));
   const writeBar=(values:Record<string,string>)=>{for(const input of barInputs()){const k=input.dataset.k!;if(Object.prototype.hasOwnProperty.call(values,k))input.value=values[k]??'';}};
   const reclamoValues=():ReclamoValues=>{const b=readBar();return Object.fromEntries(RECLAMO_KEYS.map(k=>[k,b[k]??''])) as ReclamoValues;};
   const reclamoFrame=()=>document.getElementById('reclamoFrame') as HTMLIFrameElement|null;
   function ensureReclamoFrame():void{const f=reclamoFrame();if(f&&f.getAttribute('src')==='about:blank'&&f.dataset.src)f.src=f.dataset.src;}
-  function postToPanel(msg:{type:'ad:reclamo:values';values:ReclamoValues}|{type:'ad:reclamo:search';radicado:string}):void{
-    if(!frameReady){if(msg.type==='ad:reclamo:values')pendingReclamoValues=msg;return;}
+  function postToPanel(msg:{type:'ad:reclamo:values';values:ReclamoValues}|{type:'ad:reclamo:search';radicado:string}|{type:'ad:reclamo:generate'}|{type:'ad:reclamo:crea'}|{type:'ad:reclamo:rev-toggle'}):void{
+    if(!frameReady){if(msg.type==='ad:reclamo:values')pendingReclamoValues=msg;else pendingPanelMsg=msg;return;}
     const f=reclamoFrame();try{f&&f.contentWindow&&f.contentWindow.postMessage(msg,location.origin);}catch(e){}
   }
   function setGenMode(next:GenMode,persist=true):void{
@@ -1738,7 +1739,8 @@ function formatoTitulo(v){
     if(persist)try{sessionStorage.setItem(GEN_MODE_KEY,next);}catch(e){}
     dupCerrar();
     const first=barInputs()[0];if(first)first.dispatchEvent(new Event('input',{bubbles:true}));
-    if(next==='reclamo'){ensureReclamoFrame();postToPanel({type:'ad:reclamo:values',values:reclamoValues()});}
+    if(next==='reclamo'){ensureReclamoFrame();postToPanel({type:'ad:reclamo:values',values:reclamoValues()});
+      bg.disabled=false;bg.classList.remove('locked','done');bg.title='Generar la respuesta del reclamo en Word';downloadBtn.hidden=true;}
     else{invalidateGenerated(false);mode='generated';renderDocument('generated',true);}
   }
   (window as any).__AD_SET_GEN_MODE=(m:GenMode)=>setGenMode(m);
@@ -1751,6 +1753,7 @@ function formatoTitulo(v){
       frameReady=true;
       if(genMode==='reclamo')postToPanel(pendingReclamoValues??{type:'ad:reclamo:values',values:reclamoValues()});
       pendingReclamoValues=null;
+      if(pendingPanelMsg&&genMode==='reclamo'){const m=pendingPanelMsg;pendingPanelMsg=null;postToPanel(m);}
     }else if(d.type==='ad:reclamo:changed'){
       const values=d.values||{};
       genSnapshots.reclamo={...genSnapshots.reclamo,...values};
@@ -1762,6 +1765,12 @@ function formatoTitulo(v){
       }
     }else if(d.type==='ad:reclamo:focus-radicado'){
       const r=document.querySelector<HTMLInputElement>('#panelSolicitante input[data-k="radicado_entrada"]');if(r){r.focus();r.select();}
+    }else if(d.type==='ad:reclamo:rev'){
+      const n=Math.max(0,Number(d.n)||0),b=document.getElementById('revBarBtn'),nb=document.getElementById('revBarN');
+      if(b){b.hidden=!n;b.classList.toggle('on',!!n);}if(nb)nb.textContent=n?String(n):'';
+    }else if(d.type==='ad:reclamo:focus-salida'){
+      const r=document.querySelector<HTMLInputElement>('#panelSolicitante input[data-k="radicado_salida"]');
+      if(r){const f=r.closest('.field');if(f){f.classList.remove('sacudir');void (f as HTMLElement).offsetWidth;f.classList.add('sacudir');}r.focus();}
     }
   });
   const barPanel=document.getElementById('panelSolicitante');
@@ -1779,6 +1788,28 @@ function formatoTitulo(v){
       postToPanel({type:'ad:reclamo:search',radicado:t.value});
     });
   }
+  /* En Reclamos, el «Filtro general» y «Generar documento» trabajan para el panel de reclamos. */
+  window.addEventListener('click',e=>{
+    if(genMode!=='reclamo')return;
+    const t=e.target as HTMLElement|null;if(!t)return;
+    const item=t.closest<HTMLElement>('#recordList .record-item');
+    if(item){
+      e.preventDefault();e.stopImmediatePropagation();
+      const r=registros[Number(item.dataset.i)];if(!r)return;
+      closeDD();
+      const rad=String(recordDisplay(r).rad||'').replace(/\D/g,'');
+      const inp=document.querySelector<HTMLInputElement>('#panelSolicitante input[data-k="radicado_entrada"]');
+      if(inp)inp.value=rad;
+      clearTimeout(barTimer);genSnapshots.reclamo=readBar();
+      ensureReclamoFrame();
+      postToPanel({type:'ad:reclamo:values',values:reclamoValues()});
+      postToPanel({type:'ad:reclamo:search',radicado:rad});
+      return;
+    }
+    if(t.closest('#btnGenerar')){e.preventDefault();e.stopImmediatePropagation();ensureReclamoFrame();postToPanel({type:'ad:reclamo:generate'});return;}
+    if(t.closest('#revBarBtn')){e.preventDefault();e.stopImmediatePropagation();postToPanel({type:'ad:reclamo:rev-toggle'});return;}
+    if(t.closest('#btnCreaPl')){e.preventDefault();e.stopImmediatePropagation();ensureReclamoFrame();postToPanel({type:'ad:reclamo:crea'});}
+  },true);
   document.documentElement.dataset.genMode=genMode;
   try{if(sessionStorage.getItem(GEN_MODE_KEY)==='reclamo')setGenMode('reclamo',false);}catch(e){}
   downloadBtn.hidden=true;if(genMode==='peticion')renderDocument('generated',false);
