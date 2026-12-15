@@ -1427,11 +1427,15 @@ function formatoTitulo(v){
       const html = await timeout(renderWordPages(pkg.buffer), RENDER_TIMEOUT_MS, 'La vista fiel');
       const quality = previewQualityFromHtml(html, pkg);
       if (!quality.ok) throw new Error('Vista descartada por control de calidad: ' + quality.reason);
+      if (seq !== renderSeq) return;
+      if (styleHost) styleHost.innerHTML = '';
+      clearObjectUrls();
       canvas.innerHTML = html;
       canvas.dataset.renderer = 'word-viewer';
       lastRenderKey = key;
       setState('ready', '', '');
       await nextFrame();
+      if (seq !== renderSeq) return;
       fitWordPages(canvas);
       return;
     } catch (err) {
