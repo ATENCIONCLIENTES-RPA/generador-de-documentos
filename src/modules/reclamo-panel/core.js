@@ -2156,10 +2156,13 @@ const Core = (function () {
       const REN = DEF.concat(['MES_FACTURA', 'NUMERO_FACTURA', 'PERIODO_FACTURADO', 'CONSUMO_KWH', 'VALOR_TOTAL_FACTURA', 'ANIO', 'DIAS_FACTURADOS', 'VALOR_CREG_DECISION']);
       const tieneDef = (n) => byTag(n, 'p').concat(isEl(n, 'p') ? [n] : []).some((p) => paragraphMarkers(p).some((m) => DEF.indexOf(m.name) >= 0));
       const ks = kids(); const idx = ks.map((n, i) => (tieneDef(n) ? i : -1)).filter((i) => i >= 0);
-      if (idx.length) {
-        // el bloque va del primer al último elemento con marcadores CREG; incluye la introducción inmediata («…se procedió a realizar el siguiente análisis:»)
-        let i0 = idx[0]; const i1 = idx[idx.length - 1];
-        if (i1 - i0 <= 25) {
+      // grupos de elementos con marcadores CREG separados a lo sumo por un renglón vacío y un título;
+      // el bloque del ciclo es el grupo con más marcadores (detalle + párrafo de análisis que lo sigue)
+      const grupos = []; idx.forEach((i) => { const g = grupos[grupos.length - 1]; if (g && i - g[g.length - 1] <= 3) g.push(i); else grupos.push([i]); });
+      const mejor = grupos.slice().sort((a, b2) => b2.length - a.length)[0];
+      if (mejor) {
+        const i0 = mejor[0]; const i1 = mejor[mejor.length - 1];
+        if (i1 - i0 <= 40) {
           const blk = ks.slice(i0, i1 + 1); const after = ks[i1 + 1] || null; const par = blk[0].parentNode;
           const modelT = blk.find((n) => isEl(n, 'p') && txt(n).length > 30) || modelP || blk[0];
           plan.cregMulti.forEach((it, k) => {

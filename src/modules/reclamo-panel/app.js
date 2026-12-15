@@ -1509,6 +1509,14 @@ import { createWordEditor } from '../../services/word-editor';
     const _pd = S.dec && S.dec.pagoDudoso && S.dec.ajuste !== 'procede' && V('selRecursos') !== 'si';
     const out = []; const add = (t, x) => out.push({ t, x }); const A = S.A; const caso = S.st.caso; const D = S.D; const dec = S.dec; const Z = S.Z;
     if (S.hisfac && tplSinRec() && !S.insertRec && V('selRecursos') !== 'si') add('warn', 'La plantilla no incluye valores en reclamación. Si corresponden, agréguelos en «Cálculo detallado › Ajuste y sumas» con el botón «Agregar a la respuesta».');
+    // análisis CREG por factura: se explica por qué no se repite el bloque
+    if (A && A.recl && A.recl.length > 1) {
+      const conC = A.recl.filter((c) => c.factura && Core.concept(c.factura, /CREG/i)); const nL = (A.cregList || []).length;
+      if (conC.length < 2 && A.recl.some((c) => c.factura && Core.concept(c.factura, /CREG/i))) add('info', 'De las ' + A.recl.length + ' facturas seleccionadas, solo ' + conC.length + ' trae el concepto CREG en el R_HISFAC; el análisis por factura se hace cuando al menos dos lo traen.');
+      else if (conC.length >= 2 && nL < 2) add('warn', 'Hay ' + conC.length + ' facturas con cobro CREG, pero no se pudo calcular el análisis de cada una: ' + (!A.metaSel ? 'no se determinó la meta (cargue el R_ANACOM o indique la meta).' : !(A.info && A.info.factor) ? 'falta el factor de multiplicación.' : 'a alguna le faltan el consumo o los días facturados.'));
+      else if (nL >= 2 && S.planNotes && S.planNotes.indexOf('creg-multi-sin-bloque') >= 0) add('warn', 'Hay ' + nL + ' facturas con cobro CREG, pero la plantilla no tiene el detalle del ciclo con marcadores ([DIAS_DEL_CICLO], [META_INDIVIDUAL_DEL_CICLO], [LIMITE_110_POR_CIENTO], [CONSUMO_REGISTRADO_CREG], [CONSUMO_EXCEDENTE_KWH]); por eso no se puede repetir por factura.');
+      else if (nL >= 2 && S.planNotes && S.planNotes.indexOf('creg-multi') >= 0) add('ok', 'Análisis CREG agregado para ' + nL + ' facturas.');
+    }
     if (S.planNotes && S.planNotes.indexOf('rec-sin-lugar') >= 0) add('warn', 'No se encontró el párrafo de recursos ni «Atentamente» para ubicar los valores en reclamación.');
     if (S.sacState === 'found') add('ok', 'Radicado encontrado en el SAC.'); else if (S.sacState === 'nofound') add('warn', 'El radicado no se encontró en el SAC de Recursos.'); else if (S.sacIndex && S.sacIndex.size) add('info', 'SAC de Recursos cargado: escriba el radicado y pulse «Buscar».'); else add('info', 'No hay SAC en Recursos: complete manualmente nombre, correo, cuenta y proceso o cárgalo en Recursos.');
     const cu = [['SAC/manual', caso.cuenta], ['R_HISFAC', S.hisfac && S.hisfac.cliente.codigo], ['R_ANACOM', S.anacom && S.anacom.cliente.codigo]].filter((x) => x[1]);
