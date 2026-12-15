@@ -1,0 +1,16 @@
+.preview.wv{padding:0!important;line-height:normal}
+.wvPg{box-sizing:border-box;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.22);overflow:hidden;transform-origin:top left}
+.wvPg p{margin:0;text-align:left;line-height:1.15;color:#000;white-space:normal;word-wrap:break-word}
+.wvPg mark{background:#FFFF00;color:inherit;padding:0;border-radius:0}
+.wvPg img{max-width:100%;vertical-align:middle}
+.wvPg .wvTab{display:inline-block;width:36pt}
+.wvPg table.wvT{border-collapse:collapse;margin:2pt 0 6pt}
+.wvPg table.wvT td,.wvPg table.wvT th{border:1px solid #000;padding:1pt 5pt;vertical-align:top;font-weight:inherit}
+.wvPg table.wvT.az td,.wvPg table.wvT.az th{border:1px solid #8EAADB}
+.wvPg table.wvT.az th{background:#4472C4;color:#fff;font-weight:700}
+.wvPg table.wvT.az th *{color:#fff!important}
+.wvPg table.wvT.az td.bd{background:#D9E2F3}
+.wvPg .wvHd p{line-height:1.1}
+.wvPg .wvHd table.wvT td,.wvPg .wvHd table.wvT th{border-color:#000}
+.word-viewer{display:block}
+.word-viewer .wvPg{min-width:0}

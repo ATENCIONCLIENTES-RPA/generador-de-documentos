@@ -3,7 +3,9 @@ import '../../styles/fonts.css';
 import '../shared/module-embedded.css';
 import '../../components/guided-tour/guided-tour.css';
 import './documentos.css';
+import '../../styles/word-viewer.css';
 import '../shared/module-bridge';
+import { renderWordPages, fitWordPages } from '../../services/word-viewer';
 import { GuidedTour } from '../../components/guided-tour/guided-tour';
 import { mejorarTextoLocal, setOrtografia } from './corrector';
 import { ordenaNombreSolicitante, esNit } from './nombre-solicitante';
@@ -146,9 +148,6 @@ pl.addEventListener('click',e=>{const it=e.target.closest('.plantilla-item');if(
 document.getElementById('pagPrev').onclick=()=>{page=Math.max(0,page-1);renderPl();};
 document.getElementById('pagNext').onclick=()=>{page++;renderPl();};
 
-const slider=document.getElementById('switchSlider'),sbtns=[...document.querySelectorAll('.tab-switch-btn')];
-sbtns.forEach((b,i)=>b.addEventListener('click',()=>{sbtns.forEach(x=>x.classList.remove('active'));b.classList.add('active');slider.classList.toggle('pos-1',i===1);}));
-
 const bg=document.getElementById('btnGenerar');
 
 const STAR=`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 9.8 8.3 3 10l6.8 2.3L12 19l2.3-6.7L21 10l-6.8-1.7L12 2Z"/></svg>`;
@@ -250,9 +249,6 @@ const tourSteps = [
   {sel:'#panelPlantillas', ic:ICN.list,
    title:'Elige una plantilla',
    text:'Acá tienes todo el catálogo de plantillas disponibles. Usa el buscador para encontrar la tuya rapidito, y haz clic sobre una para dejarla seleccionada (se marca con una franja azul y un check).'},
-  {sel:'.tabs-switch', ic:ICN.switch,
-   title:'Cambia de vista',
-   text:'Con este interruptor te mueves entre ver el "Diseño de plantilla" (cómo luce en blanco) o el "Documento generado" (ya con los datos del caso aplicados). Así comparas fácil antes de enviar.'},
   {resolve:()=>document.querySelector('#previewHost')||document.querySelector('.doc-stage'),
    ic:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
    title:'Vista previa del documento',
@@ -399,7 +395,6 @@ function formatoTitulo(v){
   $('#themeToggle').setAttribute('aria-label','Cambiar tema claro u oscuro');
   $('#searchInput').setAttribute('aria-label','Buscar registro');
   $('#plantillaSearch').setAttribute('aria-label','Buscar plantilla');
-  $$('.tab-switch-btn').forEach(b=>b.setAttribute('role','tab'));
 
   const addHead=(panelSel,n,sub)=>{const p=$(panelSel);if(!p)return;const t=p.querySelector('.panel-title');if(!t)return;
     t.insertAdjacentHTML('beforebegin',`<span class="flow-step">${n}</span>`);
@@ -750,23 +745,22 @@ function formatoTitulo(v){
 
   const loadingTitle=document.getElementById('previewLoadingTitle'),loadingDetail=document.getElementById('previewLoadingDetail');
   const LOADING_STEPS=['read','fill','render'];
-  function updateLoading(message,detail){
+    function updateLoading(message,detail){
     if(!loading)return;
-    const phase=/procesando|reemplaz/i.test(message||'')?'fill':'render',generated=mode==='generated',idx=LOADING_STEPS.indexOf(phase);
+    const phase=/procesando|reemplaz/i.test(message||'')?'fill':'render',idx=LOADING_STEPS.indexOf(phase);
     loading.dataset.phase=phase;
     if(loadingTitle)loadingTitle.textContent=message||'Preparando vista previa';
-    if(loadingDetail)loadingDetail.textContent=detail||'Interpretando estilos, páginas, imágenes y encabezados…';
+    if(loadingDetail)loadingDetail.textContent=detail||'Interpretando estilos, páginas, imágenes y encabezados.';
     loading.querySelectorAll('.pv-steps li').forEach(li=>{const i=LOADING_STEPS.indexOf(li.dataset.step);
-      li.hidden=!generated&&li.dataset.step==='fill';li.classList.toggle('done',i<idx);li.classList.toggle('active',i===idx);});
-    loading.classList.toggle('pv-two',!generated);
-  }
-  function setState(state,message,detail){
+      li.hidden=false;li.classList.toggle('done',i<idx);li.classList.toggle('active',i===idx);});
+    loading.classList.remove('pv-two');
+  }  function setState(state,message,detail){
     host.dataset.state=state;
     if(state==='loading')updateLoading(message,detail);
     show(loading,state==='loading');show(errorBox,state==='error');show(emptyBox,state==='empty');show(canvas,state==='ready');
     if(errorDetail)errorDetail.textContent=detail||'';
-    if(state!=='ready'){canvas.innerHTML='';if(styleHost)styleHost.innerHTML='';canvas.style.removeProperty('--preview-scale');stage.style.removeProperty('height');clearObjectUrls();lastRenderKey='';previewPages=[];headerTargets=null;}
-    const canDownload=state==='ready'&&mode==='generated'&&!!generatedBlob;if(bg){bg.disabled=!canDownload;bg.classList.toggle('locked',!canDownload);bg.title=canDownload?'Descargar el documento Word generado':'El documento estará disponible al finalizar el procesamiento';}
+    if(state!=='ready'){canvas.innerHTML='';delete canvas.dataset.renderer;if(styleHost)styleHost.innerHTML='';canvas.style.removeProperty('--preview-scale');stage.style.removeProperty('height');clearObjectUrls();lastRenderKey='';previewPages=[];headerTargets=null;}
+    const canDownload=state==='ready'&&!!generatedBlob;if(bg){bg.disabled=!canDownload;bg.classList.toggle('locked',!canDownload);bg.title=canDownload?'Descargar el documento Word generado':'El documento estará disponible al finalizar el procesamiento';}
     if(downloadBtn)downloadBtn.hidden=true;
   }
 
@@ -793,6 +787,15 @@ function formatoTitulo(v){
   }
   function previewQuality(pkg){
     const structural=canvas.querySelector('section,.ooxml-page,.mammoth-page,table,img'),copy=canvas.cloneNode(true);copy.querySelectorAll('style,script').forEach(n=>n.remove());const actual=copy.textContent.replace(/\s+/g,' ').trim().length,expected=pkg&&pkg.expectedTextLength||0;
+    if(!structural&&!actual)return {ok:false,reason:'sin contenido visible',actual,expected};
+    if(expected>=180&&actual<Math.max(70,Math.floor(expected*.32)))return {ok:false,reason:'contenido incompleto',actual,expected};
+    return {ok:true,actual,expected};
+  }
+  function previewQualityFromHtml(html,pkg){
+    const container=document.createElement('div');container.innerHTML=html;
+    const structural=container.querySelector('.wvPg,table,img');
+    const copy=container.cloneNode(true);copy.querySelectorAll('style,script').forEach(n=>n.remove());
+    const actual=copy.textContent.replace(/\s+/g,' ').trim().length,expected=pkg&&pkg.expectedTextLength||0;
     if(!structural&&!actual)return {ok:false,reason:'sin contenido visible',actual,expected};
     if(expected>=180&&actual<Math.max(70,Math.floor(expected*.32)))return {ok:false,reason:'contenido incompleto',actual,expected};
     return {ok:true,actual,expected};
@@ -879,6 +882,7 @@ function formatoTitulo(v){
 
   function fitPages(){
     if(host.dataset.state!=='ready')return;
+    if(canvas.dataset.renderer==='word-viewer'){fitWordPages(canvas);return;}
     const page=previewPages[0]||canvas.querySelector('section.docx,.ooxml-page,.mammoth-page');
     if(!page)return;
     const old=canvas.style.getPropertyValue('--preview-scale');canvas.style.setProperty('--preview-scale','1');
@@ -1419,6 +1423,20 @@ function formatoTitulo(v){
     let pkg;
     try{pkg=await timeout(inspectDocx(blob),RENDER_TIMEOUT_MS,'La validación del DOCX');}
     catch(err){if(seq!==renderSeq)return;technicalLog('error','validate','jszip',err,blob);setState('error','Error al generar','No fue posible procesar o mostrar este DOCX. Comprueba que el archivo no esté vacío o dañado.');return;}
+    try {
+      const html = await timeout(renderWordPages(pkg.buffer), RENDER_TIMEOUT_MS, 'La vista fiel');
+      const quality = previewQualityFromHtml(html, pkg);
+      if (!quality.ok) throw new Error('Vista descartada por control de calidad: ' + quality.reason);
+      canvas.innerHTML = html;
+      canvas.dataset.renderer = 'word-viewer';
+      lastRenderKey = key;
+      setState('ready', '', '');
+      await nextFrame();
+      fitWordPages(canvas);
+      return;
+    } catch (err) {
+      technicalLog('warn', 'render', 'word-viewer', err, blob, { entries: pkg.entries });
+    }
     const engines=[];if(DOCX_RENDERER&&(typeof DOCX_RENDERER.render==='function'||typeof DOCX_RENDERER.renderAsync==='function'))engines.push(['docx-renderer',renderDocxRenderer]);if(DOCX&&typeof DOCX.renderAsync==='function')engines.push(['docx-preview',renderPrimary]);if(MAMMOTH&&typeof MAMMOTH.convertToHtml==='function')engines.push(['mammoth',renderMammoth]);engines.push(['ooxml-integrado',renderFallback]);
     const failures=[];let used='';
     for(const [name,fn] of engines){
@@ -1436,19 +1454,16 @@ function formatoTitulo(v){
   }
   async function renderDocument(kind,force){
     if(window.__AD_SYNC_SELECTION_GUIDE)window.__AD_SYNC_SELECTION_GUIDE();
-    const requestedMode=kind||mode;mode=requestedMode;const meta=selectedMeta();sbtns.forEach((b,i)=>{const on=(requestedMode==='template'?i===0:i===1);b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});slider.classList.toggle('pos-1',requestedMode==='generated');
+    mode='generated';const meta=selectedMeta();
     if(!meta){stage.classList.remove('has-template');emptyState('Sin plantilla seleccionada','Selecciona una plantilla','Las plantillas cargadas en Recursos aparecerán aquí automáticamente.');return;}
     stage.classList.add('has-template');let blob,key;
-    if(requestedMode==='generated'){
-      renderSeq++;if(!activeRecord){emptyState('Sin datos disponibles','Selecciona un trámite','El documento se generará automáticamente cuando selecciones un registro real.');return;}
-      try{blob=await prepareGenerated(!!force);if(!blob||mode!==requestedMode)return;}catch(err){if(mode!==requestedMode)return;technicalLog('error','generate','ooxml-generator',err,selectedBlob());setState('error','Error al generar','La plantilla puede estar dañada o usar una estructura DOCX no compatible.');return;}
-      key='generated:'+generationKey+':'+blob.size;
-    }else{blob=selectedBlob();key='template:'+meta.id+':'+(blob&&blob.size)+':'+(meta.lastModified||0);}
+    renderSeq++;if(!activeRecord){emptyState('Sin datos disponibles','Selecciona un trámite','El documento se generará automáticamente cuando selecciones un registro real.');return;}
+    try{blob=await prepareGenerated(!!force);if(!blob||mode!=='generated')return;}catch(err){if(mode!=='generated')return;technicalLog('error','generate','ooxml-generator',err,selectedBlob());setState('error','Error al generar','La plantilla puede estar dañada o usar una estructura DOCX no compatible.');return;}
+    key='generated:'+generationKey+':'+blob.size;
     if(!blob||typeof blob.arrayBuffer!=='function'||!blob.size){const err=new Error('Archivo vacío o no disponible');technicalLog('error','precondition','input',err,blob);setState('error','Error al generar','El archivo está vacío o ya no está disponible. Vuelve a cargarlo en Recursos.');return;}
     if(!/\.docx$/i.test(meta.fileName||'')){const err=new Error('Extensión distinta de .docx');technicalLog('error','precondition','input',err,blob);setState('error','Error al generar','El archivo seleccionado no es un DOCX.');return;}
     if(!force&&lastRenderKey===key&&host.dataset.state==='ready')return;const seq=++renderSeq;await renderBlob(blob,key,seq);
   }
-
   function recordIdentity(r){
     if(!r)return'';
     const parts=['RADICADO_ENTRADA','NUMERO_PROCESO','NUMERO_CUENTA','CEDULA_SOLICITANTE','FECHA_SOLICITUD'].map(k=>valueText(sacValue(r,[k])));
@@ -1640,7 +1655,6 @@ function formatoTitulo(v){
     invalidateGenerated(false);mode='generated';renderDocument('generated',true);
   });
   pl.addEventListener('click',e=>{const it=e.target.closest('.plantilla-item');if(!it)return;setTextoRadicacion(false);invalidateGenerated(false);mode='generated';renderDocument('generated',true);});
-  sbtns.forEach((b,i)=>b.addEventListener('click',()=>renderDocument(i===0?'template':'generated')));
   retry.addEventListener('click',()=>renderDocument(mode,true));
   document.querySelectorAll('#panelSolicitante input,.desc-panel textarea').forEach(el=>el.addEventListener('input',()=>invalidateGenerated(true)));
   addEventListener('storage',e=>{if(e.key==='essa-perfil'||e.key===CREG_LS){invalidateGenerated(false);mode='generated';renderDocument('generated',true);}});
