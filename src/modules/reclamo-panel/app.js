@@ -822,6 +822,30 @@ import { createWordEditor } from '../../services/word-editor';
   const MES3 = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
   const mesCorto = (p) => { const m = String(p).match(/(\d{4})-(\d{2})/); return m ? MES3[+m[2] - 1] + ' ' + m[1] : p; };
   const perCorto = (d) => { const m = String(d || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? m[1].padStart(2, '0') + '/' + m[2].padStart(2, '0') + '/' + m[3].slice(2) : String(d || ''); };
+  /* mini ventana flotante con los conceptos de una factura reclamada */
+  function cierraFacPop() { const x = document.getElementById('facPop'); if (x) x.remove(); }
+  function abreFacPop(btn, periodo) {
+    const ya = document.getElementById('facPop'); if (ya && ya.dataset.p === periodo) { cierraFacPop(); return; } cierraFacPop();
+    const c = S.A && S.A.cycles.find((y) => y.factura && y.factura.periodo === periodo); if (!c) return; const f = c.factura;
+    const cs = (f.conceptos || []).filter((k) => (+k.valor || 0) !== 0 || (k.cantidad !== null && k.cantidad !== undefined && +k.cantidad !== 0));
+    const filas = cs.map((k) => '<tr><td>' + esc(k.nombre || '') + (k.cantidad !== null && k.cantidad !== undefined && +k.cantidad !== 0 ? ' <span class="kw">(' + Core.fmtInt(k.cantidad) + ' kWh)</span>' : '') + '</td><td class="v">' + fmoney(+k.valor || 0) + '</td></tr>').join('');
+    const d = document.createElement('div'); d.id = 'facPop'; d.className = 'facPop'; d.dataset.p = periodo; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Conceptos facturados');
+    d.innerHTML = '<div class="fpH"><b>' + esc(Core.periodoTexto(periodo)) + '</b><span>Factura N.º ' + esc(f.numero || '') + '</span><button type="button" class="fpX" aria-label="Cerrar">×</button></div>' +
+      '<table><tbody>' + (filas || '<tr><td colspan="2">El R_HISFAC no trae el detalle de conceptos de esta factura.</td></tr>') + '</tbody>' +
+      (f.total !== null && f.total !== undefined ? '<tfoot><tr><td>Total factura</td><td class="v">' + fmoney(f.total) + '</td></tr></tfoot>' : '') + '</table>';
+    document.body.appendChild(d);
+    const r = btn.getBoundingClientRect(); const w = d.offsetWidth, h = d.offsetHeight;
+    let x = r.left, y = r.bottom + 6; if (x + w > innerWidth - 8) x = innerWidth - w - 8; if (y + h > innerHeight - 8) y = Math.max(8, r.top - h - 6);
+    d.style.left = Math.max(8, x) + 'px'; d.style.top = y + 'px';
+    d.querySelector('.fpX').addEventListener('click', cierraFacPop);
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-fdet]');
+    if (b) { e.preventDefault(); e.stopPropagation(); abreFacPop(b, b.dataset.fdet); return; }
+    if (!e.target.closest || !e.target.closest('#facPop')) cierraFacPop();
+  }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cierraFacPop(); });
+  window.addEventListener('scroll', cierraFacPop, true); window.addEventListener('resize', cierraFacPop);
   function renderFac() {
     { const fv = Core.kwhNum(V('factorMed')); $('factorBox').hidden = !(fv && fv > 1); }
     const A = S.A; const box = $('facBox'), tb = $('facTable'), di = $('detInfo');
@@ -831,7 +855,7 @@ import { createWordEditor } from '../../services/word-editor';
     const chips = rows.map((c) => {
       const p = c.factura.periodo; const on = S.recl.has(p);
       return '<label class="fchip' + (on ? ' on' : '') + (det[p] ? ' det' : '') + '" title="Factura ' + esc(c.factura.numero) + (det[p] ? ' · mencionada en la reclamación' : '') + '">' +
-        '<input type="checkbox" data-recl="' + p + '" data-k="r:' + p + '"' + (on ? ' checked' : '') + '><span class="m">' + esc(mesCorto(p)) + '</span><span class="k">' + (c.consumo === null || c.consumo === undefined ? '—' : c.consumo + ' kWh') + (c.factura.total !== null && c.factura.total !== undefined ? ' · <b>' + fmoney(c.factura.total) + '</b>' : '') + '</span><span class="nf">N.º ' + esc(c.factura.numero) + '</span><span class="pf">' + esc(c.inicio && c.fecha ? perCorto(c.inicio) + ' – ' + perCorto(c.fecha) : '') + '</span></label>';
+        '<input type="checkbox" data-recl="' + p + '" data-k="r:' + p + '"' + (on ? ' checked' : '') + '>' + (on ? '<button type="button" class="fcDet" data-fdet="' + esc(p) + '" title="Ver conceptos facturados" aria-label="Ver conceptos facturados de ' + esc(mesCorto(p)) + '">≡</button>' : '') + '<span class="m">' + esc(mesCorto(p)) + '</span><span class="k">' + (c.consumo === null || c.consumo === undefined ? '—' : c.consumo + ' kWh') + (c.factura.total !== null && c.factura.total !== undefined ? ' · <b>' + fmoney(c.factura.total) + '</b>' : '') + '</span><span class="nf">N.º ' + esc(c.factura.numero) + '</span><span class="pf">' + esc(c.inicio && c.fecha ? perCorto(c.inicio) + ' – ' + perCorto(c.fecha) : '') + '</span></label>';
     }).join('');
     const fuera = S.detectados.filter((d) => !d.enHistorico);
     setHtml(box, chips + (fuera.length ? '<div class="note y" style="flex-basis:100%;margin:6px 0 0">La reclamación menciona ' + fuera.map((f) => esc(Core.periodoTexto(f.periodo))).join(', ') + ', que no está(n) en el R_HISFAC cargado. Descargue un histórico que incluya esos meses.</div>' : ''));
