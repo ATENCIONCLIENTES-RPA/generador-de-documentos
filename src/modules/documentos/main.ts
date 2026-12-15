@@ -1759,7 +1759,7 @@ function formatoTitulo(v){
     if(!f||e.source!==f.contentWindow||e.origin!==location.origin)return;
     const d:any=e.data||{};
     if(d.type==='ad:reclamo:ready'){
-      frameReady=true;
+      frameReady=true;document.getElementById('reclamoWrap')?.classList.add('listo');
       if(genMode==='reclamo')postToPanel(pendingReclamoValues??{type:'ad:reclamo:values',values:reclamoValues()});
       pendingReclamoValues=null;
       if(pendingPanelMsg&&genMode==='reclamo'){const m=pendingPanelMsg;pendingPanelMsg=null;postToPanel(m);}
@@ -1819,6 +1819,12 @@ function formatoTitulo(v){
     if(t.closest('#revBarBtn')){e.preventDefault();e.stopImmediatePropagation();postToPanel({type:'ad:reclamo:rev-toggle'});return;}
     if(t.closest('#btnCreaPl')){e.preventDefault();e.stopImmediatePropagation();ensureReclamoFrame();postToPanel({type:'ad:reclamo:crea'});}
   },true);
+  /* Arranque de Reclamos: el panel se prepara en segundo plano (al pasar el puntero por «Reclamos»
+     o cuando el equipo queda libre) para que al abrirlo ya esté listo. */
+  const btnRc=document.querySelector<HTMLButtonElement>('.modo-gen [data-modo="reclamo"]');
+  if(btnRc){['pointerenter','focus'].forEach(ev=>btnRc.addEventListener(ev,ensureReclamoFrame,{once:true}));}
+  const precargaRc=()=>{if(document.hidden)return;ensureReclamoFrame();};
+  setTimeout(()=>{if('requestIdleCallback' in window)(window as any).requestIdleCallback(precargaRc,{timeout:8000});else precargaRc();},4000);
   document.documentElement.dataset.genMode=genMode;
   try{if(sessionStorage.getItem(GEN_MODE_KEY)==='reclamo')setGenMode('reclamo',false);}catch(e){}
   downloadBtn.hidden=true;if(genMode==='peticion')renderDocument('generated',false);

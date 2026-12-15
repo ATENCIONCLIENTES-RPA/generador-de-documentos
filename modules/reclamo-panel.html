@@ -8,7 +8,10 @@
 <script src="../vendor/jszip.min.js"></script>
 <style>
   html.ad-embedded #btnTema{display:none!important}
+  /* Hasta que el panel termina de armarse no se muestra nada (evita ver controles sin estilo). */
+  html:not(.rc-listo) body{visibility:hidden}
 </style>
+<script>setTimeout(function(){document.documentElement.classList.add('rc-listo')},8000)</script>
 </head>
 <body>
 

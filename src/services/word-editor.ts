@@ -180,7 +180,9 @@ export function createWordEditor(opts) {
       edits.forEach((e, k) => { if (!grupos[k]) { edits.delete(k); perdidas++; } });
       onChange(edits.size); return perdidas;
     },
-    isFocused() { return !!(host && document.activeElement && host.contains(document.activeElement) && document.activeElement.isContentEditable); },
+    /* Solo cuenta como «escribiendo» si esta ventana tiene el foco: dentro de un marco, activeElement
+       sigue apuntando al último párrafo aunque el usuario ya esté trabajando en la ventana principal. */
+    isFocused() { return !!(host && document.hasFocus() && document.activeElement && host.contains(document.activeElement) && document.activeElement.isContentEditable); },
     hasEdits() { return edits.size > 0; },
     count() { return edits.size; },
     clear() { edits.clear(); onChange(0); },

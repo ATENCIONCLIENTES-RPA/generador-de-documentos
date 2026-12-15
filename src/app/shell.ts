@@ -9,7 +9,7 @@ import { statusOf } from './tab-status';
 import { createTaskRunner } from './task-runner';
 import { bindModuleTools } from './module-tools';
 import { bindThemeEffects, createThemeApi, readInitialTheme } from './theme';
-export const APP_VERSION = '38';
+export const APP_VERSION = '39';
 export async function startShell(): Promise<void> {
   const store = docStore, MODS = store.config.modules;
   const ROUTES = (Object.keys(MODS) as ModuleId[]).sort((a, b) => MODS[a].index - MODS[b].index);

@@ -1490,7 +1490,8 @@ import { createWordEditor } from '../../services/word-editor';
     if (ED) return ED; const h3 = document.querySelector('.pcard.prev>h3'); if (!h3) return null;
     ED = createWordEditor({ toolbarHost: h3, onChange: (n) => { const e = $('edN'); if (!e) return; e.hidden = !n; e.innerHTML = n ? n + (n === 1 ? ' párrafo editado' : ' párrafos editados') + '<button type="button" id="edDesc" title="Quitar las ediciones hechas sobre la vista">Descartar</button>' : ''; } });
     h3.addEventListener('click', (e) => { if (e.target.id === 'edDesc') { ED.clear(); VW.key = ''; vistaWord(); } });
-    $('preview').addEventListener('focusout', () => { if (VW.espera) setTimeout(() => { if (!ED.isFocused()) { VW.espera = false; vistaWord(); } }, 0); });
+    const libera = () => { if (VW.espera) setTimeout(() => { if (!ED.isFocused()) { VW.espera = false; vistaWord(); } }, 0); };
+    $('preview').addEventListener('focusout', libera); window.addEventListener('blur', libera);
     return ED;
   }
   const alcanceEd = () => [V('radicado'), S.tpl ? S.tpl.id : '', S.formato || ''].join('|');
@@ -1751,6 +1752,7 @@ import { createWordEditor } from '../../services/word-editor';
     aplicaBase(); await loadTemplateList();
     await esperaAD(); sincronizaSAC(); await aseguraColumnasSac(); await sincronizaFirma(); suscribeStore();
     refresh();
+    document.documentElement.classList.add('rc-listo');
     try { if (window.parent !== window) window.parent.postMessage({ type: 'ad:reclamo:ready' }, location.origin); } catch (e) { /* sin padre */ }
   }
   window.__app = { S, compute, refresh, handleFile, searchSac, generar, selectTemplate, loadTemplateList, addExtra, autoDetect, go, revisaRadicadoNuevo, resetCasoNuevo, limpiar, abrirEditorPlantilla, abrirCreador, cerrarCreador, eliminarPlantilla, renombrarPlantilla, restaurarPlantilla };
