@@ -47,3 +47,7 @@ html[data-theme="dark"] .wvTbPal{background:#1A2231;border-color:#2C3A4F}
 .wvEdN button{border:0;background:transparent;color:#B4121F;font:inherit;cursor:pointer;text-decoration:underline;padding:0 0 0 6px}
 @media (max-width:1343px){.wvTb .wvTbFont{max-width:88px}.wvTb .wvTbSize{width:66px}}
 @media (prefers-reduced-motion:reduce){.wvTb button:active,.wvTbPal button:hover{transform:none}}
+/* edición libre: el cuerpo de cada página se edita como en Word */
+.wvEd .wvBd[contenteditable="true"]{cursor:text;outline:none;caret-color:#1664B0}
+.wvEd .wvBd[contenteditable="true"]:focus-within{box-shadow:0 0 0 1px rgba(30,120,207,.18)}
+.wvEd .wvBd table[contenteditable="false"]{cursor:default}

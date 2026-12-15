@@ -148,12 +148,12 @@ import { createWordEditor } from '../../services/word-editor';
     ZONES.forEach((z) => {
       const d = document.createElement('div'); d.className = 'zi' + (z.req ? ' req' : ''); d.tabIndex = 0; d.dataset.id = z.id; d.title = z.tip; d.dataset.req = z.req ? '1' : ''; d.dataset.tip = z.tip;
       d.innerHTML = '<span class="zdot" aria-hidden="true"></span><span class="tt"><span class="ttl">' + z.ttl + '</span><span class="sbt">' + z.sb + '</span><span class="fname"></span></span><span class="state" hidden>' + idleMsg(z) + '</span>' +
-        '<span class="zbtns"><button class="zwarn" type="button" hidden aria-label="Ver observaciones" title="Hay algo que revisar">!</button><button class="clear" title="Quitar archivo" type="button">' + ic('x') + '</button></span><div class="bar"><i></i></div><div class="zpop" hidden></div><input type="file" hidden accept="' + z.accept + '">';
+        '<span class="zbtns"><button class="zwarn" type="button" hidden aria-label="Ver observaciones" title="Hay algo que revisar">!</button><button class="clear" title="Quitar archivo" type="button">' + ic('x') + '</button></span><div class="bar"><i></i></div><div class="zpop" hidden></div><input type="file" hidden accept="' + z.accept + '"' + (z.id === 'rev' ? ' multiple' : '') + '>';
       box.appendChild(d); zoneEl[z.id] = d;
       const inp = d.querySelector('input[type=file]');
       d.addEventListener('click', (e) => { const w = e.target.closest('.zwarn'); if (w) { e.stopPropagation(); const pp = d.querySelector('.zpop'); pp.hidden = !pp.hidden; d.classList.toggle('open', !pp.hidden); S.zoneOpen = S.zoneOpen || {}; S.zoneOpen[z.id] = !pp.hidden; return; } return; });
       d.addEventListener('keydown', (e) => { if (e.target !== d) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } });
-      inp.addEventListener('change', () => { if (inp.files[0]) handleFile(z.id, inp.files[0]); inp.value = ''; });
+      inp.addEventListener('change', async () => { const fs = Array.prototype.slice.call(inp.files || []); inp.value = ''; for (const f of (z.id === 'rev' ? fs : fs.slice(0, 1))) await handleFile(z.id, f); });
       d.addEventListener('mouseenter', () => { hovered = z.id; }); d.addEventListener('mouseleave', () => { if (hovered === z.id) hovered = null; });
       d.querySelector('.clear').addEventListener('click', (e) => { e.stopPropagation(); clearZone(z.id); });
     });
@@ -212,7 +212,7 @@ import { createWordEditor } from '../../services/word-editor';
         if (!it.id) { toast('«' + it.f.name + '»: tipo de archivo no reconocido (use Excel/CSV, PDF, Word o imagen).', 'err'); continue; }
         if (it.id === 'sac') { await cargaSacCentral(it.f); continue; }
         if (it.id === 'tpl') { addTemplate(it.f); continue; }
-        if (seen[it.id]) toast('Se cargaron dos archivos del mismo tipo; quedó el último: «' + it.f.name + '».', 'err');
+        if (seen[it.id] && it.id !== 'rev') toast('Se cargaron dos archivos del mismo tipo; quedó el último: «' + it.f.name + '».', 'err');
         seen[it.id] = 1; await handleFile(it.id, it.f);
       }
     } finally { da.classList.remove('busy'); }
@@ -237,7 +237,7 @@ import { createWordEditor } from '../../services/word-editor';
     if (id === 'ana') S.anacom = null;
     if (id === 'hrv') { S.revisiones = null; S.reconx = null; }
     if (id === 'rcp') { S.recup = null; if (S.recEd && S.recEd.autoRecup !== undefined) S.recEd = null; }
-    if (id === 'rev') { S.revFull = null; S.actaCargada = false; S.obsMejorada = ''; S.visitaEdit = ''; S.visitaTxt = null; ['revFecha', 'revActa', 'revMarca', 'revSerie', 'revObs', 'revAtendio', 'revCausa', 'revResultado'].forEach((k) => setV(k, '')); }
+    if (id === 'rev') { S.actasExtra = []; S.revFull = null; S.actaCargada = false; S.obsMejorada = ''; S.visitaEdit = ''; S.visitaTxt = null; ['revFecha', 'revActa', 'revMarca', 'revSerie', 'revObs', 'revAtendio', 'revCausa', 'revResultado'].forEach((k) => setV(k, '')); }
     if (!silent) refresh();
   }
   async function handleFile(id, file) {
@@ -423,10 +423,19 @@ import { createWordEditor } from '../../services/word-editor';
     if (/\.docx$/i.test(file.name)) text = await docxText(file);
     else if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') text = await pdfText(file, true, barOf('rev'));
     else text = await ocrCanvas(await toCanvas(file, 2), 6, barOf('rev'));
-    const r = Core.parseRevision(text); S.revFull = r; S.actaCargada = true; S.obsMejorada = ''; S.visitaEdit = '';
+    const r = Core.parseRevision(text);
+    if (S.actaCargada) {   // segunda acta en adelante: se suma a la lista, la primera se conserva
+      S.actasExtra = S.actasExtra || []; S.actasExtra.push({ fecha: r.fecha, acta: r.acta, obs: r.obs || '', marca: r.marca, serie: r.serie, edit: '' });
+      return { desc: descActas(), msg: S.actasExtra.length + 1 + ' actas cargadas: cada una genera su párrafo de visita.' };
+    }
+    S.revFull = r; S.actaCargada = true; S.obsMejorada = ''; S.visitaEdit = ''; S.actasExtra = [];
     setV('revFecha', r.fecha); setV('revActa', r.acta); setV('revMarca', r.marca); setV('revSerie', r.serie); setV('revObs', r.obs); setV('revAtendio', r.atendio); setV('revCausa', r.causa);
     const got = [r.acta && 'acta ' + r.acta, r.fecha && 'fecha ' + r.fecha, r.marca && 'marca ' + r.marca + (r.modelo ? ' ' + r.modelo : ''), r.serie && 'serie ' + r.serie, r.estado && 'medidor ' + r.estado, r.lectura && 'lectura ' + r.lectura, r.atendio && 'atendió ' + Core.titleCase(r.atendio), r.valorMateriales && 'materiales $' + r.valorMateriales].filter(Boolean);
     return { desc: (r.acta ? 'Acta No. ' + r.acta : 'Acta (número no identificado)') + (r.fecha ? ' del ' + Core.longDate(r.fecha) : ''), msg: 'Acta cargada: se usarán los párrafos de visita.' + (got.length ? ' Datos leídos: ' + got.join(' · ') : ' Revise el resumen de la visita en «Facturas reclamadas y párrafos».'), state: got.length ? 'ok' : 'err', text };
+  }
+  function descActas() {
+    const a = [{ acta: V('revActa'), fecha: V('revFecha') }].concat(S.actasExtra || []);
+    return a.map((r) => (r.acta ? 'Acta No. ' + r.acta : 'Acta s/n') + (r.fecha ? ' del ' + Core.longDate(r.fecha) : '')).join(' · ');
   }
   async function procHrv(file) {
     const hojas = await leerHoja(file); let revs = [];
@@ -776,6 +785,7 @@ import { createWordEditor } from '../../services/word-editor';
     const dec = Core.decidir({ mencionSel: V('selMenciona'), mencionAuto: /desviaci[oó]n/i.test(V('solicitud') || ''), visitaSel: V('selVisita'), desvSel: V('selDesv'), motivoSel: V('selMotivo'), ajusteSel: V('selAjuste'), pagoSel: V('selPago'), pagoAuto: (S.pagoInfo = detectaPago(A)).v, sinRecursos: V('selRecursos') === 'si', hayActa: !!rev || S.actaCargada, tplPair: pair, tplTieneAjuste, D, Z: sumasOn ? Z : null });
     const discCols = null;   // el cuadro de discriminación de las sumas no objeto de reclamo no va en la respuesta
     S.visitaTxt = S.actaCargada ? Core.textoVisita(rev, S.obsMejorada) : null;
+    S.visitaExtraTxt = S.actaCargada ? (S.actasExtra || []).map((x, i) => x.edit && x.edit.trim() ? x.edit.trim() : (Core.textoVisita(x, x.obs || '', i + 1) || {}).text).filter(Boolean) : [];
     const totRec = Z && Z.r ? (Z.r.total || 0) : ((recEfectivo() || {}).total || 0); const selHR = V('selHayRec');
     const hayRec = selHR === 'si' ? true : selHR === 'no' ? false : (dec.ajuste === 'procede' ? false : totRec > 0);
     if (dec.cierre === 'procede' && hayRec) dec.cierre = dec.pagado ? 'sinFactura' : 'no';   // procede ajuste pero quedan valores en reclamación
@@ -786,7 +796,8 @@ import { createWordEditor } from '../../services/word-editor';
     S.reconx = usaRx && S.revisiones ? Core.analizarReconexion(S.revisiones, S.hisfac, { hasta: Core.parseDMY(V('fechaSol')) }) : (S.revisiones ? null : S.reconx && null);
     const RX = S.reconx && S.reconx.ok ? S.reconx : null;
     if (RX && V('selPago') !== 'si' && V('selPago') !== 'no' && dec.ajuste !== 'procede' && dec.ajuste !== 'pendiente') { dec.pagado = RX.pagada; dec.cierre = RX.pagada ? 'sinFactura' : 'no'; }
-    const plan = Core.buildPlan(dec, { reconx: RX ? { historial: RX.parrafos, pago: RX.pagoTxt ? [RX.pagoTxt] : [] } : null, esqueleto: true, hayRec, sinSumas, insertRec: false, recCols: (S.recEd && recCols()) || (RX && RX.valor ? { quitar: ['consumo', 'alumbrado', 'contribucion'], extras: ['Reconexión'] } : recCols()), resumenVisita: S.visitaTxt && !usaRecup ? (S.visitaEdit && S.visitaEdit.trim() ? S.visitaEdit.trim() : S.visitaTxt.text) : null, recup: S.recup && usaRecup ? { clausula: S.recup.clausula, n: S.recup.filas.length, col: S.recup.col } : null, fiel: !!(S.tpl && (!S.tpl.builtin || S.tpl.edited)), tplPair: pair, extras: S.extras, formato: S.formato, nTabla: A.recl.length, factor: Core.textoFactor(A), posterior: Core.textoPosterior(A), disc: discCols });
+    const cregMulti = A && A.cregList && A.cregList.length > 1 ? ((anios) => A.cregList.map((g) => { const p = g.factura && g.factura.periodo; return { titulo: 'Factura de ' + (p ? Core.mesDePeriodo(p) + (anios > 1 ? ' de ' + p.slice(0, 4) : '') : g.ciclo.fecha) + ':' }; }))(new Set(A.cregList.map((g) => String((g.factura && g.factura.periodo) || '').slice(0, 4))).size) : null;
+    const plan = Core.buildPlan(dec, { cregMulti, reconx: RX ? { historial: RX.parrafos, pago: RX.pagoTxt ? [RX.pagoTxt] : [] } : null, esqueleto: true, hayRec, sinSumas, insertRec: false, recCols: (S.recEd && recCols()) || (RX && RX.valor ? { quitar: ['consumo', 'alumbrado', 'contribucion'], extras: ['Reconexión'] } : recCols()), resumenVisita: S.visitaTxt && !usaRecup ? [S.visitaEdit && S.visitaEdit.trim() ? S.visitaEdit.trim() : S.visitaTxt.text].concat(S.visitaExtraTxt || []).join('\n\n') : null, recup: S.recup && usaRecup ? { clausula: S.recup.clausula, n: S.recup.filas.length, col: S.recup.col } : null, fiel: !!(S.tpl && (!S.tpl.builtin || S.tpl.edited)), tplPair: pair, extras: S.extras, formato: S.formato, nTabla: A.recl.length, factor: Core.textoFactor(A), posterior: Core.textoPosterior(A), disc: discCols });
     const key = Core.planKey(plan);
     if (S.planKey !== key && S.tplXml) { const r = Core.applyPlan(S.tplXml, plan); S.planXml = r.xml; S.planIns = r.inserted; S.planNotes = r.notes; S.planKey = key; S.planNames = Core.listMarkers(r.xml); S.anchors = r.anchors || []; S.tipoStatic = r.tipoStatic || ''; const sg = S.anchors.map((a) => a.key).join('|'); if (sg !== S.anchorSig) { S.anchorSig = sg; S.extrasPend = true; } }
     const names = S.planNames;
@@ -956,7 +967,7 @@ import { createWordEditor } from '../../services/word-editor';
       ta.classList.toggle('pend', !(vt && vt.ok) && !S.visitaEdit); $('visitaReset').hidden = !S.visitaEdit;
       ta.placeholder = vt ? '' : 'Faltan la fecha y el número del acta.';
     };
-    const k = JSON.stringify([rv.fecha, rv.acta, rv.obs, !!(vt && vt.normal)]);
+    const k = JSON.stringify([rv.fecha, rv.acta, rv.obs, !!(vt && vt.normal), (S.actasExtra || []).map((x) => [x.acta, x.fecha]).join('|')]);
     if (box.dataset.k === k) { nota(); return; }
     box.dataset.k = k;
     let h = '<div id="visitaNota"></div>';
@@ -967,7 +978,16 @@ import { createWordEditor } from '../../services/word-editor';
         '<div class="acts"><button class="btn sm" type="button" id="btnCopyPrompt">Copiar indicación para Copilot</button></div>' +
         '<div class="field" style="margin-top:8px"><label for="obsMej">Observación mejorada (va después de «encontrando»)</label><textarea id="obsMej" rows="3" placeholder="Pegue aquí el texto que le dé Copilot">' + esc(S.obsMejorada || '') + '</textarea></div></div>';
     }
+    (S.actasExtra || []).forEach((x, i) => {
+      const def = (Core.textoVisita(x, x.obs || '', i + 1) || {}).text || '';
+      h += '<div class="vEd vExtra" data-ax="' + i + '"><label><b>Visita ' + (i + 2) + '</b> <span>' + esc((x.acta ? 'acta No. ' + x.acta : 'acta sin número') + (x.fecha ? ' · ' + x.fecha : '')) + '</span> <button type="button" class="link" data-axdel="' + i + '">Quitar</button></label>' +
+        '<textarea rows="4" data-axta="' + i + '">' + esc(x.edit || def) + '</textarea>' +
+        '<div class="acts"><button class="btn sm" type="button" data-axcp="' + i + '">Copiar para Copilot</button></div></div>';
+    });
     setHtml(box, h); nota();
+    box.querySelectorAll('[data-axta]').forEach((ta) => { ta.oninput = () => { const x = S.actasExtra[+ta.dataset.axta]; if (x) { x.edit = ta.value; refresh(); } }; });
+    box.querySelectorAll('[data-axcp]').forEach((bt) => { bt.onclick = async () => { const x = S.actasExtra[+bt.dataset.axcp]; try { await navigator.clipboard.writeText(PROMPT_VISITA + '\n\n' + ((x && x.obs) || '')); toast('Indicación copiada: péguela en Copilot', 'ok'); } catch (e) { toast('No se pudo copiar', 'err'); } }; });
+    box.querySelectorAll('[data-axdel]').forEach((bt) => { bt.onclick = () => { S.actasExtra.splice(+bt.dataset.axdel, 1); zoneSet('rev', { fname: descActas() }); box.dataset.k = ''; refresh(); }; });
     const b = $('btnCopyPrompt'); if (b) b.onclick = async () => { try { await navigator.clipboard.writeText(pr()); toast('Indicación copiada: péguela en Copilot', 'ok'); } catch (e) { toast('No se pudo copiar', 'err'); } };
     function pr() { return PROMPT_VISITA + '\n\n' + (rv.obs || ''); }
     const ta = $('obsMej'); if (ta) ta.oninput = () => { S.obsMejorada = ta.value; refresh(); };
