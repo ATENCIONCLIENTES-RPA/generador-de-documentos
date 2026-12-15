@@ -14,3 +14,36 @@
 .wvPg .wvHd table.wvT td,.wvPg .wvHd table.wvT th{border-color:#000}
 .word-viewer{display:block}
 .word-viewer .wvPg{min-width:0}
+/* ===== Editor sobre la vista fiel ===== */
+.wvEd p[contenteditable="true"]{cursor:text;outline:none;border-radius:2px;transition:box-shadow .12s}
+.wvEd p[contenteditable="true"]:hover{box-shadow:0 0 0 1px rgba(30,120,207,.28)}
+.wvEd p[contenteditable="true"]:focus{box-shadow:0 0 0 1.5px rgba(30,120,207,.65)}
+.wvEd p[contenteditable="false"]{cursor:default}
+.wvTb{display:inline-flex;align-items:center;gap:2px;margin-left:auto;padding:3px 6px;border-radius:10px;background:#F3F6FB;border:1px solid #DCE4EF;font-family:"Segoe UI",system-ui,Arial,sans-serif;font-size:13px;line-height:1;color:#1F2A3C;flex:none;white-space:nowrap}
+.wvTb select{height:28px;border:0;background:transparent;font:inherit;font-weight:600;color:inherit;padding:0 4px;border-radius:7px;cursor:pointer;outline:none}
+.wvTb .wvTbFont{max-width:118px}
+.wvTb .wvTbSize{width:78px}
+.wvTb select:hover,.wvTb select:focus-visible{background:#E4EBF6}
+.wvTb button{height:28px;min-width:28px;border:0;background:transparent;color:inherit;border-radius:7px;cursor:pointer;font:inherit;font-size:15px;display:inline-grid;place-items:center;padding:0 5px}
+.wvTb button:hover,.wvTb button:focus-visible{background:#E4EBF6;outline:none}
+.wvTb button:active{transform:scale(.94)}
+.wvTb button b{font-weight:800}.wvTb button i{font-family:Georgia,"Times New Roman",serif;font-size:16px}
+.wvTb .wvTbHl span{background:#FFFF00;padding:1px 3px;font-weight:700;font-size:12.5px;color:#000;border-radius:2px}
+.wvTbCol{position:relative;display:inline-flex;align-items:center}
+.wvTbCol [data-cmd="color"]{display:inline-flex;flex-direction:column;gap:1px;padding-top:2px}
+.wvTbCol .a{font-weight:700;font-size:15px;line-height:1}
+.wvTbCol .bar{display:block;width:16px;height:3px;border-radius:2px}
+.wvTbCol .car{min-width:16px;font-size:10px;padding:0 2px}
+.wvTbPal{position:absolute;right:0;top:calc(100% + 6px);z-index:70;display:grid;grid-template-columns:repeat(5,22px);gap:6px;padding:8px;border-radius:10px;background:#fff;border:1px solid #DCE4EF;box-shadow:0 12px 30px -12px rgba(20,40,80,.45)}
+.wvTbPal[hidden]{display:none}
+.wvTbPal button{width:22px;height:22px;min-width:0;padding:0;border-radius:6px;border:1px solid rgba(0,0,0,.15)}
+.wvTbPal button:hover{transform:scale(1.12);background-clip:padding-box}
+html[data-theme="dark"] .wvTb{background:#1A2231;border-color:#2C3A4F;color:#DCE6F5}
+html[data-theme="dark"] .wvTb select option{color:#111;background:#fff}
+html[data-theme="dark"] .wvTb select:hover,html[data-theme="dark"] .wvTb button:hover{background:#26324A}
+html[data-theme="dark"] .wvTbPal{background:#1A2231;border-color:#2C3A4F}
+.wvEdN{font-size:11px;font-weight:700;color:#1664B0;margin-left:8px;white-space:nowrap}
+.wvEdN[hidden]{display:none}
+.wvEdN button{border:0;background:transparent;color:#B4121F;font:inherit;cursor:pointer;text-decoration:underline;padding:0 0 0 6px}
+@media (max-width:1343px){.wvTb .wvTbFont{max-width:88px}.wvTb .wvTbSize{width:66px}}
+@media (prefers-reduced-motion:reduce){.wvTb button:active,.wvTbPal button:hover{transform:none}}

@@ -799,3 +799,6 @@ body.revOpen .revPop:not([hidden]){display:block!important;position:fixed;z-inde
 html,body,.stage{background:transparent!important}
 .revBtn{display:none!important}
 body.revOpen .revPop:not([hidden]){top:12px}
+/* ===== v38: barra de formato del editor a la derecha de «Así quedará la respuesta» ===== */
+.pcard.prev>h3{padding:8px 10px 8px 18px;min-height:46px;flex-wrap:wrap;row-gap:6px}
+.pcard.prev>h3 .wvTb{margin-left:auto}

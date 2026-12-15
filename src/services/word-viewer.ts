@@ -1,4 +1,6 @@
 ﻿// @ts-nocheck
+/* Las imágenes (logo, firma, encabezados) se repiten en cada vista previa: se reutiliza su conversión. */
+const IMG_CACHE = new Map();
 export async function renderWordPages(bytes: ArrayBuffer | Uint8Array): Promise<string> {
   const Z = (window as unknown as { JSZip?: any }).JSZip;
   if (!Z) throw new Error('JSZip no está disponible para dibujar el documento.');
@@ -16,7 +18,7 @@ export async function renderWordPages(bytes: ArrayBuffer | Uint8Array): Promise<
     const esc2 = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     // imágenes
     const media = {}; const relsOf = async (part) => { const x = await rd(part.replace(/([^/]+)$/, '_rels/$1.rels')); const m = {}; if (!x) return m; P(x).querySelectorAll('Relationship').forEach((r) => { m[r.getAttribute('Id')] = r.getAttribute('Target'); }); return m; };
-    const imgUrl = async (part, rid, rels) => { const tg = rels[rid]; if (!tg) return null; const path = tg.startsWith('/') ? tg.slice(1) : 'word/' + tg.replace(/^\.\//, ''); if (media[path]) return media[path]; const f = zip.file(path); if (!f) return null; const ext = (path.split('.').pop() || 'png').toLowerCase(); const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'gif' ? 'image/gif' : ext === 'emf' || ext === 'wmf' ? null : 'image/' + ext; if (!mime) return null; media[path] = 'data:' + mime + ';base64,' + await f.async('base64'); return media[path]; };
+    const imgUrl = async (part, rid, rels) => { const tg = rels[rid]; if (!tg) return null; const path = tg.startsWith('/') ? tg.slice(1) : 'word/' + tg.replace(/^\.\//, ''); if (media[path]) return media[path]; const f = zip.file(path); if (!f) return null; const ext = (path.split('.').pop() || 'png').toLowerCase(); const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'gif' ? 'image/gif' : ext === 'emf' || ext === 'wmf' ? null : 'image/' + ext; if (!mime) return null; const ck = f._data && f._data.crc32 != null ? path + ':' + f._data.crc32 + ':' + f._data.uncompressedSize : null; if (ck && IMG_CACHE.has(ck)) { media[path] = IMG_CACHE.get(ck); return media[path]; } media[path] = 'data:' + mime + ';base64,' + await f.async('base64'); if (ck) { IMG_CACHE.set(ck, media[path]); if (IMG_CACHE.size > 24) IMG_CACHE.delete(IMG_CACHE.keys().next().value); } return media[path]; };
     // estilos
     const stl = {}; let defR = null, defP = null;
     if (st) { Array.prototype.forEach.call(st.getElementsByTagNameNS(W, 'style'), (s) => { stl[at(s, 'styleId')] = s; }); const dd = st.getElementsByTagNameNS(W, 'docDefaults')[0]; if (dd) { defR = ch(ch(dd, 'rPrDefault'), 'rPr'); defP = ch(ch(dd, 'pPrDefault'), 'pPr'); } }
@@ -75,6 +77,8 @@ export async function renderWordPages(bytes: ArrayBuffer | Uint8Array): Promise<
       };
       await walk(pEl); return h;
     }
+    let pIdx = null; // w:p del cuerpo → posición (para el editor)
+    const BLOQ = ['drawing', 'pict', 'object', 'fldChar', 'fldSimple', 'instrText', 'hyperlink', 'sdt', 'footnoteReference', 'endnoteReference', 'commentReference'];
     async function paraHtml(p, part, rels) {
       const po = pProps(ch(p, 'pPr')); const ni = po.num ? numInfo(po.num) : null;
       let l = po.l, fi = po.fi - po.hg; if (ni) { if (!po.l) l = ni.l; if (!po.hg && !po.fi) fi = -ni.hg; }
@@ -87,7 +91,9 @@ export async function renderWordPages(bytes: ArrayBuffer | Uint8Array): Promise<
       if (ni) inner = '<span class="wvNum" style="' + (fi < 0 ? 'display:inline-block;min-width:' + (-fi) + 'pt;text-indent:0' : '') + '">' + esc2(ni.lab) + '</span>' + inner;
       const parts = inner.split('\u0000PB\u0000');
       const ppr = ch(p, 'pPr'); const antes = on(ch(ppr, 'pageBreakBefore')) ? '\u0001PAGE\u0001' : ''; const despues = ch(ppr, 'sectPr') ? '\u0001PAGE\u0001' : '';
-      return antes + parts.map((x, i) => (i ? '\u0001PAGE\u0001' : '') + '<p style="' + css + '">' + (x || '&nbsp;') + '</p>').join('') + despues;
+      let wa = ''; const ix = pIdx ? pIdx.get(p) : undefined;
+      if (ix !== undefined) { wa = ' data-wp="' + ix + '"'; if (parts.length > 1 || BLOQ.some((t) => p.getElementsByTagNameNS(W, t).length)) wa += ' data-wp-lock'; }
+      return antes + parts.map((x, i) => (i ? '\u0001PAGE\u0001' : '') + '<p' + wa + ' style="' + css + '">' + (x || '&nbsp;') + '</p>').join('') + despues;
     }
     const TBL_AZUL = /cuadr[ií]cula4|GridTable4|Grid Table 4|nfasis1/i;
     async function tblHtml(t, part, rels) {
@@ -112,6 +118,7 @@ export async function renderWordPages(bytes: ArrayBuffer | Uint8Array): Promise<
     }
     async function bloques(parent, part, rels) { let h = ''; for (const n of chs(parent)) { if (n.localName === 'p') h += await paraHtml(n, part, rels); else if (n.localName === 'tbl') h += await tblHtml(n, part, rels); else if (n.localName === 'sdt') h += await bloques(ch(n, 'sdtContent'), part, rels); } return h; }
     const body = doc.getElementsByTagNameNS(W, 'body')[0]; const sect = ch(body, 'sectPr');
+    pIdx = new Map(); { const todos = body.getElementsByTagNameNS(W, 'p'); for (let i = 0; i < todos.length; i++) pIdx.set(todos[i], i); }
     const pgSz = ch(sect, 'pgSz'), pgMar = ch(sect, 'pgMar'); const px = (v, d) => Math.round((v ? +v : d) / 1440 * 96);
     const pw = px(at(pgSz, 'w'), 12240), ph = px(at(pgSz, 'h'), 15840); const mt = px(at(pgMar, 'top'), 1440), mb = px(at(pgMar, 'bottom'), 1440), ml = px(at(pgMar, 'left'), 1440), mr = px(at(pgMar, 'right'), 1440), mh = px(at(pgMar, 'header'), 708);
     const drels = await relsOf('word/document.xml');

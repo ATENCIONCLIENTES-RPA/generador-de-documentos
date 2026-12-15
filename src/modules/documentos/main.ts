@@ -6,6 +6,7 @@ import './documentos.css';
 import '../../styles/word-viewer.css';
 import '../shared/module-bridge';
 import { renderWordPages, fitWordPages } from '../../services/word-viewer';
+import { createWordEditor } from '../../services/word-editor';
 import { GuidedTour } from '../../components/guided-tour/guided-tour';
 import { mejorarTextoLocal, setOrtografia } from './corrector';
 import { ordenaNombreSolicitante, esNit } from './nombre-solicitante';
@@ -1408,7 +1409,7 @@ function formatoTitulo(v){
   function hashText(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36);}
   let generationSeq=0,generationKey='',generationStats=null,autoTimer=null;
   function currentGenerationKey(meta,data){return [meta.id,meta.size||0,meta.lastModified||0,hashText(JSON.stringify(data.lookup)),hashText(String(data.profile.firma||''))].join('|');}
-  function invalidateGenerated(auto=true){generationSeq++;generationKey='';generationStats=null;generatedBlob=null;generatedName='';generatedFromId=null;downloadBtn.hidden=true;lastRenderKey='';clearTimeout(autoTimer);if(bg){bg.disabled=true;bg.classList.add('locked');}if(auto){mode='generated';autoTimer=setTimeout(()=>renderDocument('generated',true),120);}}
+  function invalidateGenerated(auto=true){generationSeq++;generationKey='';generationStats=null;generatedBlob=null;generatedName='';generatedFromId=null;downloadBtn.hidden=true;lastRenderKey='';clearTimeout(autoTimer);if(bg&&document.documentElement.dataset.genMode!=='reclamo'){bg.disabled=true;bg.classList.add('locked');}if(auto){mode='generated';autoTimer=setTimeout(()=>renderDocument('generated',true),120);}}
   async function prepareGenerated(force,onProgress){
     const meta=selectedMeta(),blob=selectedBlob();
     if(!meta||!blob){emptyState('Sin plantilla seleccionada','Selecciona una plantilla','Carga o selecciona una plantilla Word desde Recursos.');return null;}
@@ -1434,6 +1435,7 @@ function formatoTitulo(v){
       clearObjectUrls();
       canvas.innerHTML = html;
       canvas.dataset.renderer = 'word-viewer';
+      try{const ed=docEditor();if(ed){const rad=activeRecord?valueText(sacValue(activeRecord,['RADICADO_ENTRADA','NUMERO_PROCESO'])):'';const perdidas=ed.afterRender(canvas,String(asignada||'')+'|'+rad);if(perdidas&&window.radicacionMagic)window.radicacionMagic.warn('Ediciones ajustadas',perdidas===1?'Un párrafo editado cambió con los nuevos datos y se quitó su edición.':perdidas+' párrafos editados cambiaron con los nuevos datos y se quitaron sus ediciones.');}}catch(err){technicalLog('warn','editor','word-editor',err,null);}
       lastRenderKey = key;
       setState('ready', '', '');
       await nextFrame();
@@ -1665,10 +1667,17 @@ function formatoTitulo(v){
   document.querySelectorAll('#panelSolicitante input,.desc-panel textarea').forEach(el=>el.addEventListener('input',()=>{if(document.documentElement.dataset.genMode==='reclamo')return;invalidateGenerated(true);}));
   addEventListener('storage',e=>{if(e.key==='essa-perfil'||e.key===CREG_LS){invalidateGenerated(false);mode='generated';renderDocument('generated',true);}});
 
+  let _docEd=null;
+  function docEditor(){
+    if(_docEd)return _docEd;const head=document.getElementById('docHead');if(!head)return null;
+    _docEd=createWordEditor({toolbarHost:head,onChange:(n:number)=>{const e=document.getElementById('edNPet');if(!e)return;e.hidden=!n;e.innerHTML=n?n+(n===1?' párrafo editado':' párrafos editados')+'<button type="button" id="edDescPet" title="Quitar las ediciones hechas sobre la vista">Descartar</button>':'';}});
+    head.addEventListener('click',(e:any)=>{if(e.target&&e.target.id==='edDescPet'){e.stopPropagation();_docEd.clear();renderDocument('generated',true);}});
+    return _docEd;
+  }
   function triggerDownload(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name||'documento_generado.docx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);}
   bg.addEventListener('click',e=>{
     if(bg.disabled||!generatedBlob||mode!=='generated'||host.dataset.state!=='ready'){e.preventDefault();return;}
-    const txt=bg.querySelector('.bg-txt'),setTxt=v=>{bg.classList.add('swap');setTimeout(()=>{txt.textContent=v;bg.classList.remove('swap');},120);};triggerDownload(generatedBlob,generatedName);bg.classList.add('done');setTxt('Documento descargado');window.celebrate&&celebrate();setTimeout(()=>{bg.classList.remove('done');setTxt('Generar documento');},1700);
+    const txt=bg.querySelector('.bg-txt'),setTxt=v=>{bg.classList.add('swap');setTimeout(()=>{txt.textContent=v;bg.classList.remove('swap');},120);};const ed=docEditor(),nombre=generatedName;(ed&&ed.hasEdits()?ed.apply(generatedBlob):Promise.resolve(generatedBlob)).then(b=>triggerDownload(b,nombre)).catch(err=>{technicalLog('error','editor','word-editor',err,generatedBlob);triggerDownload(generatedBlob,nombre);});bg.classList.add('done');setTxt('Documento descargado');window.celebrate&&celebrate();setTimeout(()=>{bg.classList.remove('done');setTxt('Generar documento');},1700);
   });
   if(window.AD&&AD.store){const off=AD.store.subscribe((snap,evt)=>{if(evt&&evt.key==='plantillas'&&asignada){const exists=AD.store.getTemplates().some(t=>t.id===asignada);invalidateGenerated(false);mode='generated';renderDocument('generated',true);}else if(evt&&evt.key==='perfil'){invalidateGenerated(false);mode='generated';renderDocument('generated',true);}});addEventListener('pagehide',()=>off());}
   addEventListener('pagehide',()=>{clearTimeout(autoTimer);clearObjectUrls();cancelAnimationFrame(paginationFrame);if(resizeObserver)resizeObserver.disconnect();if(pageObserver)pageObserver.disconnect();generationSeq++;generatedBlob=null;});

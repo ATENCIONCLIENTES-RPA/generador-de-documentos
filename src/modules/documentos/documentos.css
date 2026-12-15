@@ -1352,3 +1352,8 @@ html[data-theme="dark"] .rev-bar-btn{background:#3a2614;border-color:#a35f1e;col
 html:not([data-gen-mode="reclamo"]) .rev-bar-btn{display:none!important}
 @media (max-width:1500px){.modo-gen-wrap{padding-left:18px;padding-right:18px}.modo-gen button{padding:7px 22px;font-size:13px}}
 @media (max-width:760px){.modo-gen-wrap{padding-left:16px;padding-right:16px}.modo-gen button{padding:6px 14px;font-size:12px}.rev-bar-btn span:not(.rbi){display:none}}
+
+/* ===== v38: cabecera de la vista con la barra de formato del editor ===== */
+.doc-head{cursor:default;padding:7px 10px 7px 16px;min-height:44px;gap:10px;flex-wrap:wrap;row-gap:6px}
+.doc-head .panel-head-left{min-width:0}
+.doc-head .wvTb{margin-left:auto}

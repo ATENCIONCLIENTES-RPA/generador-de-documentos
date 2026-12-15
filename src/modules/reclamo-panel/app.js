@@ -2,6 +2,7 @@
 import { des, Core } from './core.js';
 import { cvSrc } from './creador.js';
 import { renderWordPages, fitWordPages } from '../../services/word-viewer';
+import { createWordEditor } from '../../services/word-editor';
 /* =====================================================================
    INTERFAZ: plantillas, cajones con arrastrar y soltar, desviación y visita,
    meta CREG, ajuste y sumas, párrafos adicionales y generación del Word.
@@ -1482,18 +1483,37 @@ import { renderWordPages, fitWordPages } from '../../services/word-viewer';
     $('checks').innerHTML = list.map((c) => { const go = abreEn(c.x); return '<div class="chk ' + c.t + '"' + (go ? ' data-open="' + go + '" title="Ver el cálculo"' : '') + '><b>' + (c.t === 'err' ? '✖' : '!') + '</b><span>' + esc(c.x) + '</span>' + (go ? '<span class="go">Ver ›</span>' : '') + '</div>'; }).join('');
   }
   /* ===== Vista previa fiel: se genera el Word real (igual que «Generar») y se dibuja con el visor compartido ===== */
-  const VW = { tok: 0, t: null };
+  const VW = { tok: 0, t: null, key: '', espera: false };
+  /* Editor sobre la vista: las ediciones se conservan mientras sea el mismo caso, plantilla y formato */
+  let ED = null;
+  function editor() {
+    if (ED) return ED; const h3 = document.querySelector('.pcard.prev>h3'); if (!h3) return null;
+    ED = createWordEditor({ toolbarHost: h3, onChange: (n) => { const e = $('edN'); if (!e) return; e.hidden = !n; e.innerHTML = n ? n + (n === 1 ? ' párrafo editado' : ' párrafos editados') + '<button type="button" id="edDesc" title="Quitar las ediciones hechas sobre la vista">Descartar</button>' : ''; } });
+    h3.addEventListener('click', (e) => { if (e.target.id === 'edDesc') { ED.clear(); VW.key = ''; vistaWord(); } });
+    $('preview').addEventListener('focusout', () => { if (VW.espera) setTimeout(() => { if (!ED.isFocused()) { VW.espera = false; vistaWord(); } }, 0); });
+    return ED;
+  }
+  const alcanceEd = () => [V('radicado'), S.tpl ? S.tpl.id : '', S.formato || ''].join('|');
   function vistaWord() {
     clearTimeout(VW.t); const tok = ++VW.tok;
     VW.t = setTimeout(async () => {
       try {
         const Z = await loadLib('jszip'); if (tok !== VW.tok || !S.tpl || !S.plan) return;
         const nP = S.tpl.K ? Math.max(1, Math.min(S.tpl.K, (S.A && S.A.win ? S.A.win.length : 1))) : 1;
-        const r = await Core.generateDocx(Z, S.tpl.bytes, Object.assign({}, S.valuesExtra, S.values), nP, 'uint8array', S.plan, { firma: S.firma, fmt: S.tpl.fmt });
+        const vals = Object.assign({}, S.valuesExtra, S.values);
+        /* si nada cambió desde el último dibujo, no se vuelve a generar ni a dibujar */
+        let key = ''; try { key = JSON.stringify([S.tpl.id, S.tpl.edited, S.tpl.bytes && S.tpl.bytes.byteLength, nP, S.formato, vals, S.plan, S.firma ? String(S.firma.data || '').length + ':' + (S.firma.w || 0) + 'x' + (S.firma.h || 0) : 0]); } catch (e) { key = ''; }
+        const box = $('preview');
+        if (key && key === VW.key && box.classList.contains('wv')) return;
+        const ed = editor(); if (ed && ed.isFocused()) { VW.espera = true; return; }
+        const r = await Core.generateDocx(Z, S.tpl.bytes, vals, nP, 'uint8array', S.plan, { firma: S.firma, fmt: S.tpl.fmt });
         if (tok !== VW.tok) return;
         const html = await renderWordPages(r.blob); if (tok !== VW.tok) return;
-        const box = $('preview'); const sc = box.parentElement; const top = sc ? sc.scrollTop : 0;
-        box.innerHTML = html; box.classList.add('wv'); fitWordPages(box); if (sc) sc.scrollTop = top;
+        if (ed && ed.isFocused()) { VW.espera = true; return; }
+        const sc = box.parentElement; const top = sc ? sc.scrollTop : 0;
+        box.innerHTML = html; box.classList.add('wv'); VW.key = key;
+        if (ed) { const perdidas = ed.afterRender(box, alcanceEd()); if (perdidas) toast(perdidas === 1 ? 'Un párrafo editado cambió con los nuevos datos: se quitó su edición.' : perdidas + ' párrafos editados cambiaron con los nuevos datos: se quitaron sus ediciones.', 'err'); }
+        fitWordPages(box); if (sc) sc.scrollTop = top;
       } catch (e) { console.error('vista previa:', e); }
     }, 450);
   }
@@ -1561,7 +1581,8 @@ import { renderWordPages, fitWordPages } from '../../services/word-viewer';
       const Z = await loadLib('jszip'); compute();
       const nP = S.tpl.K ? Math.max(1, Math.min(S.tpl.K, S.A.win.length)) : 1;
       const r = await Core.generateDocx(Z, S.tpl.bytes, Object.assign({}, S.valuesExtra, S.values), nP, 'blob', S.plan, { firma: S.firma, fmt: S.tpl.fmt });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(r.blob); a.download = 'Respuesta_' + (V('radicado') || 'PQRS') + (S.formato === 'fisico' ? '_direccion_fisica' : '_correo') + '.docx';
+      const ed = editor(); const blobFinal = ed && ed.hasEdits() ? await ed.apply(r.blob) : r.blob;
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blobFinal); a.download = 'Respuesta_' + (V('radicado') || 'PQRS') + (S.formato === 'fisico' ? '_direccion_fisica' : '_correo') + '.docx';
       document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
       $('genInfo').textContent = '✔ Word generado: ' + a.download + ' · ' + r.stats.pendientes + ' dato(s) en amarillo.'; toast('Word generado' + (r.stats.pendientes ? ' · ' + r.stats.pendientes + ' dato(s) resaltado(s)' : ' · sin datos pendientes'), 'ok');
     } catch (e) { console.error(e); toast('No se pudo generar el Word: ' + (e.message || e), 'err'); } finally { btn.disabled = false; }
