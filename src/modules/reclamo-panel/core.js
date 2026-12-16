@@ -260,11 +260,12 @@ const Core = (function () {
         periodo: st.anio + '-' + st.mes, numero: g(/N[uú]mero de Factura\s*:\s*(\d+)/i), total: moneyToInt(g(/Total Facturado\s*:\s*\$\s*([\d.,]+)/i)),
         fechaLectura: normDMY(g(/Fecha Lectura\s*:\s*(\d{1,2}\/\d{2}\/\d{4})/i)), fechaFact: g(/Fecha Facturaci[oó]n\s*:\s*(\d{1,2}\/\d{2}\/\d{4})/i), vence: g(/Fecha Vencimiento\s*:\s*(\d{1,2}\/\d{2}\/\d{4})/i),
         consumo: numKwh(/Consumo Activa\s*:\s*(\d[\d.,]*)/i), reactiva: numKwh(/Consumo Reactiva\s*:\s*(\d[\d.,]*)/i), consecutivo: g(/Consecutivo\s*:\s*(\d+)/i),
-        dias: num(/D[ií]as Fact\.?\s*:\s*(\d+)/i), antiguedad: num(/Antig\S{0,3}dad\s*:\s*(\d+)/i), atrasos: num(/Atrasos\s*:\s*(\d+)/i), estrato: num(/Estrato\s*:\s*(\d)\b/i), conceptos: []
+        dias: num(/D[ií]as Fact\.?\s*:\s*(\d+)/i), atrasos: num(/Atrasos\s*:\s*(\d+)/i), estrato: num(/Estrato\s*:\s*(\d)\b/i), conceptos: []
       };
-      /* v49 · «Antigüedad» cuenta los periodos adeudados incluido el mes actual:
-         antigüedad 1 = solo el mes actual (sin mora); antigüedad 2 = un mes en mora; etc. */
-      if (f.antiguedad !== null) f.atrasos = Math.max(0, f.antiguedad - 1);
+      /* v50 · «Atrasos» de cada factura es su antigüedad: cuenta los periodos adeudados
+         incluido el mes facturado. Atrasos 1 = solo el mes actual (sin mora);
+         Atrasos 2 = un mes en mora; etc. */
+      f.mesesMora = f.atrasos !== null ? Math.max(0, f.atrasos - 1) : 0;
       block.split('\n').forEach((ln) => {
         const k = ln.match(/^\s*(\d{1,4})\s+(.+?)\s+([A-Z])\s+\d{1,2}\/\d{2}\/\d{4}\s*$/);
         if (!k || /Fecha|Cant|Concepto/i.test(k[2])) return;
@@ -825,7 +826,7 @@ const Core = (function () {
       set('TABLA_NUMERO_FACTURA_' + n, inv.numero);
       set('TABLA_PERIODO_FACTURADO_' + n, cy.inicio && cy.fecha ? cy.inicio + ' al ' + cy.fecha : null);
       set('TABLA_CONSUMO_KWH_' + n, cy.consumo !== null && cy.consumo !== undefined ? fmtInt(cy.consumo) : null);
-      set('TABLA_VALOR_TOTAL_FACTURA_' + n, money(inv.total) !== null ? money(inv.total) + moraTxt(inv.atrasos) : null);
+      set('TABLA_VALOR_TOTAL_FACTURA_' + n, money(inv.total) !== null ? money(inv.total) + moraTxt(inv.mesesMora) : null);
       if (TIPO_TXT[cy.tipo]) set('TABLA_TIPO_CALCULO_' + n, TIPO_TXT[cy.tipo]);
     });
     const perR = rc.map((c) => (c.factura ? c.factura.periodo : null)).filter(Boolean);

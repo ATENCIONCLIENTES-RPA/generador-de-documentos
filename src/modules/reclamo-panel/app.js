@@ -835,7 +835,7 @@ import { createWordEditor } from '../../services/word-editor';
     const vale = (k) => (+k.valor || 0) !== 0 || (k.cantidad !== null && k.cantidad !== undefined && +k.cantidad !== 0);
     const salK = (f.conceptos || []).filter((k) => (+k.saldoAnterior || 0) !== 0);
     const salTot = salK.reduce((t, k) => t + (+k.saldoAnterior || 0), 0);
-    let nMora = Math.max(0, Math.trunc(+f.atrasos || 0));
+    let nMora = Math.max(0, Math.trunc(+f.mesesMora || 0));
     const previas = (S.A.cycles || []).map((y) => y.factura).filter((x) => x && x.periodo < periodo).sort((x, y) => (x.periodo < y.periodo ? 1 : -1));
     const cols = [{ t: 'Mes actual', sub: mesCorto(periodo), mapa: new Map() }];
     (f.conceptos || []).filter(vale).forEach((k) => { const m = cols[0].mapa; const o = m.get(nomK(k)) || { v: 0, kw: null }; o.v += +k.valor || 0; if (k.cantidad !== null && k.cantidad !== undefined && +k.cantidad !== 0) o.kw = (o.kw || 0) + +k.cantidad; m.set(nomK(k), o); });
