@@ -260,8 +260,11 @@ const Core = (function () {
         periodo: st.anio + '-' + st.mes, numero: g(/N[uú]mero de Factura\s*:\s*(\d+)/i), total: moneyToInt(g(/Total Facturado\s*:\s*\$\s*([\d.,]+)/i)),
         fechaLectura: normDMY(g(/Fecha Lectura\s*:\s*(\d{1,2}\/\d{2}\/\d{4})/i)), fechaFact: g(/Fecha Facturaci[oó]n\s*:\s*(\d{1,2}\/\d{2}\/\d{4})/i), vence: g(/Fecha Vencimiento\s*:\s*(\d{1,2}\/\d{2}\/\d{4})/i),
         consumo: numKwh(/Consumo Activa\s*:\s*(\d[\d.,]*)/i), reactiva: numKwh(/Consumo Reactiva\s*:\s*(\d[\d.,]*)/i), consecutivo: g(/Consecutivo\s*:\s*(\d+)/i),
-        dias: num(/D[ií]as Fact\.?\s*:\s*(\d+)/i), atrasos: num(/Atrasos\s*:\s*(\d+)/i), estrato: num(/Estrato\s*:\s*(\d)\b/i), conceptos: []
+        dias: num(/D[ií]as Fact\.?\s*:\s*(\d+)/i), antiguedad: num(/Antig\S{0,3}dad\s*:\s*(\d+)/i), atrasos: num(/Atrasos\s*:\s*(\d+)/i), estrato: num(/Estrato\s*:\s*(\d)\b/i), conceptos: []
       };
+      /* v49 · «Antigüedad» cuenta los periodos adeudados incluido el mes actual:
+         antigüedad 1 = solo el mes actual (sin mora); antigüedad 2 = un mes en mora; etc. */
+      if (f.antiguedad !== null) f.atrasos = Math.max(0, f.antiguedad - 1);
       block.split('\n').forEach((ln) => {
         const k = ln.match(/^\s*(\d{1,4})\s+(.+?)\s+([A-Z])\s+\d{1,2}\/\d{2}\/\d{4}\s*$/);
         if (!k || /Fecha|Cant|Concepto/i.test(k[2])) return;
