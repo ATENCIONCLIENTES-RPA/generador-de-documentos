@@ -221,7 +221,7 @@ import { createWordEditor } from '../../services/word-editor';
     const d = zoneEl[id]; const st = d.querySelector('.state');
     if (o.state !== undefined) { d.classList.remove('ok', 'err', 'bad', 'busy'); if (o.state) d.classList.add(o.state); d.classList.toggle('req', !o.state && d.dataset.req === '1'); }
     if (o.msg !== undefined) { if (st) st.textContent = o.msg; d.title = d.dataset.tip + (o.msg ? '\n' + o.msg : ''); }
-    if (o.fname !== undefined) { const fn = d.querySelector('.fname'); if (fn) fn.textContent = o.fname; d.classList.toggle('has', !!o.fname); }
+    if (o.fname !== undefined) { const fn = d.querySelector('.fname'); if (fn) { fn.textContent = o.fname; fn.title = o.fname || ''; } d.classList.toggle('has', !!o.fname); }
     if (o.text !== undefined) { const pre = d.querySelector('pre'); if (pre) pre.textContent = o.text; }
     if (o.bar !== undefined) { const bi = d.querySelector('.bar i'); if (bi) bi.style.width = Math.round(o.bar * 100) + '%'; }
   }

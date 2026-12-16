@@ -415,3 +415,9 @@ button,input,select,textarea,optgroup{font-family:inherit}
   .ad-hoy{display:flex;}
   .ad-nav{left:calc(50% - 40px);}
 }
+
+/* ===== v45 · Generación documental ajustada a pantallas pequeñas (ver app/fit-scale.ts) ===== */
+.ad-stage{overflow:hidden}
+html[data-ad-fit] #panel-documentos{width:calc(100% / var(--ad-fit,1));height:calc(100% / var(--ad-fit,1));right:auto;bottom:auto;transform-origin:0 0;transform:translateY(10px) scale(var(--ad-fit,1))}
+html[data-ad-fit] #panel-documentos.is-active{transform:scale(var(--ad-fit,1))}
+@media (prefers-reduced-motion:reduce){html[data-ad-fit] #panel-documentos{transform:scale(var(--ad-fit,1))}}

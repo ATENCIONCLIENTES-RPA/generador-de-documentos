@@ -1375,3 +1375,14 @@ html:not([data-gen-mode="reclamo"]) .rev-bar-btn{display:none!important}
   html:not([data-gen-mode="reclamo"]) .doc-panel > .doc-head{flex:none;position:relative;z-index:3;background:var(--blanco);}
   html:not([data-gen-mode="reclamo"]) .doc-panel > .doc-stage{min-height:0;overscroll-behavior:contain;}
 }
+
+/* ===== v45: «Parámetros» de Reclamos en la misma línea de Peticiones/Reclamos, solo texto ===== */
+.gen-param-title{grid-column:1;grid-row:1;justify-self:start;align-self:center;margin:0;padding:0 0 2px;
+  font-size:20px;font-weight:850;letter-spacing:-.02em;line-height:1.1;white-space:nowrap;
+  color:#1257A0;background:linear-gradient(90deg,#1257A0 0%,#1E78CF 55%,#D21624 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+html[data-theme="dark"] .gen-param-title{color:#8CC2FF;background:linear-gradient(90deg,#8CC2FF 0%,#6CA5FF 55%,#FF7A84 100%);-webkit-background-clip:text;background-clip:text}
+html:not([data-gen-mode="reclamo"]) .gen-param-title{display:none}
+.modo-gen-wrap .modo-gen{grid-row:1}
+.modo-gen-wrap .rev-bar-btn{grid-row:1}
+@media (max-width:1500px){.gen-param-title{margin-left:10px;font-size:18px}}
+@media (max-width:760px){.gen-param-title{margin-left:0;font-size:15px}}

@@ -732,6 +732,9 @@ const Core = (function () {
   /* ------------------------------------------------------------------ */
   /* Diccionario de marcadores                                           */
   /* ------------------------------------------------------------------ */
+  // v45 · si la factura trae meses en mora (campo «Atrasos» del R_HISFAC), su valor total los incluye
+  const MORA_PAL = ['', 'un', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce'];
+  const moraTxt = (n) => { n = +n; if (!isFinite(n) || n < 1) return ''; n = Math.trunc(n); const w = MORA_PAL[n] || String(n); return n === 1 ? ' incluido un mes en mora' : ' incluidos ' + w + ' meses en mora'; };
   function buildAutoValues(S, A) {
     const V = {}; const set = (k, v, st) => { if (!isEmpty(v) && v !== '') V[k] = { text: String(v), status: st || 'auto' }; };
     const c = S.caso || {};
@@ -819,7 +822,7 @@ const Core = (function () {
       set('TABLA_NUMERO_FACTURA_' + n, inv.numero);
       set('TABLA_PERIODO_FACTURADO_' + n, cy.inicio && cy.fecha ? cy.inicio + ' al ' + cy.fecha : null);
       set('TABLA_CONSUMO_KWH_' + n, cy.consumo !== null && cy.consumo !== undefined ? fmtInt(cy.consumo) : null);
-      set('TABLA_VALOR_TOTAL_FACTURA_' + n, money(inv.total));
+      set('TABLA_VALOR_TOTAL_FACTURA_' + n, money(inv.total) !== null ? money(inv.total) + moraTxt(inv.atrasos) : null);
       if (TIPO_TXT[cy.tipo]) set('TABLA_TIPO_CALCULO_' + n, TIPO_TXT[cy.tipo]);
     });
     const perR = rc.map((c) => (c.factura ? c.factura.periodo : null)).filter(Boolean);
