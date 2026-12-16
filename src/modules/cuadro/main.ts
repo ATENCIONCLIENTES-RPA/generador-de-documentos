@@ -6,7 +6,7 @@ import './cuadro.base.css';
 import './cuadro.redesign.css';
 import '../shared/module-bridge';
 import { GuidedTour } from '../../components/guided-tour/guided-tour';
-import { SAL_ANALISTAS, HUELLAS_RUTAS, HUELLAS_SUBRUTAS, HUELLAS_ADMIN_DUP } from './analistas.huellas';
+import { SAL_ANALISTAS, HUELLAS_RUTAS, HUELLAS_SUBRUTAS, HUELLAS_ADMIN_DUP, HUELLAS_PLAZO } from './analistas.huellas';
 
 (function(){
   const SUN='<circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M2.5 12h2M19.5 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/>';
@@ -340,8 +340,20 @@ function sha256hex(str){
 const canonHuella=n=>String(n==null?'':n).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()
   .replace(/[^A-Z ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
 const huellaNombre=n=>sha256hex(SAL_ANALISTAS+'|'+canonHuella(n)).slice(0,24);
+/* v46 · Administración del equipo (opción A). Las altas y bajas del
+   administrador rigen de inmediato en su equipo (capa local) y se vuelcan a un
+   nuevo analistas.huellas.ts para la siguiente versión. Solo huellas. */
+const LS_HEQ='essa_huellas_equipo';
+function heqLee(){ try{ const o=JSON.parse(appDataGet(LS_HEQ)||'null')||{};
+  return {alta:(o.alta&&typeof o.alta==='object')?o.alta:{}, baja:Array.isArray(o.baja)?o.baja:[], log:Array.isArray(o.log)?o.log:[]}; }catch(e){ return {alta:{},baja:[],log:[]}; } }
+const HEQ=heqLee();
+function heqMezcla(base,k){ const fuera=new Set(HEQ.baja);
+  const L=(base||[]).filter(h=>!fuera.has(h)); (HEQ.alta[k]||[]).forEach(h=>{ if(!L.includes(h)) L.push(h); }); return L; }
+const HR_EF={}, HS_EF={};
+Object.keys(HUELLAS_RUTAS||{}).concat(['pq','rc','rs','sp','so']).forEach(k=>{ HR_EF[k]=heqMezcla(HUELLAS_RUTAS[k],k); });
+Object.keys(HUELLAS_SUBRUTAS||{}).concat(['es','so']).forEach(k=>{ HS_EF[k]=heqMezcla(HUELLAS_SUBRUTAS[k],'sub_'+k); });
 const RUTA_POR_HUELLA=new Map();
-Object.keys(HUELLAS_RUTAS||{}).forEach(k=>(HUELLAS_RUTAS[k]||[]).forEach(h=>RUTA_POR_HUELLA.set(h,k)));
+Object.keys(HR_EF).forEach(k=>(HR_EF[k]||[]).forEach(h=>RUTA_POR_HUELLA.set(h,k)));
 const HAY_ANALISTAS=RUTA_POR_HUELLA.size>0;
 const CACHE_HUELLA=new Map();
 function esAnalista(raw){ const r=txt(raw); if(!r) return '';
@@ -355,15 +367,15 @@ function respAnalista(d){
 }
 /* v42 · Sub-rutas de Peticiones (Ruta Especializada y SOMOS): membresía por huella. */
 const SUBRUTA_POR_HUELLA=new Map();
-Object.keys(HUELLAS_SUBRUTAS||{}).forEach(k=>(HUELLAS_SUBRUTAS[k]||[]).forEach(h=>{
+Object.keys(HS_EF).forEach(k=>(HS_EF[k]||[]).forEach(h=>{
   const a=SUBRUTA_POR_HUELLA.get(h)||[]; if(!a.includes(k)) a.push(k); SUBRUTA_POR_HUELLA.set(h,a); }));
 function subRutasDe(raw){ const r=txt(raw); if(!r) return [];
   return SUBRUTA_POR_HUELLA.get(huellaNombre(r))||[]; }
 function rutasDesdeInformes(out){
   if(!HAY_ANALISTAS) return false;
   const det={}, vistos=new Set(), vistosSub=new Set();
-  Object.keys(HUELLAS_RUTAS).forEach(k=>det[k]=[]);
-  Object.keys(HUELLAS_SUBRUTAS||{}).forEach(k=>{ if(!det[k]) det[k]=[]; });
+  Object.keys(HR_EF).forEach(k=>det[k]=[]);
+  Object.keys(HS_EF).forEach(k=>{ if(!det[k]) det[k]=[]; });
   const toma=nm=>{ const r=txt(nm); if(!r) return;
     const h=huellaNombre(r);
     subRutasDe(r).forEach(k=>{ const kk=k+'|'+h; if(!vistosSub.has(kk)){ vistosSub.add(kk); det[k].push(r); } });
@@ -4077,4 +4089,114 @@ aplicaRutasVisibles();
      text:'Puedes volver a ver esta guía cuando quieras dándole clic a este mismo botón.'}
   ];
   GuidedTour.mount(steps);
+})();
+
+/* v46 · «Administrar equipo» (solo administradores). Opción A: el administrador
+   elige a la persona entre los gestores de Mercurio que no están en el equipo,
+   le asigna la ruta y el aplicativo calcula su huella. También permite retirar
+   a quien ya no esté. Rigen de inmediato en este equipo y se descargan como
+   analistas.huellas.ts para la siguiente versión. */
+(function(){
+  const NOM_EQ={pq:'Peticiones',es:'Ruta Especializada (Peticiones)',so:'SOMOS',rc:'Reclamos',rs:'Recursos',sp:'SSPD'};
+  const guarda=()=>{ try{ appDataSet(LS_HEQ,JSON.stringify(HEQ)); }catch(e){ reportaError('No se pudo guardar el cambio del equipo',e); } };
+  const agrega=(k,h)=>{ const a=HEQ.alta[k]=HEQ.alta[k]||[]; if(!a.includes(h)) a.push(h); HEQ.baja=HEQ.baja.filter(x=>x!==h); };
+  function alta(nombre,ruta){
+    const h=huellaNombre(nombre);
+    if(ruta==='es'){ agrega('pq',h); agrega('sub_es',h); }
+    else if(ruta==='so'){ agrega('so',h); agrega('sub_so',h); }
+    else agrega(ruta,h);
+    HEQ.log.push({a:'alta',r:ruta,f:new Date().toISOString().slice(0,10)}); guarda();
+  }
+  function baja(nombre){
+    const hs=huellasDeNombre(nombre); hs.add(huellaNombre(nombre));
+    hs.forEach(h=>{ if(!HEQ.baja.includes(h)) HEQ.baja.push(h); Object.keys(HEQ.alta).forEach(k=>{ HEQ.alta[k]=HEQ.alta[k].filter(x=>x!==h); }); });
+    HEQ.log.push({a:'baja',f:new Date().toISOString().slice(0,10)}); guarda();
+  }
+  function fuera(){
+    const m=new Map();
+    (DATOS_INF||[]).forEach(d=>[d.respSac,d.gestor].forEach(n=>{ const r=txt(n); if(!r||esAnalista(r)) return;
+      const c=canonNombre(r); if(!c) return; const o=m.get(c)||{n:r,c:0}; o.c++; m.set(c,o); }));
+    return [...m.values()].sort((a,b)=>a.n.localeCompare(b.n,'es'));
+  }
+  function archivoTs(){
+    const fueraH=new Set(HEQ.baja), q=a=>'['+a.map(h=>"'"+h+"'").join(', ')+']';
+    const R={}; Object.keys(HR_EF).forEach(k=>{ if(HR_EF[k].length||HUELLAS_RUTAS[k]) R[k]=HR_EF[k]; });
+    const S={}; Object.keys(HS_EF).forEach(k=>{ if(HS_EF[k].length||HUELLAS_SUBRUTAS[k]) S[k]=HS_EF[k]; });
+    const P=(HUELLAS_PLAZO||[]).filter(h=>!fueraH.has(h));
+    return "export const SAL_ANALISTAS='"+SAL_ANALISTAS+"';\n"+
+      "/* Huellas SHA-256 (nunca nombres) de los usuarios que pueden recalcular el\n   vencimiento además de los miembros de «Somos» y «Ruta especializada».\n   Se incluyen variantes de escritura del mismo nombre para que la persona\n   conserve el acceso aunque el reporte la escriba con otra grafía. */\n"+
+      "export const HUELLAS_PLAZO: string[] = [\n"+P.map(h=>"  '"+h+"',").join('\n')+"\n];\n"+
+      "export const HUELLAS_RUTAS: Record<string,string[]> = {\n"+Object.keys(R).map(k=>'  '+k+': '+q(R[k])+',').join('\n')+"\n};\n"+
+      "/* v42 · Sub-rutas de Peticiones. Solo huellas (nunca nombres).\n   es = Ruta Especializada · so = SOMOS. Sus miembros ven la sub-ruta y la\n   columna «Vencimiento» de «Radicados del día». */\n"+
+      "export const HUELLAS_SUBRUTAS: Record<string,string[]> = {\n"+Object.keys(S).map(k=>'  '+k+': '+q(S[k])+',').join('\n')+"\n};\n"+
+      "/* v48 · Administradores del editor «Reglas de coincidencia» (duplicados). Solo huellas. */\n"+
+      "export const HUELLAS_ADMIN_DUP: string[] = "+q(HUELLAS_ADMIN_DUP||[])+";\n";
+  }
+  function descarga(){
+    const b=new Blob([archivoTs()],{type:'text/plain;charset=utf-8'}), a=document.createElement('a');
+    a.href=URL.createObjectURL(b); a.download='analistas.huellas.ts'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  }
+  function modal(){
+    let m=document.getElementById('mEquipo'); if(m) return m;
+    m=document.createElement('div'); m.className='modal'; m.id='mEquipo'; m.setAttribute('role','dialog'); m.setAttribute('aria-modal','true'); m.setAttribute('aria-labelledby','eqTit');
+    m.innerHTML='<div class="mbox" style="max-width:900px"><div class="mhead"><div><h3 id="eqTit">Administrar equipo</h3>'+
+      '<p>Altas y bajas de usuarios del cuadro de control · rigen de inmediato en este equipo</p></div>'+
+      '<button class="cerrar" id="eqX" type="button" aria-label="Cerrar">&times;</button></div><div class="mbody" id="eqCuerpo"></div></div>';
+    document.body.appendChild(m);
+    const st=document.createElement('style');
+    st.textContent='#mEquipo h4{margin:14px 0 6px;font-size:14px}#mEquipo .eqFila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}'+
+      '#mEquipo select,#mEquipo input{padding:6px 8px;border:1px solid #C9D3DF;border-radius:6px;font:inherit;min-width:0}'+
+      '#mEquipo .eqLista{max-height:220px;overflow:auto;border:1px solid #E1E7EE;border-radius:8px}'+
+      '#mEquipo .eqItem{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid #EEF2F6;font-size:13px}'+
+      '#mEquipo .eqRuta{font-size:11px;font-weight:700;color:#0B5CAD;padding:6px 10px;background:#F3F7FC}'+
+      '#mEquipo .eqNota{font-size:12px;color:#5C6B7D;margin:6px 0}#mEquipo .eqMsg{font-size:12px;color:#0A7D3B;margin-left:6px}'+
+      '#mEquipo .eqPend{background:#FFF7E0;border:1px solid #F1D48A;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-top:12px}'+
+      '@media (prefers-color-scheme: dark){#mEquipo .eqRuta{background:#1d2a3a;color:#9cc7ff}#mEquipo .eqPend{background:#3a3220;border-color:#6b5a2a}}';
+    document.head.appendChild(st);
+    m.querySelector('#eqX').addEventListener('click',()=>m.classList.remove('on'));
+    m.addEventListener('click',e=>{ if(e.target===m) m.classList.remove('on'); });
+    return m;
+  }
+  function pinta(msg){
+    const c=document.getElementById('eqCuerpo'); if(!c) return;
+    const F=fuera(), opR=Object.keys(NOM_EQ).map(k=>'<option value="'+k+'">'+esc(NOM_EQ[k])+'</option>').join('');
+    const pend=HEQ.log.length;
+    let miembros='';
+    ['pq','es','so','rc','rs','sp'].forEach(k=>{ const L=(RUTAS[k]||[]).slice().sort((a,b)=>a.localeCompare(b,'es')); if(!L.length) return;
+      miembros+='<div class="eqRuta">'+esc(NOM_EQ[k])+' · '+L.length+'</div>'+L.map(n=>'<div class="eqItem"><span>'+esc(n)+'</span>'+
+        '<button class="btn sec mini" type="button" data-baja="'+esc(n)+'">Retirar</button></div>').join(''); });
+    c.innerHTML=
+      '<h4>1. Agregar usuario</h4><p class="eqNota">Gestores con radicados en trámite en Mercurio que hoy no están en el equipo'+(F.length?' ('+F.length+')':'')+'. Si la persona no aparece, escribe su nombre completo tal como figura en Mercurio.</p>'+
+      '<div class="eqFila"><input list="eqDl" id="eqNom" placeholder="Nombre completo" style="flex:1 1 260px" aria-label="Nombre del usuario">'+
+      '<datalist id="eqDl">'+F.map(o=>'<option value="'+esc(o.n)+'">'+o.c+' radicado(s)</option>').join('')+'</datalist>'+
+      '<select id="eqRuta" aria-label="Ruta">'+opR+'</select><button class="btn mini" id="eqAlta" type="button">Agregar</button><span class="eqMsg" id="eqMsg" role="status">'+(msg?esc(msg):'')+'</span></div>'+
+      '<h4>2. Equipo actual</h4><p class="eqNota">Personas identificadas en los informes cargados. Al retirar a alguien pierde el acceso al cuadro de control.</p>'+
+      '<div class="eqLista">'+(miembros||'<div class="eqItem">Carga los informes de SAC y Mercurio para ver el equipo.</div>')+'</div>'+
+      '<div class="eqPend"><b>'+pend+'</b> cambio(s) registrado(s) en este equipo. Para que el resto del equipo los tenga, descarga <b>analistas.huellas.ts</b> y reemplázalo en <code>src/modules/cuadro/</code> antes de compilar la siguiente versión.'+
+      '<div class="eqFila" style="margin-top:8px"><button class="btn sec mini" id="eqDesc" type="button">Descargar analistas.huellas.ts</button>'+
+      '<button class="btn sec mini" id="eqApl" type="button">Recargar para aplicar</button>'+
+      '<button class="btn sec mini" id="eqDesh" type="button"'+(pend?'':' disabled')+'>Deshacer todos los cambios</button></div></div>';
+    c.querySelector('#eqAlta').addEventListener('click',()=>{
+      const n=c.querySelector('#eqNom').value.trim(), r=c.querySelector('#eqRuta').value;
+      if(canonHuella(n).split(' ').length<2){ c.querySelector('#eqMsg').textContent='Escribe nombre y apellido.'; return; }
+      const ya=esAnalista(n); if(ya){ c.querySelector('#eqMsg').textContent='Ya está en '+(NOM_EQ[ya]||ya)+'.'; return; }
+      alta(n,r); pinta('Agregado a '+NOM_EQ[r]+'. Recarga para aplicar.'); });
+    c.querySelectorAll('[data-baja]').forEach(b=>b.addEventListener('click',()=>{
+      const n=b.getAttribute('data-baja'); if(!confirm('¿Retirar a '+n+' del equipo? Perderá el acceso al cuadro de control.')) return;
+      baja(n); pinta(n+' retirado. Recarga para aplicar.'); }));
+    c.querySelector('#eqDesc').addEventListener('click',descarga);
+    c.querySelector('#eqApl').addEventListener('click',()=>location.reload());
+    c.querySelector('#eqDesh').addEventListener('click',()=>{ if(!confirm('¿Deshacer todas las altas y bajas registradas en este equipo?')) return;
+      try{ appDataRemove(LS_HEQ); }catch(e){} location.reload(); });
+  }
+  const host=document.getElementById('recRolBtn');
+  if(host){
+    const b=document.createElement('button'); b.className='btn sec'; b.type='button'; b.id='btnEquipoAdm'; b.hidden=true;
+    b.innerHTML='<span class="m2i" data-m2i="gear" aria-hidden="true"></span>Administrar equipo';
+    host.insertAdjacentElement('afterend',b); try{ m2Iconos(b.parentElement); }catch(e){}
+    b.addEventListener('click',()=>{ modal().classList.add('on'); pinta(''); });
+    const sync=()=>{ b.hidden=!esAdminDup(); };
+    sync(); setInterval(sync,1500);
+  }
 })();
