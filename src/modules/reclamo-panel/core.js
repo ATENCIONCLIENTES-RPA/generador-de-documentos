@@ -250,7 +250,7 @@ const Core = (function () {
     c.valorUltPago = (m = text.match(/Valor [UÚ]lt\.? Pago\s*:\s*\$\s*([\d.,]+)/i)) ? moneyToInt(m[1]) : null;
     const re = /Facturaci[oó]n de\s*:\s*(\d{4})-(\d{2})/g; const starts = [];
     while ((m = re.exec(text))) starts.push({ idx: m.index, anio: m[1], mes: m[2] });
-    const seen = new Set();
+    const byNum = new Map();
     starts.forEach((st, i) => {
       const block = text.slice(st.idx, i + 1 < starts.length ? starts[i + 1].idx : text.length);
       const g = (r) => { const x = block.match(r); return x ? x[1] : ''; };
@@ -282,9 +282,17 @@ const Core = (function () {
         else val = nums[0];
         f.conceptos.push({ codigo: k[1], nombre, cantidad: cant !== null ? Math.trunc(kwhHis(cant)) : null, valor: moneyToInt(val), saldoAnterior: saldo !== null ? moneyToInt(saldo) : null, ind: k[3] });
       });
-      netearComun(f);
-      if (f.numero && !seen.has(f.numero)) { seen.add(f.numero); out.facturas.push(f); }
+      if (!f.numero) return;
+      // un mismo periodo puede venir en varios bloques con el MISMO número de factura: se unifican sus conceptos
+      const prev = byNum.get(f.numero);
+      if (!prev) { byNum.set(f.numero, f); out.facturas.push(f); return; }
+      const key = (k) => [k.codigo, k.nombre, k.cantidad, k.valor, k.saldoAnterior].join('|');
+      const cnt = {}; prev.conceptos.forEach((k) => { cnt[key(k)] = (cnt[key(k)] || 0) + 1; });
+      const vistos = {}; f.conceptos.forEach((k) => { const q = key(k); vistos[q] = (vistos[q] || 0) + 1; if (vistos[q] > (cnt[q] || 0)) prev.conceptos.push(k); });
+      Object.keys(f).forEach((x) => { if (x !== 'conceptos' && (prev[x] === null || prev[x] === undefined || prev[x] === '')) prev[x] = f[x]; });
+      prev.bloques = (prev.bloques || 1) + 1;
     });
+    out.facturas.forEach(netearComun);
     out.facturas.sort((a, b) => (a.periodo < b.periodo ? 1 : a.periodo > b.periodo ? -1 : 0));
     return out;
   }
@@ -321,6 +329,10 @@ const Core = (function () {
     }
     f.comun = com; return f;
   }
+  // el concepto de reconexión no siempre se llama igual en el HISFAC (RECONEXION, COBRO RECONEXION, RECONECCION, REINSTALACION, CORTE Y RECONEXION…)
+  const sinTilde = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  const RECONEX_RE = /RECONE(X|CC|CT)|RE[\s.-]*CONEX|REINSTAL|RESTABLEC|REACTIVACION\s*(DEL\s*)?SERV|CORTE\s*Y\s*RECO|SUSP(ENSION)?\.?\s*Y\s*RECO|(COBRO|CARGO|DERECHO|SERV(ICIO)?)\s*(DE\s*)?REC(ON)?\b|\bREC\.?\s*(Y\s*)?CON(EX)?\b/;
+  const esReconexionConc = (nombre) => RECONEX_RE.test(sinTilde(nombre));
   const concept = (f, re) => (f && f.conceptos ? f.conceptos.find((k) => re.test(k.nombre)) : null) || null;
   const tieneAjustes = (f) => !!(f && f.conceptos && f.conceptos.some((k) => AJUSTE_RE.test(k.nombre) && ((k.valor || 0) !== 0 || (k.cantidad || 0) !== 0)));
 
@@ -1559,6 +1571,15 @@ const Core = (function () {
       D.items.push(analizarDesviacion(A.cycles, c, subs, opts));
     });
     D.any = D.items.some((i) => i.desviado);
+    // periodo facturado por promedio individual (mientras se verificaba una desviación) y siguiente periodo por lectura tomada
+    D.cpi = [];
+    (rcycles || []).forEach((c) => {
+      const i = A.cycles.indexOf(c); if (i < 0) return;
+      let par = null;
+      if (c.tipo === 'CPI') { const nx = A.cycles[i + 1]; if (nx && nx.tipo && nx.tipo !== 'CPI' && nx.consumo !== null) par = { cpi: c, next: nx }; }
+      else { const pv = A.cycles[i - 1]; if (pv && pv.tipo === 'CPI' && c.consumo !== null) par = { cpi: pv, next: c }; }
+      if (par && par.cpi.consumo !== null && !D.cpi.some((x) => x.cpi === par.cpi)) D.cpi.push(par);
+    });
     D.last = D.items.length ? D.items[D.items.length - 1] : null;
     if (D.last) {
       const ci = A.cycles.indexOf(D.last.claim);
@@ -1715,7 +1736,7 @@ const Core = (function () {
     if (/ALUM/.test(n)) return 'ap';
     if (/ASEO/.test(n)) return 'aseo';
     if (/FINANC|CUOTA|CREDITO|PRESTAMO|CONVENIO|PLAN DE PAGO|ACUERDO DE PAGO|BRILLA/.test(n)) return 'fin';
-    if (/DISTRIB|RECONEX|CONEXION/.test(n)) return 'dist';
+    if (/DISTRIB|RECONEX|CONEXION/.test(n) || esReconexionConc(n)) return 'dist';
     if (/CONSUMO|SUBSIDIO|ENERGIA|REACTIVA|ACTIVA|AJUSTE|COMERCIALIZ|GENERACION|TRANSMISION|RESTRICC|PERDIDAS/.test(n)) return 'en';
     return 'otros';
   }
@@ -1801,7 +1822,7 @@ const Core = (function () {
     const motivo = o.motivoSel === 'anteriores' || o.motivoSel === 'lectura' ? o.motivoSel : ((D.previas && D.previas.length) || (D.previasSistema && D.previasSistema.length) ? 'anteriores' : 'lectura');
     let esc;
     const mencion = o.mencionSel === 'si' ? true : o.mencionSel === 'no' ? false : !!o.mencionAuto;
-    if (visita) esc = 'A'; else if (desv === null) esc = 'PEND'; else if (desv) esc = motivo === 'anteriores' ? 'B1' : 'B2'; else esc = mencion ? 'C' : 'N';
+    if (visita) esc = 'A'; else if (o.desvSel !== 'si' && o.desvSel !== 'no' && D.cpi && D.cpi.length) esc = 'P'; else if (desv === null) esc = 'PEND'; else if (desv) esc = motivo === 'anteriores' ? 'B1' : 'B2'; else esc = mencion ? 'C' : 'N';
     let ajuste = o.ajusteSel; const ajusteAuto = o.tplPair || o.tplTieneAjuste ? 'procede' : 'no';
     if (!ajuste || ajuste === 'auto') ajuste = ajusteAuto;
     // si no procede ajuste: el usuario ya pagó la última factura reclamada → no se adjunta factura; si tiene mora → se adjunta
@@ -1819,6 +1840,7 @@ const Core = (function () {
     else if (dec.esc === 'B2') ps = [an, TXT.CONTRATO, TXT.B2 + (o.tplPair ? 'acumulado de ambos periodos.' : 'del periodo.')];
     else if (dec.esc === 'C') ps = [an, TXT.C3];
     else if (dec.esc === 'N') ps = [];
+    else if (dec.esc === 'P') ps = ['[DESVIACION_PROMEDIO]'];
     else ps = ['[DECISION_VISITA_PENDIENTE]'];
     p.visita = { esc: dec.esc, paragraphs: ps }; p.ajusteProcede = dec.ajuste === 'procede';
     return p;
@@ -2286,6 +2308,10 @@ const Core = (function () {
     const D = X.D, dec = X.dec, Z = X.Z, rv = S.rev || {};
     if (D && D.items.length) { const t = textoAnalisis(D, dec && (dec.esc === 'C' || dec.esc === 'N')); if (t) set('ANALISIS_DESVIACION', t, 'auto'); }
     if (A && A.recl && A.recl.length) { const ps = A.recl.map((c) => c.factura && c.factura.periodo).filter(Boolean); if (ps.length) set('PERIODOS_SIN_DESVIACION', (new Set(ps).size === 1 ? 'el periodo de ' : 'los periodos de ') + mesesTexto(ps)); }
+    if (D && D.cpi && D.cpi.length) {
+      const mesC = (c) => { if (c.factura && c.factura.periodo) { const [y, m] = c.factura.periodo.split('-'); return MESES[+m - 1] + ' de ' + y; } const d = parseDMY(c.fecha); return d ? MESES[d.getUTCMonth()] + ' de ' + d.getUTCFullYear() : ''; };
+      set('DESVIACION_PROMEDIO', D.cpi.map((x) => 'Al respecto, le informamos que durante el período de ' + mesC(x.cpi) + ' se identificó una desviación significativa en el consumo de energía, razón por la cual, mientras se adelantaba la verificación correspondiente, la facturación se realizó con base en el promedio individual de la cuenta, registrando un consumo facturado de ' + fmtN(x.cpi.consumo) + ' kWh. Posteriormente, una vez confirmadas las lecturas del equipo de medida, la facturación del siguiente período se realizó con base en la lectura tomada, registrándose un consumo de ' + fmtN(x.next.consumo) + ' kWh. Por esta razón se presentó el incremento observado en la factura, ya que el consumo que no había sido incluido mientras se verificaba la desviación quedó reflejado al confirmarse las lecturas reales del medidor.').join('\n\n'), 'auto');
+    }
     set('FRASE_DESVIACION_VISITA', TXT.FRASE_DESV, dec && dec.desv === true ? 'auto' : 'review');
     set('RESULTADO_DEL_MEDIDOR_EN_LA_VISITA', rv.resultado || TXT.MEDIDOR_OK, rv.resultado ? 'auto' : 'review');
     if (X.tipoStatic && A && A.recl) A.recl.forEach((c, i) => { const k = 'TABLA_TIPO_CALCULO_' + (i + 1); if (!V[k]) set(k, X.tipoStatic, 'review'); });
@@ -2375,7 +2401,7 @@ const Core = (function () {
       }
     });
     // cobro de la reconexión en el HISFAC
-    const rx = facs.map((f) => ({ f, c: (f.conceptos || []).find((c) => /RECONEX/i.test(c.nombre || '')) })).filter((x) => x.c);
+    const rx = facs.map((f) => ({ f, c: (f.conceptos || []).find((c) => esReconexionConc(c.nombre)) })).filter((x) => x.c);
     const dRec = diaU(recon.fRev); let cobro = null, valor = null, dudoso = false;
     const conValor = rx.find((x) => (+x.c.valor || 0) > 0 && fD(x.f.fechaFact) >= dRec);
     if (conValor) { cobro = conValor.f; valor = +conValor.c.valor; }
@@ -2417,7 +2443,7 @@ const Core = (function () {
     esRecuperacion, parseRecuperacion, valoresRecuperacion, RECUP_MARCAS, SUBS_SUMAS, SUBS_DESV, SUBS_MUN, SUBS_EXTRA, subsTabla, subsMunicipio, analizarDesviacion, analizarDesviaciones, textoAnalisis, restarMes, periodoTexto, resumenFactura, esAreasComunes, netearComun, detectarPeriodos, calcularSumas, discriminarSumas, discriminarFactura, discColumnas, sumasCaso,
     TXT, ESCENARIOS, decidir, buildPlan, planKey, applyPlan, previewPlanParagraphs, setBase, ensamblarXml, addPlanValues, V_DESV, mesesTexto, facturasTexto, textoPosterior, textoFactor, FISICO,
     listMarkers, maxIndex, usesPairFamily, applyMarkers, plainReplace, previewParagraphs, analyzeTemplate, generateDocx, parseCreg, parseRevision,
-    parseRevisiones, analizarReconexion, valoresReconexion, notaVisita
+    parseRevisiones, analizarReconexion, valoresReconexion, notaVisita, esReconexionConc
   };
 })();
 

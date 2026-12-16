@@ -1366,3 +1366,12 @@ html:not([data-gen-mode="reclamo"]) .rev-bar-btn{display:none!important}
   background-image:radial-gradient(circle at 20px 50%,#D21624 0 5px,transparent 6px);animation:rcPulso 1.1s ease-in-out infinite}
 @keyframes rcPulso{50%{opacity:.6}}
 @media (prefers-reduced-motion:reduce){.reclamo-wrap:not(.listo)::after{animation:none}}
+
+/* v44 · «Así quedará la respuesta» fija: la ficha del documento queda anclada debajo de la
+   ficha del solicitante y el documento se desplaza solo dentro de su área, sin pasar por detrás
+   de la barra ni salir por arriba. */
+@media (min-width:1181px) and (min-height:621px){
+  html:not([data-gen-mode="reclamo"]) .main-layout > .col:not(.col-side) > .doc-panel{position:sticky;top:var(--side-top,220px);height:calc(100dvh - var(--side-top,220px) - 18px);min-height:0;flex:none;}
+  html:not([data-gen-mode="reclamo"]) .doc-panel > .doc-head{flex:none;position:relative;z-index:3;background:var(--blanco);}
+  html:not([data-gen-mode="reclamo"]) .doc-panel > .doc-stage{min-height:0;overscroll-behavior:contain;}
+}

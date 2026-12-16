@@ -12,6 +12,7 @@ import { mejorarTextoLocal, setOrtografia } from './corrector';
 import { ordenaNombreSolicitante, esNit } from './nombre-solicitante';
 import { normalizaDireccion } from '../../services/direccion';
 import './validador-correo';
+import { applyFormatHeaders } from './format-header-apply';
 
 const SVG = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const DOC = SVG('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>');
@@ -1399,7 +1400,8 @@ function formatoTitulo(v){
     const out=await zip.generateAsync({type:'blob',mimeType:DOCX_MIME,compression:'DEFLATE'});
     return {blob:out,data:{...data,lookup},blockStats:blocks.length?blockStats:null};
   }
-  async function generateDocx(blob,data,onProgress){
+  async function generateDocx(blob,data,onProgress,tplName){
+    try{if(ZIP){const fh=await applyFormatHeaders(ZIP,blob,tplName||'');blob=fh.blob;if(fh.info)technicalLog('info','format-header',fh.info.kind,new Error('ok'),blob,fh.info);}}catch(err){technicalLog('warn','format-header','apply',err,blob);}
     const pre=await applyTokenBlocks(blob,data);blob=pre.blob;data=pre.data;
     const failures=[],engines=[];if(PIZZIP&&templaterCtor())engines.push(['docxtemplater',generateWithDocxtemplater]);if(easyHandlerCtor())engines.push(['easy-template-x',generateWithEasyTemplateX]);engines.push(['ooxml-integrado',async b=>({buffer:await b.arrayBuffer(),detected:new Set(),engine:'ooxml-integrado'})]);
     for(const [name,fn] of engines){try{onProgress&&onProgress(name==='docxtemplater'?8:name==='easy-template-x'?12:18);const prepared=await timeout(fn(blob,data),RENDER_TIMEOUT_MS,'El generador '+name);const result=await finalizeGenerated(prepared.buffer,data,onProgress,prepared);result.stats.blocks=pre.blockStats;technicalLog('info','generate-ready',name,new Error('ok'),result.blob,{tokens:result.stats.tokens.length,missing:result.stats.missing});return result;}catch(err){failures.push({engine:name,...errorData(err)});technicalLog('warn','generate',name,err,blob);}}
@@ -1417,7 +1419,7 @@ function formatoTitulo(v){
     const data=replacementData(),key=currentGenerationKey(meta,data);
     if(!force&&generatedBlob&&generatedFromId===meta.id&&generationKey===key)return generatedBlob;
     const seq=++generationSeq;setState('loading','Procesando y reemplazando campos','Aplicando automáticamente los datos reales del trámite sobre una copia de la plantilla…');
-    const result=await generateDocx(blob,data,onProgress);if(seq!==generationSeq)return null;
+    const result=await generateDocx(blob,data,onProgress,meta.fileName||meta.title||'');if(seq!==generationSeq)return null;
     generatedBlob=result.blob;generationStats=result.stats;generationKey=key;generatedFromId=meta.id;
     const rad=valueText(sacValue(activeRecord,['RADICADO_ENTRADA','NUMERO_PROCESO']));generatedName=safeName(meta.fileName)+(rad?'_'+safeName(rad):'_generado')+'.docx';return generatedBlob;
   }
