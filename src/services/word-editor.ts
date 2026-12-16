@@ -112,6 +112,20 @@ function reescribeParrafo(doc, wp, html, pStyle, rPrBase) {
   });
 }
 
+/* v48 · Alineación de párrafos (izquierda, centro, derecha, justificado). */
+const ALINS = [['left', 'Alinear a la izquierda'], ['center', 'Centrar'], ['right', 'Alinear a la derecha'], ['justify', 'Justificar']];
+function icoAl(a) { const L = { left: [[2, 14], [2, 10], [2, 14], [2, 8]], center: [[3, 13], [5, 11], [3, 13], [6, 10]], right: [[2, 14], [6, 14], [2, 14], [8, 14]], justify: [[2, 14], [2, 14], [2, 14], [2, 14]] }[a];
+  return '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">' + L.map((x, i) => '<line x1="' + x[0] + '" x2="' + x[1] + '" y1="' + (3 + i * 3.4) + '" y2="' + (3 + i * 3.4) + '" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>').join('') + '</svg>'; }
+const JC_DE = { left: 'left', start: 'left', center: 'center', right: 'right', end: 'right', justify: 'both' };
+function fijaJc(doc, wp, al) {
+  const v = JC_DE[al]; if (!wp || !v) return;
+  let pp = Array.prototype.find.call(wp.childNodes, (x) => x.localName === 'pPr');
+  if (!pp) { pp = doc.createElementNS(W, 'w:pPr'); wp.insertBefore(pp, wp.firstChild); }
+  Array.prototype.slice.call(pp.childNodes).forEach((x) => { if (x.localName === 'jc') pp.removeChild(x); });
+  const jc = doc.createElementNS(W, 'w:jc'); jc.setAttributeNS(W, 'w:val', v);
+  const desp = ['textDirection', 'textAlignment', 'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle', 'rPr', 'sectPr', 'pPrChange'];
+  const ref = Array.prototype.find.call(pp.childNodes, (x) => desp.includes(x.localName)) || null; pp.insertBefore(jc, ref);
+}
 export function createWordEditor(opts) {
   const tbHost = opts.toolbarHost; const onChange = opts.onChange || (() => {});
   let host = null, scope = '', guardado = null;
@@ -122,6 +136,7 @@ export function createWordEditor(opts) {
     '<button type="button" data-cmd="bold" title="Negrilla (Ctrl+N)" aria-label="Negrilla"><b>N</b></button>' +
     '<button type="button" data-cmd="italic" title="Cursiva (Ctrl+K)" aria-label="Cursiva"><i>K</i></button>' +
     '<button type="button" data-cmd="underline" title="Subrayado (Ctrl+S)" aria-label="Subrayado"><u>S</u></button>' +
+    '<span class="wvTbAl" role="group" aria-label="Alineación">' + ALINS.map((a) => '<button type="button" data-al="' + a[0] + '" title="' + a[1] + '" aria-label="' + a[1] + '">' + icoAl(a[0]) + '</button>').join('') + '</span>' +
     '<button type="button" data-cmd="hl" class="wvTbHl" title="Resaltar en amarillo / quitar" aria-label="Resaltar en amarillo"><span>ab</span></button>' +
     '<span class="wvTbCol"><button type="button" data-cmd="color" title="Color del texto" aria-label="Color del texto"><span class="a">A</span><span class="bar"></span></button><button type="button" data-cmd="colmenu" class="car" title="Más colores" aria-label="Elegir color" aria-haspopup="true">▾</button>' +
     '<span class="wvTbPal" hidden>' + COLORES.map((c) => '<button type="button" data-col="' + c + '" style="background:' + c + '" title="' + c + '" aria-label="Color ' + c + '"></button>').join('') + '</span></span>';
@@ -143,13 +158,32 @@ export function createWordEditor(opts) {
     origHtml.forEach((h, k) => { if (!vistos.has(k) && !host.querySelector('table [data-wp="' + k + '"]')) n++; });
     return n;
   }
-  function guarda() { if (!host) return; snap = { firma, pags: Array.prototype.map.call(host.querySelectorAll('.wvBd'), (bd) => bd.innerHTML) }; nCambios = cuenta(); sucio = nCambios > 0; onChange(nCambios); }
+  const cuentaAl = () => (host ? host.querySelectorAll('[data-al]').length : 0);
+  function guarda() { if (!host) return; snap = { firma, pags: Array.prototype.map.call(host.querySelectorAll('.wvBd'), (bd) => bd.innerHTML) }; nCambios = cuenta() + cuentaAl(); sucio = nCambios > 0; onChange(nCambios); }
   function marca() { sucio = true; clearTimeout(tSnap); tSnap = setTimeout(guarda, 250); if (!nCambios) { nCambios = 1; onChange(1); } }
   function exec(cmd, val) { const p = restaura(); if (!p) return; document.execCommand('styleWithCSS', false, true); document.execCommand(cmd, false, val); marca(); }
+  function bloquesSel(p) {
+    const s = getSelection(); if (!s || !s.rangeCount) return [];
+    const r = s.getRangeAt(0); const out = [];
+    const bloque = (n) => { let e = n && (n.nodeType === 1 ? n : n.parentElement); while (e && e !== p && !(e.parentElement && (e.parentElement.classList.contains('wvBd') || e.parentElement === p) && /^(P|DIV|H[1-6]|LI)$/.test(e.tagName)) && !(e.tagName === 'P' && e.hasAttribute('data-wp'))) e = e.parentElement; return e && e !== p ? e : (p.tagName === 'P' ? p : null); };
+    const ini = bloque(r.startContainer), fin = bloque(r.endContainer); if (!ini) return [];
+    if (ini === fin || !fin) return [ini];
+    const todos = p.tagName === 'P' ? [p] : Array.prototype.filter.call(p.children, (x) => /^(P|DIV|H[1-6]|LI)$/.test(x.tagName));
+    let dentro = false; todos.forEach((x) => { if (x === ini) dentro = true; if (dentro) out.push(x); if (x === fin) dentro = false; });
+    return out.length ? out : [ini];
+  }
+  function alinea(al) {
+    const p = restaura(); if (!p) return;
+    const bs = bloquesSel(p); if (!bs.length) return;
+    bs.forEach((b) => { b.style.textAlign = al; b.dataset.al = al; });
+    tb.querySelectorAll('[data-al]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.al === al)));
+    marca();
+  }
   tb.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
   tb.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.col) { colorActual = b.dataset.col; barra.style.background = colorActual; pal.hidden = true; exec('foreColor', colorActual); return; }
+    if (b.dataset.al) { alinea(b.dataset.al); return; }
     const c = b.dataset.cmd; if (c === 'colmenu') { pal.hidden = !pal.hidden; return; }
     if (c === 'color') return exec('foreColor', colorActual);
     if (c === 'hl') { const p = restaura(); if (!p) return; const v = hex(document.queryCommandValue('backColor')); document.execCommand('styleWithCSS', false, true); document.execCommand('hiliteColor', false, v === 'FFFF00' ? 'transparent' : '#FFFF00'); marca(); return; }
@@ -230,13 +264,15 @@ export function createWordEditor(opts) {
         if (el.tagName !== 'P' && el.tagName !== 'DIV') {   // tabla u otro bloque protegido: se conserva el original; se escriben sus párrafos editados
           const q = el.querySelector('[data-wp]'); const t = q ? top(ps[+q.dataset.wp]) : null;
           el.querySelectorAll('p[data-wp]:not([data-wp-lock])').forEach((p) => { const wp = ps[+p.dataset.wp]; if (wp && p.innerHTML !== origHtml.get(p.dataset.wp)) reescribeParrafo(doc, wp, p.innerHTML, p.getAttribute('style') || ''); });
+          el.querySelectorAll('p[data-wp][data-al]').forEach((p) => fijaJc(doc, ps[+p.dataset.wp], p.dataset.al));
           if (t && !usados.has(t)) { usados.add(t); out.push(t); }
           return;
         }
         const k = el.dataset.wp; const wp = k !== undefined ? ps[+k] : null;
+        if (wp && el.dataset.al) fijaJc(doc, wp, el.dataset.al);
         if (wp && el.hasAttribute('data-wp-lock')) { const t = top(wp); if (!usados.has(t)) { usados.add(t); out.push(t); } previo = wp; return; }
         if (wp && !usados.has(wp)) { usados.add(wp); if (el.innerHTML !== origHtml.get(k)) reescribeParrafo(doc, wp, el.innerHTML, el.getAttribute('style') || ''); out.push(wp); previo = wp; return; }
-        const p = nuevo(wp || previo || ps[0], el); out.push(p); previo = wp || previo;
+        const p = nuevo(wp || previo || ps[0], el); if (el.dataset.al) fijaJc(doc, p, el.dataset.al); out.push(p); previo = wp || previo;
       });
       // lo que no se puede borrar desde la vista (tablas, imágenes, saltos de sección/página) se repone en su lugar
       const protegido = (n) => n.localName !== 'p' || n.getElementsByTagNameNS(W, 'sectPr').length || n.getElementsByTagNameNS(W, 'drawing').length || n.getElementsByTagNameNS(W, 'pict').length || Array.prototype.some.call(n.getElementsByTagNameNS(W, 'br'), (b) => (b.getAttributeNS(W, 'type') || b.getAttribute('w:type')) === 'page');

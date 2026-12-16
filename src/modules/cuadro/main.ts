@@ -345,13 +345,16 @@ const huellaNombre=n=>sha256hex(SAL_ANALISTAS+'|'+canonHuella(n)).slice(0,24);
    nuevo analistas.huellas.ts para la siguiente versión. Solo huellas. */
 const LS_HEQ='essa_huellas_equipo';
 function heqLee(){ try{ const o=JSON.parse(appDataGet(LS_HEQ)||'null')||{};
-  return {alta:(o.alta&&typeof o.alta==='object')?o.alta:{}, baja:Array.isArray(o.baja)?o.baja:[], log:Array.isArray(o.log)?o.log:[]}; }catch(e){ return {alta:{},baja:[],log:[]}; } }
+  return {alta:(o.alta&&typeof o.alta==='object')?o.alta:{}, quita:(o.quita&&typeof o.quita==='object')?o.quita:{}, baja:Array.isArray(o.baja)?o.baja:[], log:Array.isArray(o.log)?o.log:[]}; }catch(e){ return {alta:{},quita:{},baja:[],log:[]}; } }
 const HEQ=heqLee();
-function heqMezcla(base,k){ const fuera=new Set(HEQ.baja);
+function heqMezcla(base,k){ const fuera=new Set(HEQ.baja.concat(HEQ.quita[k]||[]));
   const L=(base||[]).filter(h=>!fuera.has(h)); (HEQ.alta[k]||[]).forEach(h=>{ if(!L.includes(h)) L.push(h); }); return L; }
 const HR_EF={}, HS_EF={};
-Object.keys(HUELLAS_RUTAS||{}).concat(['pq','rc','rs','sp','so']).forEach(k=>{ HR_EF[k]=heqMezcla(HUELLAS_RUTAS[k],k); });
-Object.keys(HUELLAS_SUBRUTAS||{}).concat(['es','so']).forEach(k=>{ HS_EF[k]=heqMezcla(HUELLAS_SUBRUTAS[k],'sub_'+k); });
+function heqCalcula(){
+  Object.keys(HUELLAS_RUTAS||{}).concat(['pq','rc','rs','sp','so']).forEach(k=>{ HR_EF[k]=heqMezcla(HUELLAS_RUTAS[k],k); });
+  Object.keys(HUELLAS_SUBRUTAS||{}).concat(['es','so']).forEach(k=>{ HS_EF[k]=heqMezcla(HUELLAS_SUBRUTAS[k],'sub_'+k); });
+}
+heqCalcula();
 const RUTA_POR_HUELLA=new Map();
 Object.keys(HR_EF).forEach(k=>(HR_EF[k]||[]).forEach(h=>RUTA_POR_HUELLA.set(h,k)));
 const HAY_ANALISTAS=RUTA_POR_HUELLA.size>0;
@@ -4099,7 +4102,31 @@ aplicaRutasVisibles();
 (function(){
   const NOM_EQ={pq:'Peticiones',es:'Ruta Especializada (Peticiones)',so:'SOMOS',rc:'Reclamos',rs:'Recursos',sp:'SSPD'};
   const guarda=()=>{ try{ appDataSet(LS_HEQ,JSON.stringify(HEQ)); }catch(e){ reportaError('No se pudo guardar el cambio del equipo',e); } };
-  const agrega=(k,h)=>{ const a=HEQ.alta[k]=HEQ.alta[k]||[]; if(!a.includes(h)) a.push(h); HEQ.baja=HEQ.baja.filter(x=>x!==h); };
+  const agrega=(k,h)=>{ const a=HEQ.alta[k]=HEQ.alta[k]||[]; if(!a.includes(h)) a.push(h); HEQ.baja=HEQ.baja.filter(x=>x!==h);
+    if(HEQ.quita[k]) HEQ.quita[k]=HEQ.quita[k].filter(x=>x!==h); };
+  const CLAVES=['pq','rc','rs','sp','so','sub_es','sub_so'];
+  /* v48 · Mover de ruta: quita a la persona de todas sus rutas y sub-rutas
+     (sin tocar el permiso de plazo) y la deja solo en la ruta elegida. */
+  function mover(nombre,ruta){
+    const hs=huellasDeNombre(nombre); hs.add(huellaNombre(nombre));
+    CLAVES.forEach(k=>{ const q=HEQ.quita[k]=HEQ.quita[k]||[]; hs.forEach(h=>{ if(!q.includes(h)) q.push(h); }); if(HEQ.alta[k]) HEQ.alta[k]=HEQ.alta[k].filter(x=>!hs.has(x)); });
+    const h=huellaNombre(nombre);
+    if(ruta==='es'){ agrega('pq',h); agrega('sub_es',h); }
+    else if(ruta==='so'){ agrega('so',h); agrega('sub_so',h); }
+    else agrega(ruta,h);
+    HEQ.log.push({a:'mover',r:ruta,f:new Date().toISOString().slice(0,10)}); guarda();
+  }
+  /* Aplica los cambios en pantalla sin recargar. */
+  function aplicaYa(){
+    try{
+      heqCalcula();
+      RUTA_POR_HUELLA.clear(); Object.keys(HR_EF).forEach(k=>(HR_EF[k]||[]).forEach(h=>RUTA_POR_HUELLA.set(h,k)));
+      SUBRUTA_POR_HUELLA.clear(); Object.keys(HS_EF).forEach(k=>(HS_EF[k]||[]).forEach(h=>{ const a=SUBRUTA_POR_HUELLA.get(h)||[]; if(!a.includes(k)) a.push(k); SUBRUTA_POR_HUELLA.set(h,a); }));
+      CACHE_HUELLA.clear();
+      if(ALLRAD&&ALLRAD.length){ Object.keys(RUTAS).forEach(k=>{ RUTAS[k]=[]; }); rutasDesdeInformes(ALLRAD); lsSet(LS_RUTAS,RUTAS); reconstruirEquipo(); ROL=RUTAS[RUTA]||[]; }
+      try{ aplicaRutasVisibles(); }catch(e){} try{ pintaRol(); }catch(e){} try{ poblarFiltros(); render(); }catch(e){}
+    }catch(e){ reportaError('No se pudo aplicar el cambio del equipo',e); }
+  }
   function alta(nombre,ruta){
     const h=huellaNombre(nombre);
     if(ruta==='es'){ agrega('pq',h); agrega('sub_es',h); }
@@ -4158,6 +4185,7 @@ aplicaRutasVisibles();
       '#mEquipo .eqItem{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid #EEF2F6;font-size:13px}'+
       '#mEquipo .eqRuta{font-size:11px;font-weight:700;color:#0B5CAD;padding:6px 10px;background:#F3F7FC}'+
       '#mEquipo .eqNota{font-size:12px;color:#5C6B7D;margin:6px 0}#mEquipo .eqMsg{font-size:12px;color:#0A7D3B;margin-left:6px}'+
+      '#mEquipo .eqAcc{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#mEquipo .eqMov{font-size:11.5px;color:#5C6B7D;display:flex;gap:5px;align-items:center}#mEquipo .eqMov select{padding:3px 6px;font-size:12px}'+
       '#mEquipo .eqPend{background:#FFF7E0;border:1px solid #F1D48A;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-top:12px}'+
       '@media (prefers-color-scheme: dark){#mEquipo .eqRuta{background:#1d2a3a;color:#9cc7ff}#mEquipo .eqPend{background:#3a3220;border-color:#6b5a2a}}';
     document.head.appendChild(st);
@@ -4169,16 +4197,20 @@ aplicaRutasVisibles();
     const c=document.getElementById('eqCuerpo'); if(!c) return;
     const F=fuera(), opR=Object.keys(NOM_EQ).map(k=>'<option value="'+k+'">'+esc(NOM_EQ[k])+'</option>').join('');
     const pend=HEQ.log.length;
+    const rutaDe=n=>{ const sb=subRutasDe(n); if(sb.includes('es')) return 'es'; return esAnalista(n)||''; };
+    const pers=new Map(); ['pq','es','so','rc','rs','sp'].forEach(k=>(RUTAS[k]||[]).forEach(n=>{ const c=canonNombre(n); if(c&&!pers.has(c)) pers.set(c,n); }));
+    const grupos={}; pers.forEach(n=>{ const r=rutaDe(n)||'pq'; (grupos[r]=grupos[r]||[]).push(n); });
     let miembros='';
-    ['pq','es','so','rc','rs','sp'].forEach(k=>{ const L=(RUTAS[k]||[]).slice().sort((a,b)=>a.localeCompare(b,'es')); if(!L.length) return;
-      miembros+='<div class="eqRuta">'+esc(NOM_EQ[k])+' · '+L.length+'</div>'+L.map(n=>'<div class="eqItem"><span>'+esc(n)+'</span>'+
-        '<button class="btn sec mini" type="button" data-baja="'+esc(n)+'">Retirar</button></div>').join(''); });
+    ['pq','es','so','rc','rs','sp'].forEach(k=>{ const L=(grupos[k]||[]).sort((a,b)=>a.localeCompare(b,'es')); if(!L.length) return;
+      miembros+='<div class="eqRuta">'+esc(NOM_EQ[k])+' · '+L.length+'</div>'+L.map(n=>'<div class="eqItem"><span>'+esc(n)+'</span><span class="eqAcc">'+
+        '<label class="eqMov">Ruta <select data-mov="'+esc(n)+'" aria-label="Mover a '+esc(n)+' de ruta">'+Object.keys(NOM_EQ).map(r=>'<option value="'+r+'"'+(r===k?' selected':'')+'>'+esc(NOM_EQ[r])+'</option>').join('')+'</select></label>'+
+        '<button class="btn sec mini" type="button" data-baja="'+esc(n)+'">Retirar</button></span></div>').join(''); });
     c.innerHTML=
       '<h4>1. Agregar usuario</h4><p class="eqNota">Gestores con radicados en trámite en Mercurio que hoy no están en el equipo'+(F.length?' ('+F.length+')':'')+'. Si la persona no aparece, escribe su nombre completo tal como figura en Mercurio.</p>'+
       '<div class="eqFila"><input list="eqDl" id="eqNom" placeholder="Nombre completo" style="flex:1 1 260px" aria-label="Nombre del usuario">'+
       '<datalist id="eqDl">'+F.map(o=>'<option value="'+esc(o.n)+'">'+o.c+' radicado(s)</option>').join('')+'</datalist>'+
       '<select id="eqRuta" aria-label="Ruta">'+opR+'</select><button class="btn mini" id="eqAlta" type="button">Agregar</button><span class="eqMsg" id="eqMsg" role="status">'+(msg?esc(msg):'')+'</span></div>'+
-      '<h4>2. Equipo actual</h4><p class="eqNota">Personas identificadas en los informes cargados. Al retirar a alguien pierde el acceso al cuadro de control.</p>'+
+      '<h4>2. Equipo actual</h4><p class="eqNota">Para pasar a alguien a otra ruta, cámbiale la ruta en su selector: el cambio se aplica de inmediato. Al retirar a alguien pierde el acceso al cuadro de control.</p>'+
       '<div class="eqLista">'+(miembros||'<div class="eqItem">Carga los informes de SAC y Mercurio para ver el equipo.</div>')+'</div>'+
       '<div class="eqPend"><b>'+pend+'</b> cambio(s) registrado(s) en este equipo. Para que el resto del equipo los tenga, descarga <b>analistas.huellas.ts</b> y reemplázalo en <code>src/modules/cuadro/</code> antes de compilar la siguiente versión.'+
       '<div class="eqFila" style="margin-top:8px"><button class="btn sec mini" id="eqDesc" type="button">Descargar analistas.huellas.ts</button>'+
@@ -4188,10 +4220,12 @@ aplicaRutasVisibles();
       const n=c.querySelector('#eqNom').value.trim(), r=c.querySelector('#eqRuta').value;
       if(canonHuella(n).split(' ').length<2){ c.querySelector('#eqMsg').textContent='Escribe nombre y apellido.'; return; }
       const ya=esAnalista(n); if(ya){ c.querySelector('#eqMsg').textContent='Ya está en '+(NOM_EQ[ya]||ya)+'.'; return; }
-      alta(n,r); pinta('Agregado a '+NOM_EQ[r]+'. Recarga para aplicar.'); });
+      alta(n,r); aplicaYa(); pinta('Agregado a '+NOM_EQ[r]+'.'); });
     c.querySelectorAll('[data-baja]').forEach(b=>b.addEventListener('click',()=>{
       const n=b.getAttribute('data-baja'); if(!confirm('¿Retirar a '+n+' del equipo? Perderá el acceso al cuadro de control.')) return;
-      baja(n); pinta(n+' retirado. Recarga para aplicar.'); }));
+      baja(n); aplicaYa(); pinta(n+' retirado.'); }));
+    c.querySelectorAll('[data-mov]').forEach(sel=>sel.addEventListener('change',()=>{
+      const n=sel.getAttribute('data-mov'), r=sel.value; mover(n,r); aplicaYa(); pinta(n+' pasó a '+NOM_EQ[r]+'.'); }));
     c.querySelector('#eqDesc').addEventListener('click',descarga);
     c.querySelector('#eqApl').addEventListener('click',()=>location.reload());
     c.querySelector('#eqDesh').addEventListener('click',()=>{ if(!confirm('¿Deshacer todas las altas y bajas registradas en este equipo?')) return;

@@ -827,14 +827,48 @@ import { createWordEditor } from '../../services/word-editor';
   function abreFacPop(btn, periodo) {
     const ya = document.getElementById('facPop'); if (ya && ya.dataset.p === periodo) { cierraFacPop(); return; } cierraFacPop();
     const c = S.A && S.A.cycles.find((y) => y.factura && y.factura.periodo === periodo); if (!c) return; const f = c.factura;
-    const cs = (f.conceptos || []).filter((k) => (+k.valor || 0) !== 0 || (k.cantidad !== null && k.cantidad !== undefined && +k.cantidad !== 0));
-    const filas = cs.map((k) => '<tr><td>' + esc(k.nombre || '') + (k.cantidad !== null && k.cantidad !== undefined && +k.cantidad !== 0 ? ' <span class="kw">(' + Core.fmtInt(k.cantidad) + ' kWh)</span>' : '') + '</td><td class="v">' + fmoney(+k.valor || 0) + '</td></tr>').join('');
-    const sal = (f.conceptos || []).filter((k) => (+k.saldoAnterior || 0) !== 0);
-    const salHtml = sal.length ? '<div class="fpS">Saldos anteriores</div><table><tbody>' + sal.map((k) => '<tr><td>' + esc(k.nombre || '') + '</td><td class="v">' + fmoney(+k.saldoAnterior) + '</td></tr>').join('') + '</tbody><tfoot><tr><td>Total saldos anteriores</td><td class="v">' + fmoney(sal.reduce((t, k) => t + (+k.saldoAnterior || 0), 0)) + '</td></tr></tfoot></table>' : '';
-    const d = document.createElement('div'); d.id = 'facPop'; d.className = 'facPop'; d.dataset.p = periodo; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Conceptos facturados');
+    /* v48 · Ficha horizontal: una fila por concepto y una columna por periodo
+       (mes actual + meses en mora). Cada mes en mora se toma de su propia
+       factura en el R_HISFAC; si no cuadran con el saldo anterior, se usa una
+       sola columna con el saldo anterior que informa la factura. */
+    const nomK = (k) => String(k.nombre || '').trim().toUpperCase();
+    const vale = (k) => (+k.valor || 0) !== 0 || (k.cantidad !== null && k.cantidad !== undefined && +k.cantidad !== 0);
+    const salK = (f.conceptos || []).filter((k) => (+k.saldoAnterior || 0) !== 0);
+    const salTot = salK.reduce((t, k) => t + (+k.saldoAnterior || 0), 0);
+    let nMora = Math.max(0, Math.trunc(+f.atrasos || 0));
+    const previas = (S.A.cycles || []).map((y) => y.factura).filter((x) => x && x.periodo < periodo).sort((x, y) => (x.periodo < y.periodo ? 1 : -1));
+    const cols = [{ t: 'Mes actual', sub: mesCorto(periodo), mapa: new Map() }];
+    (f.conceptos || []).filter(vale).forEach((k) => { const m = cols[0].mapa; const o = m.get(nomK(k)) || { v: 0, kw: null }; o.v += +k.valor || 0; if (k.cantidad !== null && k.cantidad !== undefined && +k.cantidad !== 0) o.kw = (o.kw || 0) + +k.cantidad; m.set(nomK(k), o); });
+    let porMes = false;
+    if (salTot !== 0) {
+      if (!nMora) nMora = 1;
+      const usa = previas.slice(0, nMora);
+      if (usa.length === nMora) {
+        const sumPrev = usa.reduce((t, x) => t + (x.conceptos || []).reduce((u, k) => u + (+k.valor || 0), 0), 0);
+        porMes = Math.abs(sumPrev - salTot) <= Math.max(1000, Math.abs(salTot) * 0.01);
+      }
+      if (porMes) usa.forEach((x, i) => { const m = new Map(); (x.conceptos || []).filter(vale).forEach((k) => { const o = m.get(nomK(k)) || { v: 0, kw: null }; o.v += +k.valor || 0; if (k.cantidad !== null && k.cantidad !== undefined && +k.cantidad !== 0) o.kw = (o.kw || 0) + +k.cantidad; m.set(nomK(k), o); });
+        cols.push({ t: i === 0 ? 'Mes anterior' : (i + 1) + ' meses anteriores', sub: mesCorto(x.periodo), mapa: m }); });
+      else { const m = new Map(); salK.forEach((k) => { const o = m.get(nomK(k)) || { v: 0, kw: null }; o.v += +k.saldoAnterior || 0; m.set(nomK(k), o); });
+        cols.push({ t: 'Saldo anterior', sub: nMora === 1 ? '1 mes en mora' : nMora + ' meses en mora', mapa: m }); }
+    }
+    const filasK = []; const vistoK = new Set(); const nomOrig = new Map();
+    cols.forEach((c) => c.mapa.forEach((_, k) => { if (!vistoK.has(k)) { vistoK.add(k); filasK.push(k); } }));
+    [f].concat(previas).forEach((x) => (x.conceptos || []).forEach((k) => { if (!nomOrig.has(nomK(k))) nomOrig.set(nomK(k), k.nombre || ''); }));
+    const subt = cols.map((c) => [...c.mapa.values()].reduce((t, o) => t + o.v, 0));
+    const totSum = subt.reduce((t, v) => t + v, 0);
+    const celda = (o) => (o ? fmoney(o.v) + (o.kw ? '<span class="kw">' + Core.fmtInt(o.kw) + ' kWh</span>' : '') : '<span class="nd">—</span>');
+    const head = '<thead><tr><th>Concepto</th>' + cols.map((c) => '<th class="v">' + esc(c.t) + '<span>' + esc(c.sub) + '</span></th>').join('') + '</tr></thead>';
+    const body = filasK.map((k) => '<tr><td>' + esc(nomOrig.get(k) || k) + '</td>' + cols.map((c) => '<td class="v">' + celda(c.mapa.get(k)) + '</td>').join('') + '</tr>').join('');
+    const nc = cols.length + 1;
+    const dif = f.total !== null && f.total !== undefined && Math.abs(f.total - totSum) > 1;
+    const foot = '<tfoot><tr class="sub"><td>Valor del periodo</td>' + subt.map((v) => '<td class="v">' + fmoney(v) + '</td>').join('') + '</tr>' +
+      '<tr class="tot"><td colspan="' + (nc - 1) + '">Total factura' + (cols.length > 1 ? ' (suma de los periodos)' : '') + '</td><td class="v">' + fmoney(totSum) + '</td></tr>' +
+      (dif ? '<tr class="nota"><td colspan="' + nc + '">El R_HISFAC informa un total de ' + fmoney(f.total) + ' para esta factura.</td></tr>' : '') + '</tfoot>';
+    const aviso = salTot !== 0 && !porMes ? '<div class="fpN">No se encontraron en el R_HISFAC las facturas de los meses en mora que cuadren con el saldo anterior; se muestra el saldo anterior total por concepto.</div>' : '';
+    const d = document.createElement('div'); d.id = 'facPop'; d.className = 'facPop fpGrid'; d.dataset.p = periodo; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Conceptos facturados');
     d.innerHTML = '<div class="fpH"><b>' + esc(Core.periodoTexto(periodo)) + '</b><span>Factura N.º ' + esc(f.numero || '') + '</span><button type="button" class="fpX" aria-label="Cerrar">×</button></div>' +
-      '<table><tbody>' + (filas || '<tr><td colspan="2">El R_HISFAC no trae el detalle de conceptos de esta factura.</td></tr>') + '</tbody>' +
-      (f.total !== null && f.total !== undefined ? '<tfoot><tr><td>Total factura</td><td class="v">' + fmoney(f.total) + '</td></tr></tfoot>' : '') + '</table>' + salHtml;
+      (filasK.length ? '<div class="fpWrap"><table>' + head + '<tbody>' + body + '</tbody>' + foot + '</table></div>' : '<div class="fpN">El R_HISFAC no trae el detalle de conceptos de esta factura.</div>') + aviso;
     document.body.appendChild(d);
     const r = btn.getBoundingClientRect(); const w = d.offsetWidth, h = d.offsetHeight;
     let x = r.left, y = r.bottom + 6; if (x + w > innerWidth - 8) x = innerWidth - w - 8; if (y + h > innerHeight - 8) y = Math.max(8, r.top - h - 6);
@@ -1407,7 +1441,7 @@ import { createWordEditor } from '../../services/word-editor';
       const doc = src.ownerDocument; const np = doc.createElementNS(WN, 'w:p'); if (pp) np.appendChild(pp.cloneNode(true));
       const baseRp = (function () { const rp = r0 && xKid(r0, 'rPr'); if (!rp) return null; const c = rp.cloneNode(true); ['b', 'bCs', 'i', 'iCs', 'u', 'highlight', 'shd'].forEach((k) => { let e; while ((e = xKid(c, k))) c.removeChild(e); }); return c; })();
       const runs = []; const rcs = getComputedStyle(root); const baseF = (rcs.fontFamily || '').split(',')[0].replace(/["']/g, '').trim(), baseS = Math.round(parseFloat(rcs.fontSize) * 0.75 * 2) / 2, baseC = rcs.color;
-      if (blk.dataset.pi === undefined && blk.style && /^(left|center|right|justify)$/.test(blk.style.textAlign)) { let ppx = xKid(np, 'pPr'); if (!ppx) { ppx = doc.createElementNS(WN, 'w:pPr'); np.insertBefore(ppx, np.firstChild); } let jc; while ((jc = xKid(ppx, 'jc'))) ppx.removeChild(jc); jc = doc.createElementNS(WN, 'w:jc'); jc.setAttributeNS(WN, 'w:val', { justify: 'both', left: 'left', center: 'center', right: 'right' }[blk.style.textAlign]); ppx.appendChild(jc); }
+      if (blk.style && /^(left|center|right|justify)$/.test(blk.style.textAlign)) { let ppx = xKid(np, 'pPr'); if (!ppx) { ppx = doc.createElementNS(WN, 'w:pPr'); np.insertBefore(ppx, np.firstChild); } let jc; while ((jc = xKid(ppx, 'jc'))) ppx.removeChild(jc); jc = doc.createElementNS(WN, 'w:jc'); jc.setAttributeNS(WN, 'w:val', { justify: 'both', left: 'left', center: 'center', right: 'right' }[blk.style.textAlign]); ppx.appendChild(jc); }
       (function walk(n) {
         for (let c = n.firstChild; c; c = c.nextSibling) {
           if (c.nodeType === 3) { if (!c.nodeValue) continue; const el = c.parentElement; const cs = getComputedStyle(el); let u = false, hl = false;

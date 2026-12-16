@@ -51,3 +51,8 @@ html[data-theme="dark"] .wvTbPal{background:#1A2231;border-color:#2C3A4F}
 .wvEd .wvBd[contenteditable="true"]{cursor:text;outline:none;caret-color:#1664B0}
 .wvEd .wvBd[contenteditable="true"]:focus-within{box-shadow:0 0 0 1px rgba(30,120,207,.18)}
 .wvEd .wvBd table[contenteditable="false"]{cursor:default}
+/* v48 · grupo de alineación */
+.wvTb .wvTbAl{display:inline-flex;gap:1px;padding:0 4px;margin:0 2px;border-left:1px solid rgba(120,140,170,.35);border-right:1px solid rgba(120,140,170,.35)}
+.wvTb .wvTbAl button{display:inline-flex;align-items:center;justify-content:center}
+.wvTb .wvTbAl button[aria-pressed="true"]{background:rgba(22,100,176,.14)}
+.tdFmt .alB{display:inline-flex;align-items:center;justify-content:center}
