@@ -4114,8 +4114,15 @@ aplicaRutasVisibles();
   }
   function fuera(){
     const m=new Map();
-    (DATOS_INF||[]).forEach(d=>[d.respSac,d.gestor].forEach(n=>{ const r=txt(n); if(!r||esAnalista(r)) return;
-      const c=canonNombre(r); if(!c) return; const o=m.get(c)||{n:r,c:0}; o.c++; m.set(c,o); }));
+    /* v47 · Se toma directo de MERCURIO TRÁMITE (filas en estado «P»), no del
+       informe principal, que solo contiene a quienes ya son del equipo. */
+    (CRUDO.mer||[]).forEach(row=>{
+      if(sinTilde(txt(row['Estado']))!=='p') return;
+      if(rutaExcluida(row['Nombre de la Ruta'])) return;
+      const r=txt(row['Nombre del Gestor']), rad=soloNum(row['No. Radicado']); if(!r||rad.length<5) return;
+      if(esAnalista(r)||gestorMercurio(r)) return;
+      const c=canonNombre(r); if(!c) return; const o=m.get(c)||{n:r,rs:new Set()}; o.rs.add(rad); m.set(c,o); });
+    m.forEach(o=>{ o.c=o.rs.size; });
     return [...m.values()].sort((a,b)=>a.n.localeCompare(b.n,'es'));
   }
   function archivoTs(){
