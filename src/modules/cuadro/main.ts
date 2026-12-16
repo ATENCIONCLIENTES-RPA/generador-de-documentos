@@ -2210,7 +2210,8 @@ function rtSync(){
   if(sub) sub.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.r===RUTA)));
   m.querySelectorAll('.subtab button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.s===SUBREC)));
 }
-$('recRolBtn').onclick=()=>$('rolBox').classList.toggle('on');
+/* v51 · «Editar ruta» se retiró: el equipo se administra desde «Administrar equipo». */
+$('recRolBtn').onclick=()=>{};
 $('rolAddBtn').onclick=()=>{ const inp=$('rolAdd'), u=inp?inp.value.trim():''; if(u&&!ROL.includes(u)){ ROL.push(u); guardaRutas(); pintaRol(); pintaRec(); if(inp) inp.value=''; } };
 $('rolReset').onclick=()=>{ ROL=[]; guardaRutas(); pintaRol(); pintaRec(); };
 
@@ -3053,7 +3054,7 @@ function pintaRec(){
   $('expBar').style.display = SUBREC==='exp'?'':'none';
   if(!ALLPROC.length){ th.innerHTML=''; tb.innerHTML='<tr><td class="vacio">Carga SAC Trámite y Mercurio Trámite en Recursos.</td></tr>'; $('recInfo').textContent=''; return; }
   if(!u){ th.innerHTML=''; $('recInfo').textContent='';
-    tb.innerHTML='<tr><td class="vacio">La ruta <b>'+esc(RUTAS_NOM[RUTA])+'</b> está creada pero aún no tiene usuarios. Usa «✎ Editar ruta» para agregarlos.</td></tr>'; return; }
+    tb.innerHTML='<tr><td class="vacio">La ruta <b>'+esc(RUTAS_NOM[RUTA])+'</b> está creada pero aún no tiene usuarios. Agrégalos desde «Administrar equipo».</td></tr>'; return; }
   $('dupBar').style.display = SUBREC==='dup'?'':'none';
   if(SUBREC==='ven'){ pintaVen(u); return; }
   if(SUBREC==='dup'){ if(sinTilde($('dupQ').value).length>=3) pintaBusq(u); else pintaDup(u); return; }

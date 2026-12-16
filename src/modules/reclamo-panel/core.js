@@ -567,6 +567,8 @@ const Core = (function () {
     const pool = withInv.length ? withInv : cycles;
     let ref = null;
     if (S.refNumero) ref = /^c:/.test(S.refNumero) ? cycles.find((c) => c.fecha === S.refNumero.slice(2)) || null : cycles.find((c) => c.factura && c.factura.numero === S.refNumero) || null;
+    // v51 · si se seleccionaron facturas reclamadas, la de referencia es la más reciente de ellas
+    if (!ref && (S.reclamados || []).length) { const selP = new Set(S.reclamados); const sel = cycles.filter((c) => c.factura && selP.has(c.factura.periodo)).sort((a, b) => b.date - a.date); if (sel.length) ref = sel[0]; }
     if (!ref) {
       const fs = parseDMY(S.caso && S.caso.fechaSolicitud);
       const hasta = fs ? pool.filter((c) => { const d = parseDMY(c.factura ? c.factura.fechaFact : c.fecha); return !d || d <= fs; }) : pool;
@@ -815,6 +817,25 @@ const Core = (function () {
       if (g.factura && g.facturado !== null && g.facturado !== undefined) set('NUMERO_FACTURA_CON_COBRO_CREG' + n, g.factura.numero);
       set('CONSUMO_REGISTRADO_CREG' + n, kwh(cy.consumo)); set('VALOR_CREG_DECISION' + n, money(val), 'review');
     });
+    // v51 · valores por factura reclamada (sufijo __Rn, de la más antigua a la más reciente) y de la factura con cobro CREG (__C)
+    { const rcA = (A.recl || []).slice().sort((x, y) => x.date - y.date);
+      if (rcA.length > 1) rcA.forEach((cy, i) => {
+        const sx = '__R' + (i + 1); const inv = cy.factura || {}; const ix = A.cycles.indexOf(cy); const prev = ix > 0 ? A.cycles[ix - 1] : null; const nx = ix >= 0 && ix + 1 < A.cycles.length ? A.cycles[ix + 1] : null;
+        set('NUMERO_FACTURA' + sx, inv.numero); set('MES_FACTURA' + sx, inv.periodo ? mesDePeriodo(inv.periodo) : mesDeFecha(cy.fecha)); set('ANIO' + sx, inv.periodo ? inv.periodo.slice(0, 4) : anioDeFecha(cy.fecha));
+        set('LECTURA_ANTERIOR' + sx, lec(lectura(prev))); set('LECTURA_ACTUAL' + sx, lec(lectura(cy))); set('CONSUMO_KWH' + sx, cy.consumo !== null && cy.consumo !== undefined ? fmtInt(cy.consumo) : null);
+        set('DIAS_FACTURADOS' + sx, cy.dias); set('LECTURA_SIGUIENTE' + sx, lec(lectura(nx))); set('CONSUMO_SIGUIENTE_KWH' + sx, nx && nx.consumo !== null && nx.consumo !== undefined ? fmtInt(nx.consumo) : null);
+        set('PERIODO_FACTURADO' + sx, cy.inicio && cy.fecha ? cy.inicio + ' al ' + cy.fecha : null); set('VALOR_TOTAL_FACTURA' + sx, money(inv.total));
+      });
+      const gC = A.cregList && A.cregList.length === 1 ? A.cregList[0] : null;
+      if (gC) { const cy = gC.ciclo; const inv = cy.factura || {};
+        set('MES_FACTURA__C', inv.periodo ? mesDePeriodo(inv.periodo) : mesDeFecha(cy.fecha)); set('NUMERO_FACTURA__C', inv.numero); set('PERIODO_FACTURADO__C', cy.inicio && cy.fecha ? cy.inicio + ' al ' + cy.fecha : null);
+        set('CONSUMO_KWH__C', cy.consumo !== null ? fmtInt(cy.consumo) : null); set('VALOR_TOTAL_FACTURA__C', money(inv.total)); set('ANIO__C', inv.periodo ? inv.periodo.slice(0, 4) : anioDeFecha(cy.fecha));
+        set('DIAS_FACTURADOS__C', cy.dias); set('DIAS_DEL_CICLO__C', cy.dias); set('FECHA_INICIO_CICLO__C', cy.inicio); set('FECHA_FIN_CICLO__C', cy.fecha);
+        const stC = A.metaSel && A.metaSel.revisar ? 'review' : 'auto'; const valC = gC.facturado !== null && gC.facturado !== undefined ? gC.facturado : gC.cobro;
+        set('META_INDIVIDUAL_DEL_CICLO__C', kwh(round2(gC.meta)), stC); set('LIMITE_110_POR_CIENTO__C', kwh(round2(gC.limite)), stC); set('CONSUMO_EXCEDENTE_KWH__C', kwh(gC.excedente), stC);
+        set('PORCENTAJE_DE_LA_META__C', gC.pct !== null ? fmtDec(gC.pct) : null, stC); set('VALOR_COBRO_CREG__C', money(valC), gC.facturado !== null && gC.facturado !== undefined ? 'auto' : 'review');
+        if (gC.factura && gC.facturado !== null && gC.facturado !== undefined) set('NUMERO_FACTURA_CON_COBRO_CREG__C', gC.factura.numero);
+        set('CONSUMO_REGISTRADO_CREG__C', kwh(cy.consumo)); set('VALOR_CREG_DECISION__C', money(valC), 'review'); } }
     if (last && last.factura) { set('NUMERO_FACTURA_RECLAMADA', last.factura.numero); set('MES_FACTURA_RECLAMADA', mesDePeriodo(last.factura.periodo)); set('PERIODO_FACTURA_RECLAMADA', last.inicio && last.fecha ? last.inicio + ' al ' + last.fecha : null); }
     if (cl.saldoActual !== null && cl.saldoActual !== undefined) set('SALDO_ACTUAL_DE_LA_CUENTA', money(cl.saldoActual));
     if (A.saldoBase !== null && A.saldoBase !== undefined) set('SALDO_PENDIENTE', money(A.saldoBase), 'review');
@@ -1840,7 +1861,7 @@ const Core = (function () {
     return { visita, desv, motivo, mencion, esc, ajuste, ajusteAuto, cierre, pagado, pagoDudoso, sinRecursos: !!o.sinRecursos };
   }
   function buildPlan(dec, o) {
-    o = o || {}; const p = { cregMulti: o.cregMulti || null, reconx: o.reconx || null, recCols: o.recCols || null, resumenVisita: o.resumenVisita || null, visita: null, cierre: dec.cierre, sinRecursos: !!dec.sinRecursos, sinVisita: !dec.visita, extras: (o.extras || []).filter((e) => e && String(e.text || '').trim()), formato: o.formato === 'fisico' ? 'fisico' : 'correo', fiel: !!o.fiel, insertRec: !!o.insertRec, esqueleto: !!o.esqueleto, hayRec: o.hayRec !== false, sinSumas: !!o.sinSumas, nTabla: Math.max(1, o.nTabla || 1), factor: o.factor || null, posterior: o.posterior || null, disc: o.disc && o.disc.length ? { cols: o.disc.map((c) => ({ l: c.label, m: c.mk })) } : null, recup: o.recup || null };
+    o = o || {}; const p = { cregMulti: o.cregMulti || null, reconx: o.reconx || null, recCols: o.recCols || null, resumenVisita: o.resumenVisita || null, visita: null, cierre: dec.cierre, sinRecursos: !!dec.sinRecursos, sinVisita: !dec.visita, extras: (o.extras || []).filter((e) => e && String(e.text || '').trim()), formato: o.formato === 'fisico' ? 'fisico' : 'correo', fiel: !!o.fiel, insertRec: !!o.insertRec, esqueleto: !!o.esqueleto, hayRec: o.hayRec !== false, sinSumas: !!o.sinSumas, nTabla: Math.max(1, o.nTabla || 1), cregN: o.cregN || 0, factor: o.factor || null, posterior: o.posterior || null, disc: o.disc && o.disc.length ? { cols: o.disc.map((c) => ({ l: c.label, m: c.mk })) } : null, recup: o.recup || null };
     const an = '[ANALISIS_DESVIACION]'; let ps = [];
     if (dec.esc === 'A') ps = [an, TXT.A1, TXT.A2];
     else if (dec.esc === 'B1') ps = [an, TXT.CONTRATO, TXT.B1];
@@ -2235,6 +2256,49 @@ const Core = (function () {
       const ya = bodyPs().filter((n) => POST_RE.test(txt(n)));
       if (ya.length) { ya.slice(1).forEach(removeWithBlank); if (plan.posterior) { const { text } = paraSegs(ya[0]); replaceSpan(ya[0], 0, text.length, plan.posterior, false); } else removeWithBlank(ya[0]); }
       else if (modelP && plan.posterior) { const ref = findRecursos() || findDecision() || findFin(); if (ref) insertBeforeNode(ref, plan.posterior); } }
+    // 3g) v51 · varias facturas reclamadas: todo el análisis se basa en las facturas seleccionadas,
+    //     no solo en una (párrafos de lecturas por factura, textos en plural y bloque CREG con su propia factura)
+    // el número de periodos analizados es el de las facturas seleccionadas (tabla), no un número fijo
+    if (!plan.exportar) byTag(body, 'p').forEach((p) => textSub(p, /se analizan los [úu]ltimos \S+ periodos facturados correspondientes a\s+(\[MES_\d+\][,\s y]*)+de \[ANIO\]/, '[FRASE_PERIODOS_ANALIZADOS]'));
+    if (!plan.exportar && plan.nTabla > 1) {
+      const nR = plan.nTabla;
+      const allP = () => byTag(body, 'p');
+      // a) frases de introducción en singular o con un número fijo de periodos
+      allP().forEach((p) => {
+        textSub(p, /se procede a analizar la factura de \[MES_FACTURA\] de \[ANIO\]/, 'se procede a analizar [FACTURAS_RECLAMADAS_TEXTO]');
+        textSub(p, 'Diferencia entre las lecturas [LECTURA_ANTERIOR] y [LECTURA_ACTUAL] tomadas directamente del medidor.', 'Diferencia entre las lecturas anterior y actual de cada periodo, tomadas directamente del medidor.');
+        textSub(p, /Cantidad de d[ií]as facturados: \[DIAS_FACTURADOS\] d[ií]as en el periodo reclamado\./, 'Cantidad de días facturados en cada uno de los periodos reclamados.');
+        textSub(p, 'Para el periodo reclamado, el incremento fue registrado', 'Para los periodos reclamados, el incremento fue registrado');
+        textSub(p, 'debido a que la lectura de [MES_FACTURA] fue tomada directamente del medidor y la secuencia de lecturas permite establecer el consumo del periodo.', 'debido a que las lecturas de [MESES_RECLAMADOS_TEXTO] fueron tomadas directamente del medidor y la secuencia de lecturas permite establecer el consumo de cada periodo.');
+        textSub(p, 'debido a que la lectura de [MES_FACTURA] fue tomada directamente del medidor', 'debido a que las lecturas de [MESES_RECLAMADOS_TEXTO] fueron tomadas directamente del medidor');
+        textSub(p, /la causa del aumento de la factura del mes de \[MES_FACTURA\] de \[ANIO\] se procede a cobrar los \[CONSUMO_KWH\] kWh registrados/, 'la causa del aumento de [FACTURAS_RECLAMADAS_TEXTO] se procede a cobrar los consumos registrados');
+      });
+      // b) párrafo de lecturas de la factura: uno por cada factura reclamada (de la más antigua a la más reciente)
+      const LEC = ['NUMERO_FACTURA', 'MES_FACTURA', 'ANIO', 'LECTURA_ANTERIOR', 'LECTURA_ACTUAL', 'CONSUMO_KWH', 'DIAS_FACTURADOS', 'LECTURA_SIGUIENTE', 'CONSUMO_SIGUIENTE_KWH', 'PERIODO_FACTURADO', 'VALOR_TOTAL_FACTURA'];
+      kids().filter((n) => isEl(n, 'p') && /fue liquidada con lectura anterior \[LECTURA_ANTERIOR\]/.test(txt(n))).forEach((p0) => {
+        const par = p0.parentNode; const after = nextEl(p0); const bm = blankAfter(p0);
+        for (let k = 1; k <= nR; k++) {
+          const c = p0.cloneNode(true); const sx = '__R' + k;
+          LEC.forEach((mk) => textSub(c, '[' + mk + ']', '[' + mk + sx + ']'));
+          textSub(c, '[NUMERO_FACTURA' + sx + '] fue liquidada', '[NUMERO_FACTURA' + sx + '] de [MES_FACTURA' + sx + '] de [ANIO' + sx + '] fue liquidada');
+          if (k > 1) textSub(c, /^Revisada la informaci[oó]n de la cuenta, se constat[oó] que la factura/, 'Igualmente, la factura');
+          par.insertBefore(c, after); ins.push(c);
+          if (k < nR) par.insertBefore(makeBlank(bm, p0), after);
+        }
+        par.removeChild(p0); notes.push('lecturas-por-factura');
+      });
+    }
+    // c) una sola factura reclamada con cobro CREG: el bloque CREG usa los datos de esa factura
+    //    (no la última factura con CREG del histórico ni la factura de referencia)
+    if (!plan.exportar && plan.cregN === 1) {
+      const DEFC = ['META_INDIVIDUAL_DEL_CICLO', 'LIMITE_110_POR_CIENTO', 'CONSUMO_EXCEDENTE_KWH', 'PORCENTAJE_DE_LA_META', 'VALOR_COBRO_CREG', 'CONSUMO_REGISTRADO_CREG'];
+      const RENC = DEFC.concat(['MES_FACTURA', 'NUMERO_FACTURA', 'PERIODO_FACTURADO', 'CONSUMO_KWH', 'VALOR_TOTAL_FACTURA', 'ANIO', 'DIAS_FACTURADOS', 'DIAS_DEL_CICLO', 'FECHA_INICIO_CICLO', 'FECHA_FIN_CICLO', 'NUMERO_FACTURA_CON_COBRO_CREG', 'VALOR_CREG_DECISION']);
+      const ks = kids(); const tiene = (n) => byTag(n, 'p').concat(isEl(n, 'p') ? [n] : []).some((p) => paragraphMarkers(p).some((m) => DEFC.indexOf(m.name) >= 0));
+      const idx = ks.map((n, i) => (tiene(n) ? i : -1)).filter((i) => i >= 0);
+      const grupos = []; idx.forEach((i) => { const g = grupos[grupos.length - 1]; if (g && i - g[g.length - 1] <= 3) g.push(i); else grupos.push([i]); });
+      if (grupos.length) ks.slice(grupos[0][0], grupos[grupos.length - 1].slice(-1)[0] + 1).forEach((el) => byTag(el, 'p').concat(isEl(el, 'p') ? [el] : []).forEach((p) => RENC.forEach((mk) => textSub(p, '[' + mk + ']', '[' + mk + '__C]'))));
+      if (grupos.length) notes.push('creg-una-factura');
+    }
     // ubicaciones disponibles para los párrafos adicionales (los párrafos de este documento, desde el saludo)
     const anchors = (() => {
       const ps = bodyPs(); const i0 = ps.findIndex((n) => /^Cordial saludo/.test(txt(n))); const out = [];

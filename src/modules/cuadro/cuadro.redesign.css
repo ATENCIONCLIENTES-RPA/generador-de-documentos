@@ -2353,3 +2353,6 @@ html[data-theme="dark"] #m2ui .btnPc::before{background:radial-gradient(90px 40p
 #m2ui .toastPlazo .tpCerrar:hover{opacity:1}
 @keyframes toastPlazoIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){#m2ui .toastPlazo{animation:none}}
+
+/* v51 · «Editar ruta» retirado */
+#recRolBtn,#rolBox{display:none!important}
