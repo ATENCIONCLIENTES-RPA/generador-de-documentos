@@ -782,12 +782,12 @@ import { createWordEditor } from '../../services/word-editor';
     const Z = Core.sumasCaso(A, { reclamados: [...S.recl], edit: S.edit, promEdit: S.promEdit, subs: S.subsSumas, pctAP: S.pctAP, pctCT: S.pctCT, discEdit: S.discEdit });
     S.recCalc = recCalculado(Z); aplicaRecEditados(Z);
     const tplTieneAjuste = !!tpl && tpl.names.some((n) => /^VALOR_AJUSTE_/.test(n));
-    const dec = Core.decidir({ mencionSel: V('selMenciona'), mencionAuto: /desviaci[oó]n/i.test(V('solicitud') || ''), visitaSel: V('selVisita'), desvSel: V('selDesv'), motivoSel: V('selMotivo'), ajusteSel: V('selAjuste'), pagoSel: V('selPago'), pagoAuto: (S.pagoInfo = detectaPago(A)).v, sinRecursos: V('selRecursos') === 'si', hayActa: !!rev || S.actaCargada, tplPair: pair, tplTieneAjuste, D, Z: sumasOn ? Z : null });
+    const dec = Core.decidir({ mencionSel: V('selMenciona'), mencionAuto: /desviaci[oó]n/i.test(V('solicitud') || ''), visitaSel: V('selVisita'), desvSel: V('selDesv'), motivoSel: V('selMotivo'), ajusteSel: V('selAjuste'), pagoSel: pagoSelSumas((S.pagoInfo = detectaPago(A))), pagoAuto: S.pagoInfo.v, sinRecursos: V('selRecursos') === 'si', hayActa: !!rev || S.actaCargada, tplPair: pair, tplTieneAjuste, D, Z: sumasOn ? Z : null });
     const discCols = null;   // el cuadro de discriminación de las sumas no objeto de reclamo no va en la respuesta
     S.visitaTxt = S.actaCargada ? Core.textoVisita(rev, S.obsMejorada) : null;
     S.visitaExtraTxt = S.actaCargada ? (S.actasExtra || []).map((x, i) => x.edit && x.edit.trim() ? x.edit.trim() : (Core.textoVisita(x, x.obs || '', i + 1) || {}).text).filter(Boolean) : [];
-    const totRec = Z && Z.r ? (Z.r.total || 0) : ((recEfectivo() || {}).total || 0); const selHR = V('selHayRec');
-    const hayRec = selHR === 'si' ? true : selHR === 'no' ? false : (dec.ajuste === 'procede' ? false : totRec > 0);
+    const totRec = Z && Z.r ? (Z.r.total || 0) : ((recEfectivo() || {}).total || 0); 
+    const hayRec = dec.ajuste === 'procede' ? false : totRec > 0;   // v54: sin interruptor, se decide por los valores calculados
     if (dec.cierre === 'procede' && hayRec) dec.cierre = dec.pagado ? 'sinFactura' : 'no';   // procede ajuste pero quedan valores en reclamación
     const sinSumas = dec.cierre === 'procede' || (hayRec && (dec.cierre === 'sinFactura' || (Z && Z.r && Z.r.noObjeto <= 0)));
     S.hayRec = hayRec;
@@ -795,7 +795,7 @@ import { createWordEditor } from '../../services/word-editor';
     const usaRx = !!(tpl && tpl.names && tpl.names.some((n) => n === 'HISTORIAL_SUSPENSIONES' || n === 'FECHA_ORDEN_SUSPENSION_INICIAL'));
     S.reconx = usaRx && S.revisiones ? Core.analizarReconexion(S.revisiones, S.hisfac, { hasta: Core.parseDMY(V('fechaSol')) }) : (S.revisiones ? null : S.reconx && null);
     const RX = S.reconx && S.reconx.ok ? S.reconx : null;
-    if (RX && V('selPago') !== 'si' && V('selPago') !== 'no' && dec.ajuste !== 'procede' && dec.ajuste !== 'pendiente') { dec.pagado = RX.pagada; dec.cierre = RX.pagada ? 'sinFactura' : 'no'; }
+    if (RX && !(S.pagoInfo && S.pagoInfo.v === null && V('selSumasInc')) && dec.ajuste !== 'procede' && dec.ajuste !== 'pendiente') { dec.pagado = RX.pagada; dec.cierre = RX.pagada ? 'sinFactura' : 'no'; }
     const cregMulti = A && A.cregList && A.cregList.length > 1 ? ((anios) => A.cregList.map((g) => { const p = g.factura && g.factura.periodo; return { titulo: 'Factura de ' + (p ? Core.mesDePeriodo(p) + (anios > 1 ? ' de ' + p.slice(0, 4) : '') : g.ciclo.fecha) + ':' }; }))(new Set(A.cregList.map((g) => String((g.factura && g.factura.periodo) || '').slice(0, 4))).size) : null;
     const plan = Core.buildPlan(dec, { cregMulti, reconx: RX ? { historial: RX.parrafos, pago: RX.pagoTxt ? [RX.pagoTxt] : [] } : null, esqueleto: true, hayRec, sinSumas, insertRec: false, recCols: (S.recEd && recCols()) || (RX && RX.valor ? { quitar: ['consumo', 'alumbrado', 'contribucion'], extras: ['Reconexión'] } : recCols()), resumenVisita: S.visitaTxt && !usaRecup ? [S.visitaEdit && S.visitaEdit.trim() ? S.visitaEdit.trim() : S.visitaTxt.text].concat(S.visitaExtraTxt || []).join('\n\n') : null, recup: S.recup && usaRecup ? { clausula: S.recup.clausula, n: S.recup.filas.length, col: S.recup.col } : null, fiel: !!(S.tpl && (!S.tpl.builtin || S.tpl.edited)), tplPair: pair, extras: S.extras, formato: S.formato, nTabla: A.recl.length, cregN: (A.cregList || []).length, factor: Core.textoFactor(A), posterior: Core.textoPosterior(A), disc: discCols });
     const key = Core.planKey(plan);
@@ -966,6 +966,7 @@ import { createWordEditor } from '../../services/word-editor';
     selPago: [['auto', 'Automático'], ['si', 'Sí pagó'], ['no', 'No ha pagado (mora)']],
     selRecursos: [['no', 'No'], ['si', 'Sí, sin recursos']],
     selHayRec: [['auto', 'Automático'], ['si', 'Sí'], ['no', 'No']],
+    selSumasInc: [['si', 'Sí'], ['no', 'No']],
     selMenciona: [['auto', 'Automático'], ['si', 'Sí la menciona'], ['no', 'No la menciona']],
     pSubs: [['173', '173 kWh · menos de 1000 m s. n. m.'], ['130', '130 kWh · 1000 m s. n. m. o más']]
   };
@@ -1052,10 +1053,12 @@ import { createWordEditor } from '../../services/word-editor';
     function pr() { return PROMPT_VISITA + '\n\n' + (rv.obs || ''); }
     const ta = $('obsMej'); if (ta) ta.oninput = () => { S.obsMejorada = ta.value; refresh(); };
   }
-  /* ¿el usuario tiene deuda? se valida con el R_HISFAC:
+  /* ¿el usuario pagó las facturas reclamadas? se valida con el R_HISFAC (v54):
      · saldo actual de la cuenta en 0 → pagó
-     · hay facturas posteriores: si alguna trae saldo anterior o intereses de mora, o el saldo actual supera lo facturado después → mora; si no → pagó
-     · la reclamada es la última factura: saldo actual > 0 → mora */
+     · hay facturas posteriores a la última reclamada: si alguna trae saldos anteriores o intereses de mora,
+       o el saldo actual supera lo facturado después → no ha pagado (se entregan sumas no objeto de reclamo);
+       si no trae saldos anteriores → pagó (solo quedan los valores en reclamación)
+     · no hay factura posterior → no es posible detectarlo: interruptor en SUMAS */
   function detectaPago(A) {
     A = A || S.A; if (!A || !A.ultimaReclamada || !A.ultimaReclamada.factura || !S.hisfac) return { v: null, por: '' };
     const maxP = A.ultimaReclamada.factura.periodo; const sa = S.hisfac.cliente ? S.hisfac.cliente.saldoActual : (A.cliente && A.cliente.saldoActual);
@@ -1067,22 +1070,15 @@ import { createWordEditor } from '../../services/word-editor';
       if (fm) return { v: false, por: 'la factura de ' + Core.periodoTexto(fm.periodo) + ' trae saldos anteriores o intereses de mora' };
       const posterior = despues.reduce((t, f) => t + (f.total || 0), 0);
       if (sa !== null && sa !== undefined && sa > posterior + 1000) return { v: false, por: 'el saldo actual (' + fmoney(sa) + ') supera lo facturado después de la última factura reclamada (' + fmoney(posterior) + ')' };
-      return { v: true, por: 'las facturas posteriores no traen saldos anteriores ni mora' + (sa ? ' y el saldo actual corresponde a ellas' : '') };
+      return { v: true, por: 'la factura de ' + Core.periodoTexto(despues[0].periodo) + ' no trae saldos anteriores' };
     }
-    if (moraEn(A.ultimaReclamada.factura)) return { v: false, por: 'la factura reclamada ya trae saldos anteriores o intereses de mora' };
-    if (sa > 0) return { v: false, por: 'es la factura actual y la cuenta tiene saldo pendiente de ' + fmoney(sa) };
     return { v: null, por: '' };
   }
+  // interruptor de SUMAS (solo cuando no se pudo detectar el pago): «Sí» incluye las sumas (no pagó) · «No» las omite (pagó)
+  function pagoSelSumas(pi) { if (!pi || pi.v !== null) return 'auto'; const w = V('selSumasInc'); return w === 'si' ? 'no' : w === 'no' ? 'si' : 'auto'; }
   function renderCierreDec() {
     const box = $('cierreDec'); const dec = S.dec; if (!box || !dec) return;
     let h = '<div class="subt" style="margin-top:0">Cierre de la respuesta</div>';
-    if (dec.ajuste !== 'procede' || S.hayRec) {
-      const pi = S.pagoInfo || { v: null, por: '' }; const man = V('selPago') !== 'auto';
-      const res = dec.pagado === true ? 'Ya pagó · «No se adjunta factura con sumas no objeto de reclamo…»' : dec.pagado === false ? 'No ha pagado (mora) · «Se adjunta factura con las sumas que no son objeto de reclamo…»' : 'No se pudo determinar: elija una opción';
-      const hint = !man && pi.v !== null ? 'Detectado: ' + pi.por + '.' : (!man && S.Z && S.Z.r && !S.Z.r.entregaFactura ? 'El total en reclamación supera el saldo: no se adjunta factura.' : (!man ? 'No hay una factura posterior ni saldo de la cuenta para saberlo.' : ''));
-      h += decRow('¿El usuario ya pagó la última factura reclamada?', esc(res), 'selPago', { manual: man, hl: dec.pagoDudoso, hint: esc(hint) });
-    }
-    h += decRow('¿La respuesta lleva valores en reclamación?', S.hayRec ? 'Sí' : 'No · sin párrafo ni cuadro de valores en reclamación' + (V('selHayRec') === 'auto' ? (S.dec.ajuste === 'procede' ? ' (procede ajuste: elija «Sí» si quedan valores en reclamación)' : ' (no hay valores calculados)') : ''), 'selHayRec', { manual: V('selHayRec') !== 'auto' });
     h += decRow('¿Decisión sin recursos?', V('selRecursos') === 'si' ? 'Sí · se quitan el párrafo de recursos y los valores en reclamación' : 'No · la respuesta lleva el párrafo de recursos', 'selRecursos', {});
     setHtml(box, h);
   }
@@ -1245,6 +1241,13 @@ import { createWordEditor } from '../../services/word-editor';
     // sumas
     renderSumas();
   }
+  function sumasIncHtml() {
+    const pi = S.pagoInfo || { v: null, por: '' }; const dec = S.dec || {}; const Z = S.Z;
+    if (dec.ajuste === 'procede' || V('selRecursos') === 'si' || (Z && Z.r && !Z.r.entregaFactura)) return '';
+    if (pi.v !== null) return '<div class="chk"><b>ℹ</b><span>' + (pi.v ? 'El usuario pagó: ' + esc(pi.por) + '. No se entrega factura con sumas no objeto de reclamo; quedan solo los valores en reclamación.' : 'El usuario no ha pagado: ' + esc(pi.por) + '. Se entrega factura con las sumas no objeto de reclamo.') + '</span></div>';
+    const w = V('selSumasInc'); const pl = S.recl.size > 1;
+    return '<div class="sumInc' + (w ? '' : ' pend') + '"><div class="sumIncQ">No fue posible detectar si el usuario realizó pago de ' + (pl ? 'las facturas reclamadas' : 'la factura reclamada') + ', ¿incluyo las sumas no objeto de reclamo?</div>' + segHtml('selSumasInc') + '</div>';
+  }
   function renderSumas() {
     const Z = S.Z; const box = $('sumasBox'); const dec = S.dec;
     if (box && document.activeElement && box.contains(document.activeElement) && document.activeElement.dataset && document.activeElement.dataset.fv) return;
@@ -1254,7 +1257,7 @@ import { createWordEditor } from '../../services/word-editor';
     const r = Z.r; const pm = (n) => Core.fmtDec(n, 1);
     const avisoSel = Z.supuesta ? '<div class="note y">No hay facturas marcadas como reclamadas: se calculó con la factura de ' + esc(Core.periodoTexto(Z.sel[0])) + '. Márquelas en «Facturas reclamadas y párrafos» si son otras.</div>' : '';
     const promFalta = Z.faltan ? '<div class="note y">El R_HISFAC trae ' + (5 - Z.faltan) + ' de los 5 meses anteriores para el promedio. Escriba los kWh que faltan en «Ver promedio…» o descargue un histórico más largo.</div>' : '';
-    let h = avisoSel + promFalta + (dec.cierre === 'procede' ? '<div class="note y">Procede ajuste: estas sumas no se escriben en el Word; se muestran solo como referencia.</div>' : '');
+    let h = avisoSel + promFalta + sumasIncHtml() + (dec.cierre === 'procede' ? '<div class="note y">Procede ajuste: estas sumas no se escriben en el Word; se muestran solo como referencia.</div>' : '');
     const promOpen = S.promOpen === undefined ? !!Z.faltan : S.promOpen;
     h += '<details class="promLink" data-keep="prom"' + (promOpen ? ' open' : '') + '><summary>Ver promedio de los 5 meses anteriores al primer mes reclamado</summary><div class="tbl"><table><thead><tr><th>Mes</th><th>Fuente</th><th>kWh</th></tr></thead><tbody>' + Z.promMeses.map((m) => '<tr><td class="l">' + esc(Core.periodoTexto(m.periodo)) + '</td><td class="l">' + esc(m.fuente) + (m.obs ? ' · <span class="pill rev">Promedio</span>' : '') + '</td><td><input type="text" inputmode="numeric" data-pe="' + m.periodo + '" data-k="pe:' + m.periodo + '" value="' + (m.consumo === null ? '' : m.consumo) + '" placeholder="kWh"></td></tr>').join('') + '</tbody></table></div></details>';
     if (Z.faltan) h += '<div class="chk warn"><b>⚠</b><span>Falta el consumo de ' + Z.faltan + ' mes(es). Cargue el R_ANACOM o escríbalo; mientras tanto se promedia con los meses disponibles.</span></div>';
@@ -1581,7 +1584,7 @@ import { createWordEditor } from '../../services/word-editor';
     if (S.planNotes.indexOf('sin-portada-fisica') >= 0) add('warn', 'Esta plantilla no tiene el encabezado de respuesta (FPSACxxx), por eso no se pudo armar el formato de dirección física. Elija una de las plantillas de la lista o use el formato de correo electrónico.');
     if (S.planNotes.indexOf('fiel') >= 0) add('info', 'Plantilla propia o editada: se usa tal como está guardada. El generador solo llena los campos [CAMPO], aplica el cierre de valores en reclamación y, si corresponde, el párrafo de la factura posterior y la notificación por correo.');
     else if (S.planNotes.indexOf('sin-zona-visita') >= 0) add('info', 'La plantilla no tiene párrafo de visita o de desviación; ese bloque no se inserta.');
-    if (_pd && S.tpl && S.tpl.names.some((n) => /TOTAL_RECLAMACION|VALOR_RECLAMACION_/.test(n))) add('warn', 'No se pudo saber si el usuario ya pagó la última factura reclamada. En «Ajuste y sumas» elija «Sí pagó» o «No ha pagado» para usar el párrafo correcto.');
+    if (_pd && S.tpl && S.tpl.names.some((n) => /TOTAL_RECLAMACION|VALOR_RECLAMACION_/.test(n))) add('warn', 'No fue posible detectar si el usuario pagó ' + (S.recl.size > 1 ? 'las facturas reclamadas' : 'la factura reclamada') + '. En «SUMAS» indique si se incluyen las sumas no objeto de reclamo.');
     if (S.sumasOn && Z && Z.activo) { if (!Z.r.entregaFactura) add('warn', 'El total en reclamación (' + fmoney(Z.r.total) + ') supera el saldo (' + fmoney(Z.saldo) + '): la calculadora indica NO SE ENTREGA FACTURA.'); if (Z.faltan) add('warn', 'Falta el consumo de ' + Z.faltan + ' mes(es) del promedio para las sumas no objeto de reclamo.'); }
     if (A && A.redis) { if (A.redis.coincide === true) add('ok', 'La diferencia de lecturas (' + Core.fmtInt(A.redis.difLecturas) + ' kWh) coincide con la suma facturada (' + Core.fmtInt(A.redis.total) + ' kWh).'); else if (A.redis.coincide === false) add('err', 'La diferencia de lecturas (' + Core.fmtInt(A.redis.difLecturas) + ' kWh) NO coincide con la suma facturada (' + Core.fmtInt(A.redis.total) + ' kWh).'); if (A.par && A.par.supuesto) add('warn', 'No se pudo confirmar cuál periodo fue por promedio (falta R_ANACOM); se asumieron las dos últimas facturas.'); }
     if (A && A.creg && A.creg.facturado !== null && A.creg.facturado !== undefined && A.creg.cobro !== null && A.creg.cobro !== undefined) { if (Math.abs(A.creg.difCobro) <= 10) add('ok', 'El cobro CREG calculado (' + fmoney(A.creg.cobro) + ') reproduce el facturado (' + fmoney(A.creg.facturado) + ').'); else add('warn', 'El cobro CREG calculado (' + fmoney(A.creg.cobro) + ') difiere del facturado (' + fmoney(A.creg.facturado) + ') en ' + fmoney(Math.abs(A.creg.difCobro)) + '.'); }
@@ -1746,7 +1749,7 @@ import { createWordEditor } from '../../services/word-editor';
   function resetCasoNuevo() {
     ['his', 'ana', 'rev', 'rcp', 'hrv'].forEach((id) => clearZone(id, true));
     ['nombre', 'primerNombre', 'correo', 'cuenta', 'proceso', 'salida', 'fechaSalida', 'solicitud', 'metaManual', 'direccion', 'municipioSol', 'deptoSol', 'telefono', 'factorMed', 'saldoOvr', 'r1', 'r2'].forEach((k) => setV(k, ''));
-    setV('fechaSol', '06/11/2026'); ['selVisita', 'selDesv', 'selMotivo', 'selAjuste', 'selPago', 'selHayRec', 'selMenciona'].forEach((k) => { $(k).value = 'auto'; }); $('selRecursos').value = 'no'; $('refSel').value = ''; $('refSel').dataset.sig = '';
+    setV('fechaSol', '06/11/2026'); ['selVisita', 'selDesv', 'selMotivo', 'selAjuste', 'selPago', 'selHayRec', 'selMenciona'].forEach((k) => { $(k).value = 'auto'; }); $('selSumasInc').value = ''; $('selRecursos').value = 'no'; $('refSel').value = ''; $('refSel').dataset.sig = '';
     if ($('autoDist')) $('autoDist').checked = true;
     S.recEd = null; Object.assign(S, { manual: {}, validated: {}, nit: false, recl: new Set(), reclManual: false, detectados: [], edit: {}, promEdit: {}, pctAP: null, pctCT: null, discEdit: {}, discOn: true, subsSumas: '', extras: [], planKey: null, sacRev: null, actaCargada: false, hisfac: null, anacom: null, telefono: '', direccion: '', municipioSol: '', departamento: '', valorReclamado: null, anchors: [], anchorSig: '' });
     $('genInfo').textContent = ''; renderExtras(); emiteCambios();
@@ -1762,7 +1765,7 @@ import { createWordEditor } from '../../services/word-editor';
     if (!confirm('¿Empezar un caso nuevo?\n\nSe limpian los datos, el R_HISFAC, el R_ANACOM, el acta y los párrafos adicionales. El SAC y la firma cargados en Recursos se conservan.')) return;
     Object.keys(zoneEl).filter((id) => id !== 'sac').forEach((id) => clearZone(id, true));
     ['radicado', 'nombre', 'primerNombre', 'correo', 'cuenta', 'proceso', 'salida', 'fechaSalida', 'solicitud', 'metaManual', 'direccion', 'municipioSol', 'deptoSol', 'telefono', 'factorMed', 'saldoOvr'].forEach((k) => setV(k, ''));
-    setV('fechaSol', '06/11/2026'); ['selVisita', 'selDesv', 'selMotivo', 'selAjuste', 'selPago', 'selHayRec', 'selMenciona'].forEach((k) => { $(k).value = 'auto'; }); $('selRecursos').value = 'no'; $('refSel').value = ''; $('refSel').dataset.sig = '';
+    setV('fechaSol', '06/11/2026'); ['selVisita', 'selDesv', 'selMotivo', 'selAjuste', 'selPago', 'selHayRec', 'selMenciona'].forEach((k) => { $(k).value = 'auto'; }); $('selSumasInc').value = ''; $('selRecursos').value = 'no'; $('refSel').value = ''; $('refSel').dataset.sig = '';
     S.recEd = null; Object.assign(S, { manual: {}, validated: {}, nit: false, recl: new Set(), reclManual: false, detectados: [], edit: {}, promEdit: {}, pctAP: null, pctCT: null, discEdit: {}, discOn: true, subsSumas: '', extras: [], planKey: null, sacRev: null, actaCargada: false });
     S.radCaso = ''; S.recEd = null; S.sacRow = null; S.sacRev = null; S.valorReclamado = null; S.sacState = (S.sacIndex && S.sacIndex.size) ? 'loaded' : 'none';
     actualizaSacInfo();

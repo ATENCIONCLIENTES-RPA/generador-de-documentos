@@ -421,3 +421,33 @@ button,input,select,textarea,optgroup{font-family:inherit}
 html[data-ad-fit] #panel-documentos{width:calc(100% / var(--ad-fit,1));height:calc(100% / var(--ad-fit,1));right:auto;bottom:auto;transform-origin:0 0;transform:translateY(10px) scale(var(--ad-fit,1))}
 html[data-ad-fit] #panel-documentos.is-active{transform:scale(var(--ad-fit,1))}
 @media (prefers-reduced-motion:reduce){html[data-ad-fit] #panel-documentos{transform:scale(var(--ad-fit,1))}}
+
+/* ===== v55 · Barra superior compacta en portátiles (pantallas por debajo de 1880 px, ver app/fit-scale.ts) =====
+   Se reduce en proporción la barra de módulos y sus íconos para ganar alto de trabajo. Solo aplica cuando la
+   barra está en una sola línea (ventanas de más de 1180 px); el zoom del navegador sigue funcionando igual. */
+@media (min-width:1181px){
+  html[data-ad-fit]{--bar-h:60px;}
+  html[data-ad-fit] .ad-bar{gap:10px;padding:0 14px 0 10px;}
+  html[data-ad-fit] .ad-nav{height:46px;padding:4px;gap:4px;border-radius:16px;}
+  html[data-ad-fit] .ad-tab{height:36px;gap:8px;padding:0 12px 0 6px;border-radius:12px;}
+  html[data-ad-fit] .ad-idx{width:26px;height:26px;border-radius:9px;font-size:10px;}
+  html[data-ad-fit] .ad-txt b{font-size:12px;}
+  html[data-ad-fit] .ad-txt small{font-size:9.5px;margin-top:2px;}
+  html[data-ad-fit] .ad-dot{width:8px;height:8px;top:-2px;right:-2px;}
+  html[data-ad-fit] .ad-ink{bottom:1px;height:2px;}
+  html[data-ad-fit] .ad-hoy-fecha{font-size:11.5px;}
+  html[data-ad-fit] .ad-hoy-plazo{font-size:10.5px;}
+  html[data-ad-fit] .ad-tools{gap:4px;}
+  html[data-ad-fit] .ad-tool{width:50px;gap:2px;}
+  html[data-ad-fit] .ad-tool::after{bottom:-4px;width:4px;height:4px;}
+  html[data-ad-fit] .ad-tile{zoom:.68;}
+  html[data-ad-fit] .ad-tool:hover .ad-tile{transform:translateY(-3px) scale(1.06);}
+  html[data-ad-fit] .ad-tool-lb{font-size:9px;}
+  html[data-ad-fit] .ad-tip{top:calc(100% + 8px);}
+  html[data-ad-fit] .ad-theme{zoom:.82;}
+  html[data-ad-fit] .ad-sep{height:22px;}
+  html[data-ad-fit] .ad-brand{gap:8px;padding:4px 2px 4px 6px;}
+  html[data-ad-fit] .ad-mark{width:32px;height:32px;}
+  html[data-ad-fit] .ad-brand-k{font-size:8.5px;letter-spacing:1.8px;}
+  html[data-ad-fit] .ad-brand-n{font-size:14px;margin-top:2px;}
+}

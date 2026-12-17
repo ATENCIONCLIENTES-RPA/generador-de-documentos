@@ -886,3 +886,7 @@ html[data-theme="dark"] .facPop.fpGrid thead th{background:#26313f}
 html[data-theme="dark"] .facPop.fpGrid thead th span{color:#9aa6b6}
 html[data-theme="dark"] .facPop.fpGrid tfoot tr.sub td{background:#212b38}
 html[data-theme="dark"] .facPop.fpGrid tfoot tr.tot td{background:#2b3a4e}
+/* v54 · interruptor de SUMAS cuando no se puede detectar el pago de las facturas reclamadas */
+.sumInc{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;margin:0 0 10px;padding:10px 12px;border:1px solid var(--line,#d6deea);border-left:4px solid var(--b1,#1f5fbf);border-radius:10px;background:var(--card)}
+.sumInc.pend{border-left-color:#e0a100;background:rgba(255,200,0,.10)}
+.sumIncQ{flex:1 1 260px;font-size:13px;font-weight:600;color:var(--tx);line-height:1.35}

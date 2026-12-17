@@ -853,6 +853,7 @@ const Core = (function () {
     const perR = rc.map((c) => (c.factura ? c.factura.periodo : null)).filter(Boolean);
     if (perR.length) {
       set('FACTURAS_RECLAMADAS_TEXTO', facturasTexto(perR)); set('MESES_RECLAMADOS_TEXTO', mesesTexto(perR));
+      set('INTRO_ANALISIS_FACTURAS', introAnalisis(perR));
       const nR = new Set(perR).size;
       set('FRASE_PERIODOS_ANALIZADOS', nR === 1 ? 'se analiza el periodo facturado objeto de reclamación, correspondiente a ' + mesesTexto(perR) : 'se analizan los ' + (NUM_PAL[nR] || nR) + ' periodos facturados objeto de reclamación, correspondientes a ' + mesesTexto(perR));
     }
@@ -1664,6 +1665,12 @@ const Core = (function () {
     if (txt.length === 2) return txt.join(', ');
     return txt.slice(0, -1).join(', ') + ' y ' + txt[txt.length - 1];
   }
+  // descripción antes del cuadro de facturas reclamadas (según cuántas se analizan)
+  function introAnalisis(periodos) {
+    const n = new Set(periodos).size; if (!n) return null;
+    if (n === 5) return 'De acuerdo con lo manifestado y en cuanto a los valores liquidados, ESSA se permite informar que, de conformidad con el artículo 154 de la Ley 142 de 1994, se analizan los cinco últimos periodos facturados, correspondientes a ' + mesesTexto(periodos) + ':';
+    return 'De acuerdo con lo manifestado, se procede a analizar ' + facturasTexto(periodos) + ' de la siguiente manera:';
+  }
   function facturasTexto(periodos) { const n = new Set(periodos).size; return (n === 1 ? 'la factura de ' : 'las facturas de ') + mesesTexto(periodos); }
   function textoPosterior(A) {
     const ps = ((A && A.posteriores) || []).map((c) => c.factura.periodo); if (!ps.length) return null;
@@ -2051,6 +2058,17 @@ const Core = (function () {
       if (plan.sinRecursos) esDecir().forEach(removeWithBlank);
       else if (plan.sinSumas) { byTag(body, 'p').forEach((p) => textSub(p, /[;,]?\s*acreditando el pago de las sumas no objeto de reclamo/, '')); esDecir().forEach(removeWithBlank); }
       if (plan.ajusteProcede) bodyPs().filter((n) => /^Entendemos su inconformidad/.test(txt(n)) && /no es procedente/.test(txt(n))).forEach(removeWithBlank);
+    }
+    // 3a-bis) v54 · descripción antes del cuadro de facturas reclamadas: se arma con las facturas seleccionadas
+    //   1 a 4 facturas → «De acuerdo con lo manifestado, se procede a analizar la(s) factura(s) de … de la siguiente manera:»
+    //   5 periodos     → «De acuerdo con lo manifestado y en cuanto a los valores liquidados, … artículo 154 …»
+    if (!plan.exportar) {
+      const INTRO_RE = [
+        /^\s*De acuerdo con lo manifestado,?\s+se procede a analizar\b.*:\s*$/,
+        /^\s*Teniendo en cuenta su reclamaci[oó]n,?\s+se procede a analizar\b.*:\s*$/,
+        /^\s*(De acuerdo con lo manifestado y )?[Ee]n cuanto a los valores liquidados,?\s+ESSA se permite informar que,?\s+de (acuerdo|conformidad) con el art[ií]culo 154\b.*se analizan\b.*periodos facturados.*:\s*$/
+      ];
+      byTag(body, 'p').forEach((p) => { const { text } = paraSegs(p); if (text.length < 400 && INTRO_RE.some((r) => r.test(text))) replaceSpan(p, 0, text.length, '[INTRO_ANALISIS_FACTURAS]', false); });
     }
     // 3b) textos que antes listaban números de factura: ahora los meses (con años) de las facturas reclamadas
     const SUBST = [

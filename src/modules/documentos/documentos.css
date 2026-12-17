@@ -1386,3 +1386,18 @@ html:not([data-gen-mode="reclamo"]) .gen-param-title{display:none}
 .modo-gen-wrap .rev-bar-btn{grid-row:1}
 @media (max-width:1500px){.gen-param-title{margin-left:10px;font-size:18px}}
 @media (max-width:760px){.gen-param-title{margin-left:0;font-size:15px}}
+
+/* ===== v55 · «Información del solicitante»: el título queda en una franja delgada (sin línea divisoria)
+   y los campos suben, para ganar alto de trabajo en portátiles ===== */
+#panelSolicitante .panel-head{min-height:0;padding:5px 14px 0;border-bottom:0;}
+#panelSolicitante .panel-head-left{gap:7px;}
+#panelSolicitante .panel-head-left .ic{width:22px;height:22px;border-radius:7px;}
+#panelSolicitante .panel-head-left .ic svg{width:13px;height:13px;}
+#panelSolicitante .flow-step{min-width:18px;height:18px;padding:0 5px;font-size:9.5px;}
+#panelSolicitante .panel-title{font-size:12.5px;}
+#panelSolicitante .panel-sub{font-size:10.5px;}
+#panelSolicitante .completion{transform:scale(.9);transform-origin:right center;}
+#panelSolicitante .chev{width:16px;height:16px;}
+#panelSolicitante .panel-body{padding:4px 14px 8px;}
+#panelSolicitante.collapsed .panel-head{padding-bottom:5px;}
+.solicitante-bar-wrap{padding-top:8px;}
