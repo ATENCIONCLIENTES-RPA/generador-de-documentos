@@ -281,6 +281,23 @@ html[data-theme="dark"] .vcWrap .dupBtnSol b{box-shadow:0 0 0 1.5px #172131}
 .vc-aviso{position:fixed;bottom:22px;left:50%;transform:translate(-50%,10px);background:#1e293b;color:#fff;font:13px "Segoe UI",system-ui,sans-serif;padding:10px 16px;border-radius:9px;box-shadow:0 6px 18px rgba(0,0,0,.25);z-index:9900;opacity:0;transition:.25s;pointer-events:none}
 .vc-aviso.ver{opacity:1;transform:translate(-50%,0)}.vc-aviso b{color:#fde68a}
 @media (prefers-reduced-motion:reduce){.vc-buzon,.vcWrap .dupBtnSol{transition:none}}
+/* v58 · «¿Cómo funciona?» junto a la etiqueta Correo */
+.vc-como{margin-left:auto;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;line-height:1;text-transform:none;letter-spacing:0;font-weight:600;font-size:9.5px;color:#5B6B7F;cursor:pointer;user-select:none}
+.vc-como:hover{color:#2563eb}
+.vc-como button{width:14px;height:14px;border-radius:50%;padding:0;border:1.3px solid currentColor;background:transparent;color:inherit;font:800 9px/1 "Segoe UI",system-ui,sans-serif;display:grid;place-items:center;cursor:pointer}
+.vc-como button:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(37,99,235,.3)}
+.vc-ayuda{position:fixed;z-index:9800;width:300px;max-width:calc(100vw - 16px);background:#fff;color:#1e293b;border:1px solid #DCE5F0;border-radius:12px;
+  box-shadow:0 14px 34px -10px rgba(23,43,99,.35);padding:12px 14px 12px;font:12px/1.45 "Segoe UI",system-ui,sans-serif;display:none}
+.vc-ayuda.ver{display:block}
+.vc-ayuda h4{margin:0 0 8px;font-size:12.5px;display:flex;align-items:center;justify-content:space-between}
+.vc-ayuda h4 button{border:0;background:none;font-size:16px;line-height:1;color:#6B7A90;cursor:pointer;padding:0 4px;border-radius:6px}
+.vc-ayuda h4 button:hover{background:#FDECEE;color:#C21F2F}
+.vc-ayuda ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.vc-ayuda li{display:flex;gap:8px;align-items:flex-start}
+.vc-ayuda .n{flex:none;width:18px;height:18px;border-radius:50%;background:#EAF1FB;color:#1664B0;font-weight:800;font-size:10.5px;display:grid;place-items:center;margin-top:1px}
+.vc-ayuda .pt{display:inline-block;width:9px;height:9px;border-radius:50%;background:#16a34a;vertical-align:middle}
+html[data-theme="dark"] .vc-ayuda{background:#172131;border-color:#2C3A4F;color:#E6EDF6}
+html[data-theme="dark"] .vc-ayuda .n{background:#1E2938;color:#8AB4F8}
 `;
 function inyectaCss(){ if(document.getElementById('vcCss')) return; const st=document.createElement('style'); st.id='vcCss'; st.textContent=CSS; document.head.appendChild(st); }
 const escH=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -312,6 +329,27 @@ function montar(campo){
   ctl.innerHTML='<span class="vc-badge" role="img"></span><button type="button" class="vc-buzon" disabled aria-label="Verificar buzón">'+
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/><path d="M16 3h5v5M21 3l-6 6" stroke-width="1.8"/></svg></button>';
   host.appendChild(ctl);
+  /* v58 · ayuda breve «¿Cómo funciona?» en la etiqueta del campo */
+  const etiqueta=campo.closest('.field')&&campo.closest('.field').querySelector('label');
+  if(etiqueta&&!etiqueta.querySelector('.vc-como')){
+    const como=document.createElement('span'); como.className='vc-como';
+    como.innerHTML='¿Cómo funciona? <button type="button" aria-label="¿Cómo funciona la verificación del correo?" aria-expanded="false">?</button>';
+    etiqueta.appendChild(como);
+    const ay=document.createElement('div'); ay.className='vc-ayuda'; ay.setAttribute('role','dialog'); ay.setAttribute('aria-label','Cómo funciona la verificación del correo');
+    ay.innerHTML='<h4>¿Cómo se verifica el correo? <button type="button" aria-label="Cerrar">×</button></h4><ol>'+
+      '<li><span class="n">1</span><span><b>El punto</b> <span class="pt"></span> solo revisa que el correo <b>esté bien escrito</b>. No confirma que el buzón exista.</span></li>'+
+      '<li><span class="n">2</span><span><b>El botón del sobre</b> copia el correo y abre una página externa. Pégalo allí con <b>Ctrl+V</b> para confirmar que el buzón <b>existe y recibe mensajes</b>.</span></li></ol>';
+    document.body.appendChild(ay);
+    const btnC=como.querySelector('button');
+    const cerrar=()=>{ay.classList.remove('ver');btnC.setAttribute('aria-expanded','false');};
+    const abrir=()=>{ay.classList.add('ver');btnC.setAttribute('aria-expanded','true');const r=como.getBoundingClientRect(),w=ay.offsetWidth;
+      ay.style.left=Math.max(8,Math.min(r.right-w,innerWidth-w-8))+'px'; ay.style.top=(r.bottom+6)+'px';};
+    como.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();ay.classList.contains('ver')?cerrar():abrir();});
+    ay.querySelector('h4 button').addEventListener('click',cerrar);
+    document.addEventListener('mousedown',e=>{if(ay.classList.contains('ver')&&!ay.contains(e.target)&&!como.contains(e.target))cerrar();});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')cerrar();});
+    window.addEventListener('scroll',cerrar,true); window.addEventListener('resize',cerrar);
+  }
   const badge=ctl.querySelector('.vc-badge'), boton=ctl.querySelector('.vc-buzon');
   const tip=document.createElement('div'); tip.className='vc-tip'; tip.setAttribute('role','tooltip'); document.body.appendChild(tip);
   let aviso=document.querySelector('.vc-aviso'); if(!aviso){ aviso=document.createElement('div'); aviso.className='vc-aviso'; aviso.setAttribute('role','status'); document.body.appendChild(aviso); }

@@ -87,6 +87,7 @@ function ensureIndex(onProgress){
   })();
   return st.promise;
 }
+let ai=-1;
 function renderRecords(){
   const count=document.getElementById('recordCount');if(count)count.textContent=registros.length.toLocaleString('es-CO');
   const q=searchInput.value.trim().toLocaleLowerCase('es-CO');
@@ -96,6 +97,7 @@ function renderRecords(){
   }
   const hits=[];for(let i=0;i<registros.length&&hits.length<MAX_RECORD_RESULTS;i++)if(!q||recordSearchText(registros[i]).includes(q))hits.push(i);
   if(!hits.length){recordList.innerHTML=`<div class="empty-state"><span class="es-ic">${DOC}</span><b>Sin resultados</b><span>Revisa el radicado, la cuenta, el proceso, el tipo de proceso o el solicitante.</span></div>`;return;}
+  ai=-1;
   recordList.innerHTML=hits.map(i=>{const d=recordDisplay(registros[i]);
     const nombre=d.nombre||'Sin nombre disponible';
     const resto=[(d.rad||'Sin radicado')+','];
@@ -113,11 +115,10 @@ searchInput.addEventListener('focus',openDD);
 let _renderRecDeb=0;
 searchInput.addEventListener('input',()=>{clearTimeout(_renderRecDeb);_renderRecDeb=setTimeout(renderRecords,120);});
 document.getElementById('filterToggle').addEventListener('click',()=>{openDD();searchInput.focus();});
-if(btnCambiar)btnCambiar.addEventListener('click',()=>{openDD();searchInput.focus();searchInput.select();});
+if(btnCambiar)btnCambiar.addEventListener('click',()=>{if(document.documentElement.dataset.genMode==='reclamo'&&searchInput.value.trim()){searchInput.focus();searchInput.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));if(dd.classList.contains('open'))return;}openDD();searchInput.focus();searchInput.select();});
 document.addEventListener('click',e=>{if(!e.target.closest('.search-field,.filter-toggle,.btn-cambiar'))closeDD();});
 recordList.addEventListener('click',e=>{const it=e.target.closest('.record-item');if(!it)return;const r=registros[Number(it.dataset.i)];if(!r)return;closeDD();});
-let ai=-1;
-searchInput.addEventListener('keydown',e=>{const items=[...recordList.querySelectorAll('.record-item')];if(e.key==='ArrowDown'){e.preventDefault();ai=Math.min(ai+1,items.length-1);}else if(e.key==='ArrowUp'){e.preventDefault();ai=Math.max(ai-1,0);}else if(e.key==='Enter'){e.preventDefault();items[ai]&&items[ai].click();return;}else return;items.forEach(i=>i.classList.remove('active'));items[ai]&&items[ai].classList.add('active');items[ai]&&items[ai].scrollIntoView({block:'nearest'});});
+searchInput.addEventListener('keydown',e=>{const items=[...recordList.querySelectorAll('.record-item')];if(e.key==='ArrowDown'){e.preventDefault();ai=Math.min(ai+1,items.length-1);}else if(e.key==='ArrowUp'){e.preventDefault();ai=Math.max(ai-1,0);}else if(e.key==='Enter'){e.preventDefault();/* v58 · Enter sin flecha: elige el resultado que coincide con lo escrito o, si hay uno solo, ese */const qd=searchInput.value.replace(/\D/g,'');const it=items[ai]||(qd.length>=8&&items.find(x=>(x.textContent||'').replace(/\D/g,' ').split(' ').includes(qd)))||(items.length===1?items[0]:null);if(it)it.click();else if(items.length){ai=0;items.forEach(i=>i.classList.remove('active'));items[0].classList.add('active');}return;}else return;items.forEach(i=>i.classList.remove('active'));items[ai]&&items[ai].classList.add('active');items[ai]&&items[ai].scrollIntoView({block:'nearest'});});
 renderRecords();
 
 document.querySelectorAll('[data-toggle]').forEach(h=>h.addEventListener('click',()=>document.getElementById(h.dataset.toggle).classList.toggle('collapsed')));
@@ -1533,17 +1534,29 @@ function formatoTitulo(v){
     try{const repo=window.AD&&(AD.data||AD.backup);const raw=repo?repo.getItem('essa_dup_rad'):localStorage.getItem('essa_dup_rad');
       const o=JSON.parse(raw||'null');return (o&&o.m&&Array.isArray(o.m[rad]))?o.m[rad]:[];}catch(e){return [];}
   }
-  const dupRadActual=()=>dDig(activeRecord?sacValue(activeRecord,['RADICADO_ENTRADA']):'');
+  /* v58 · en Reclamos el mismo botón «+» trabaja con el radicado escrito en la barra: los duplicados del Cuadro de
+     Mando llegan como sugerencia y el analista elige cuáles agregar; los elegidos se envían al panel de reclamos. */
+  const esRc=()=>document.documentElement.dataset.genMode==='reclamo';
+  const radBar=()=>dDig((document.querySelector('#panelSolicitante input[data-k="radicado_entrada"]') as HTMLInputElement|null)?.value);
+  const dupIncl=d=>!esRc()||!!d.on;
+  const dmy=d=>d?String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear():'';
+  const dupRadActual=()=>esRc()?radBar():dDig(activeRecord?sacValue(activeRecord,['RADICADO_ENTRADA']):'');
+  const dupMemKey=rad=>(esRc()?'rc:':'')+rad;
   const isoDate=d=>d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):'';
   function dupLoad(){
     const rad=dupRadActual();
-    if(!rad){DUPS=[];dupPaint();return;}
-    if(DUP_MEM.has(rad)){DUPS=DUP_MEM.get(rad);dupPaint();return;}
-    const ix=merIndex();
-    DUPS=[...new Set(dupsPublicados(rad).map(dDig))].filter(x=>x&&x!==rad).map(x=>({r:x,f:ix.get(x)||null,auto:true}));
-    DUP_MEM.set(rad,DUPS);dupPaint();
+    if(!rad||(esRc()&&rad.length<8)){DUPS=[];dupPaint();dupEnvia();return;}
+    if(DUP_MEM.has(dupMemKey(rad))){DUPS=DUP_MEM.get(dupMemKey(rad));dupPaint();dupEnvia();return;}
+    const ix=merIndex(),rc=esRc();
+    DUPS=[...new Set(dupsPublicados(rad).map(dDig))].filter(x=>x&&x!==rad).map(x=>rc?{r:x,f:ix.get(x)||null,auto:true,on:false}:{r:x,f:ix.get(x)||null,auto:true});
+    DUP_MEM.set(dupMemKey(rad),DUPS);dupPaint();dupEnvia();
   }
-  function dupCambio(){const rad=dupRadActual();if(rad)DUP_MEM.set(rad,DUPS);dupPaint();invalidateGenerated(true);}
+  function dupEnvia(){
+    if(!esRc())return;
+    const rad=dupRadActual();
+    postToPanel({type:'ad:reclamo:dups',radicado:rad,dups:DUPS.filter(dupIncl).map(d=>({r:d.r,f:dmy(d.f)}))});
+  }
+  function dupCambio(){const rad=dupRadActual();if(rad)DUP_MEM.set(dupMemKey(rad),DUPS);dupPaint();if(esRc())dupEnvia();else invalidateGenerated(true);}
   const dupStyle=document.createElement('style');
   dupStyle.textContent=
     '#panelSolicitante .field.dupHost{position:relative}'+
@@ -1577,7 +1590,15 @@ function formatoTitulo(v){
     'html[data-theme="dark"] .dupPop .dpAdd{border-color:#2C3A4F}'+
     '.dupPop .dpAdd input{flex:1;font:inherit;padding:7px 10px;border:1px solid #CFDAE8;border-radius:9px}'+
     '.dupPop .dpAdd button{border:0;border-radius:9px;padding:0 14px;background:#1664B0;color:#fff;font-weight:700;cursor:pointer}'+
-    '.dupPop .dpMsg{padding:0 12px 10px;font-size:11px;color:#C21F2F;min-height:0}';
+    '.dupPop .dpMsg{padding:0 12px 10px;font-size:11px;color:#C21F2F;min-height:0}'+
+    '.dupPop li.off{background:transparent;border-style:dashed}.dupPop li.off .dpR{color:#5B6B7F}'+
+    '.dupPop .dpMasTxt{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:5px;border:1.3px solid #A9C2F5;color:#2563eb;font-weight:800;font-size:11px;line-height:1;vertical-align:-3px}'+
+    '.dupPop .dpTag.sug{background:#F1F4F9;color:#5B6B7F}'+
+    '.dupPop .dpMas{width:24px;height:24px;flex:none;border-radius:8px;border:1.5px solid #A9C2F5;background:linear-gradient(180deg,#fff,#F1F5FF);color:#2563eb;font:800 16px/1 inherit;cursor:pointer;display:grid;place-items:center;padding:0}'+
+    '.dupPop .dpMas:hover{border-color:#5B8DEF;background:#E6EEFF}'+
+    'html[data-theme="dark"] .dupPop .dpMas{background:#1E2A3D;border-color:#3B5B95;color:#8DB4FF}'+
+    '.vcWrap .dupBtnSol.sugiere:not(.tiene){border-color:#5B8DEF;animation:dupSug 1.8s ease-in-out 3}'+
+    '@keyframes dupSug{0%,100%{box-shadow:inset 0 0 0 1.5px #fff,0 0 0 0 rgba(37,99,235,.35)}50%{box-shadow:inset 0 0 0 1.5px #fff,0 0 0 5px rgba(37,99,235,0)}}';
   document.head.appendChild(dupStyle);
   const radIn=document.querySelector('#panelSolicitante .field input[data-k="radicado_entrada"]');
   const radField=radIn&&(radIn.closest('.field')||radIn.parentElement);
@@ -1601,11 +1622,13 @@ function formatoTitulo(v){
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&dupPop)dupCerrar();});
   function dupPaint(){
     if(dupBtn){
-      const n=DUPS.length;dupBtn.hidden=!activeRecord;dupBtn.classList.toggle('tiene',n>0);
+      const n=DUPS.filter(dupIncl).length,sug=esRc()?DUPS.length-n:0;dupBtn.hidden=esRc()?radBar().length<8:!activeRecord;dupBtn.classList.toggle('tiene',n>0);dupBtn.classList.toggle('sugiere',sug>0);
       dupBtn.innerHTML='Duplicados'+(n?' <b><span>'+n+'</span></b>':' +');
+      dupBtn.title=esRc()?(sug?sug+(sug===1?' posible duplicado detectado':' posibles duplicados detectados')+' por el Cuadro de Mando. Pulsa para revisarlos y agregarlos.':'Radicados duplicados que se agregan a la respuesta del reclamo'):'Radicados duplicados que se agregan al asunto del documento';
     }
     if(!dupPop)return;
     const esc2=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    if(esRc()){dupPaintRc(esc2);return;}
     dupPop.innerHTML='<div class="dpH"><div><b>Radicados en el asunto</b><small>Cada uno se agrega como «Respuesta al radicado No. … del …» con su fecha de radicación en Mercurio.</small></div>'+
       '<button type="button" class="dpX" aria-label="Cerrar">×</button></div>'+
       '<ul>'+(DUPS.length?DUPS.map((d,i)=>'<li class="'+(d.f?'':'sinF')+'"><span class="dpR">'+esc2(d.r)+'</span>'+
@@ -1625,6 +1648,35 @@ function formatoTitulo(v){
       if(v===rad){msg.textContent='Ese es el radicado principal del trámite.';inp.select();return;}
       if(DUPS.some(x=>x.r===v)){msg.textContent='Ese radicado ya está en la lista.';inp.select();return;}
       DUPS=DUPS.concat({r:v,f:merIndex().get(v)||null,auto:false});dupCambio();
+      const ni=dupPop&&dupPop.querySelector('.dpAdd input');if(ni)ni.focus();
+    };
+    dupPop.querySelector('.dpAdd button').onclick=agregar;
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();agregar();}});
+  }
+  function dupPaintRc(esc2){
+    const tagOf=d=>!d.on?['sug','SUGERIDO']:d.auto?['','DETECTADO']:['man','AGREGADO'];
+    dupPop.innerHTML='<div class="dpH"><div><b>Radicados duplicados del reclamo</b><small>Los detectados por el Cuadro de Mando aparecen como sugerencia: pulsa <span class="dpMasTxt">+</span> en los que quieras incluir. Se agregan en «Radicado No.», «Respuesta al radicado No.» y en la línea del correo, con su fecha de radicación.</small></div>'+
+      '<button type="button" class="dpX" aria-label="Cerrar">×</button></div>'+
+      '<ul>'+(DUPS.length?DUPS.map((d,i)=>{const t=tagOf(d);return '<li class="'+(d.on?'on':'off')+(d.on&&!d.f?' sinF':'')+'"><span class="dpR">'+esc2(d.r)+'</span>'+
+        '<span class="dpF">'+(d.f?esc2(longDateEs(d.f)):'Sin fecha en Mercurio: <input type="date" data-df="'+i+'" aria-label="Fecha de radicación del radicado '+esc2(d.r)+'">')+'</span>'+
+        '<span class="dpTag '+t[0]+'">'+t[1]+'</span>'+
+        (d.on?'<button type="button" class="dpQ" data-dq="'+i+'" title="Quitar de la respuesta" aria-label="Quitar el radicado '+esc2(d.r)+'">×</button>'
+          :'<button type="button" class="dpMas" data-da="'+i+'" title="Agregar a la respuesta" aria-label="Agregar el radicado '+esc2(d.r)+'">+</button>')+'</li>';}).join('')
+        :'<li class="dpVacio">El Cuadro de Mando no detectó duplicados para este radicado.</li>')+'</ul>'+
+      '<div class="dpAdd"><input type="text" inputmode="numeric" placeholder="Pega un número de radicado" aria-label="Número de radicado a agregar"><button type="button">Agregar</button></div>'+
+      '<div class="dpMsg" role="status"></div>';
+    dupPop.querySelector('.dpX').onclick=dupCerrar;
+    dupPop.querySelectorAll('[data-da]').forEach(b=>b.onclick=()=>{DUPS=DUPS.map((x,i)=>i===+b.dataset.da?{...x,on:true}:x);dupCambio();});
+    dupPop.querySelectorAll('[data-dq]').forEach(b=>b.onclick=()=>{const i=+b.dataset.dq,d=DUPS[i];DUPS=d&&d.auto?DUPS.map((x,j)=>j===i?{...x,on:false}:x):DUPS.filter((_,j)=>j!==i);dupCambio();});
+    dupPop.querySelectorAll('[data-df]').forEach(inp=>inp.onchange=()=>{const d=fechaMer(inp.value);if(!d)return;DUPS=DUPS.map((x,i)=>i===+inp.dataset.df?{...x,f:d}:x);dupCambio();});
+    const inp=dupPop.querySelector('.dpAdd input'),msg=dupPop.querySelector('.dpMsg');
+    const agregar=()=>{
+      const v=dDig(inp.value),rad=dupRadActual();
+      if(v.length<8){msg.textContent='Escribe un número de radicado válido.';inp.focus();return;}
+      if(v===rad){msg.textContent='Ese es el radicado principal del trámite.';inp.select();return;}
+      const ya=DUPS.findIndex(x=>x.r===v);
+      if(ya>=0){if(DUPS[ya].on){msg.textContent='Ese radicado ya está en la respuesta.';inp.select();return;}DUPS=DUPS.map((x,i)=>i===ya?{...x,on:true}:x);dupCambio();return;}
+      DUPS=DUPS.concat({r:v,f:merIndex().get(v)||null,auto:false,on:true});dupCambio();
       const ni=dupPop&&dupPop.querySelector('.dpAdd input');if(ni)ni.focus();
     };
     dupPop.querySelector('.dpAdd button').onclick=agregar;
@@ -1722,6 +1774,7 @@ function formatoTitulo(v){
   let genMode:GenMode='peticion';
   let frameReady=false,aplicandoDesdePanel=false,barTimer=0;
   let pendingReclamoValues:{type:'ad:reclamo:values';values:ReclamoValues}|null=null;
+  let pendingDupsMsg:any=null;
   let pendingPanelMsg:{type:'ad:reclamo:search';radicado:string}|{type:'ad:reclamo:generate'}|{type:'ad:reclamo:crea'}|{type:'ad:reclamo:rev-toggle'}|null=null;
   const barInputs=()=>Array.from(document.querySelectorAll<HTMLInputElement>('#panelSolicitante input[data-k]'));
   const readBar=():Record<string,string>=>Object.fromEntries(barInputs().map(i=>[i.dataset.k!,i.value]));
@@ -1729,8 +1782,9 @@ function formatoTitulo(v){
   const reclamoValues=():ReclamoValues=>{const b=readBar();return Object.fromEntries(RECLAMO_KEYS.map(k=>[k,b[k]??''])) as ReclamoValues;};
   const reclamoFrame=()=>document.getElementById('reclamoFrame') as HTMLIFrameElement|null;
   function ensureReclamoFrame():void{const f=reclamoFrame();if(f&&f.getAttribute('src')==='about:blank'&&f.dataset.src)f.src=f.dataset.src;}
-  function postToPanel(msg:{type:'ad:reclamo:values';values:ReclamoValues}|{type:'ad:reclamo:search';radicado:string}|{type:'ad:reclamo:generate'}|{type:'ad:reclamo:crea'}|{type:'ad:reclamo:rev-toggle'}):void{
-    if(!frameReady){if(msg.type==='ad:reclamo:values')pendingReclamoValues=msg;else pendingPanelMsg=msg;return;}
+  function postToPanel(msg:{type:'ad:reclamo:values';values:ReclamoValues}|{type:'ad:reclamo:search';radicado:string}|{type:'ad:reclamo:generate'}|{type:'ad:reclamo:crea'}|{type:'ad:reclamo:rev-toggle'}|{type:'ad:reclamo:dups';radicado:string;dups:{r:string;f:string}[]}):void{
+    if(msg.type==='ad:reclamo:dups'){if(!frameReady){pendingDupsMsg=msg;return;}}
+    else if(!frameReady){if(msg.type==='ad:reclamo:values')pendingReclamoValues=msg;else pendingPanelMsg=msg;return;}
     const f=reclamoFrame();try{f&&f.contentWindow&&f.contentWindow.postMessage(msg,location.origin);}catch(e){}
   }
   function setGenMode(next:GenMode,persist=true):void{
@@ -1748,7 +1802,7 @@ function formatoTitulo(v){
     document.querySelectorAll<HTMLButtonElement>('.modo-gen [data-modo]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.modo===next)));
     const wrap=document.getElementById('reclamoWrap');if(wrap)wrap.hidden=next!=='reclamo';
     if(persist)try{sessionStorage.setItem(GEN_MODE_KEY,next);}catch(e){}
-    dupCerrar();
+    dupCerrar();dupLoad();
     const first=barInputs()[0];if(first)first.dispatchEvent(new Event('input',{bubbles:true}));
     if(next==='reclamo'){ensureReclamoFrame();postToPanel({type:'ad:reclamo:values',values:reclamoValues()});
       bg.disabled=false;bg.classList.remove('locked','done');bg.title='Generar la respuesta del reclamo en Word';downloadBtn.hidden=true;}
@@ -1765,6 +1819,7 @@ function formatoTitulo(v){
       if(genMode==='reclamo')postToPanel(pendingReclamoValues??{type:'ad:reclamo:values',values:reclamoValues()});
       pendingReclamoValues=null;
       if(pendingPanelMsg&&genMode==='reclamo'){const m=pendingPanelMsg;pendingPanelMsg=null;postToPanel(m);}
+      if(pendingDupsMsg){const m=pendingDupsMsg;pendingDupsMsg=null;postToPanel(m);}
     }else if(d.type==='ad:reclamo:changed'){
       const values=d.values||{};
       genSnapshots.reclamo={...genSnapshots.reclamo,...values};
@@ -1773,7 +1828,10 @@ function formatoTitulo(v){
         try{for(const input of barInputs()){const k=input.dataset.k!;if(Object.prototype.hasOwnProperty.call(values,k))input.value=values[k]??'';}
           const first=barInputs()[0];if(first)first.dispatchEvent(new Event('input',{bubbles:true}));}
         finally{aplicandoDesdePanel=false;}
+        dupLoad();
       }
+    }else if(d.type==='ad:reclamo:gen-state'){
+      animaGenRc(String(d.state||''));
     }else if(d.type==='ad:reclamo:focus-radicado'){
       const r=document.querySelector<HTMLInputElement>('#panelSolicitante input[data-k="radicado_entrada"]');if(r){r.focus();r.select();}
     }else if(d.type==='ad:reclamo:rev'){
@@ -1784,12 +1842,23 @@ function formatoTitulo(v){
       if(r){const f=r.closest('.field');if(f){f.classList.remove('sacudir');void (f as HTMLElement).offsetWidth;f.classList.add('sacudir');}r.focus();}
     }
   });
+  /* v58 · misma animación de «Generar documento» que en Peticiones (anillo mientras se arma el Word, chulo y confeti al descargar) */
+  let genRcTimer=0;
+  function animaGenRc(state:string):void{
+    const txt=bg.querySelector('.bg-txt') as HTMLElement|null;
+    const setTxt=(v:string)=>{bg.classList.add('swap');setTimeout(()=>{if(txt)txt.textContent=v;bg.classList.remove('swap');},120);};
+    clearTimeout(genRcTimer);
+    if(state==='start'){bg.classList.remove('done');bg.classList.add('loading');setTxt('Generando…');genRcTimer=window.setTimeout(()=>{bg.classList.remove('loading');setTxt('Generar documento');},60000);}
+    else if(state==='ok'){bg.classList.remove('loading');bg.classList.add('done');setTxt('Documento descargado');(window as any).celebrate&&(window as any).celebrate();
+      genRcTimer=window.setTimeout(()=>{bg.classList.remove('done');setTxt('Generar documento');},1700);}
+    else{bg.classList.remove('loading','done');setTxt('Generar documento');}
+  }
   const barPanel=document.getElementById('panelSolicitante');
   if(barPanel){
     barPanel.addEventListener('input',()=>{
       if(genMode!=='reclamo'||aplicandoDesdePanel)return;
       clearTimeout(barTimer);
-      barTimer=window.setTimeout(()=>{genSnapshots.reclamo=readBar();postToPanel({type:'ad:reclamo:values',values:reclamoValues()});},150);
+      barTimer=window.setTimeout(()=>{genSnapshots.reclamo=readBar();postToPanel({type:'ad:reclamo:values',values:reclamoValues()});dupLoad();},150);
     });
     barPanel.addEventListener('keydown',e=>{
       const t=e.target as HTMLInputElement|null;
@@ -1797,6 +1866,7 @@ function formatoTitulo(v){
       e.preventDefault();clearTimeout(barTimer);
       postToPanel({type:'ad:reclamo:values',values:reclamoValues()});
       postToPanel({type:'ad:reclamo:search',radicado:t.value});
+      dupLoad();
     });
   }
   /* En Reclamos, el «Filtro general» y «Generar documento» trabajan para el panel de reclamos. */
@@ -1815,6 +1885,7 @@ function formatoTitulo(v){
       ensureReclamoFrame();
       postToPanel({type:'ad:reclamo:values',values:reclamoValues()});
       postToPanel({type:'ad:reclamo:search',radicado:rad});
+      dupLoad();
       return;
     }
     if(t.closest('#btnGenerar')){e.preventDefault();e.stopImmediatePropagation();ensureReclamoFrame();postToPanel({type:'ad:reclamo:generate'});return;}

@@ -361,11 +361,11 @@ import { createWordEditor } from '../../services/word-editor';
     }, { immediate: true });
   }
   function searchSac() {
-    if (!S.sacIndex || !S.sacIndex.size) { const r0 = V('radicado').replace(/\D/g, ''); if (r0) detectaDuplicados(r0, null); return null; } // v56 · sin SAC también se pueden agregar duplicados
+    if (!S.sacIndex || !S.sacIndex.size) return null;
     const rad = V('radicado').replace(/\D/g, '');
     if (!rad) { $('sacInfo').textContent = 'SAC cargado. Escribe el radicado para buscarlo.'; return null; }
     const hit = S.sacIndex.get(rad);
-    if (!hit) { S.sacState = 'nofound'; S.sacRow = null; $('sacInfo').textContent = 'No se encontró el radicado ' + rad + ' en el SAC de Recursos.'; detectaDuplicados(rad, null); return false; }
+    if (!hit) { S.sacState = 'nofound'; S.sacRow = null; $('sacInfo').textContent = 'No se encontró el radicado ' + rad + ' en el SAC de Recursos.'; return false; }
     S.sacState = 'found'; S.sacRow = hit;
     const g = (k) => textoSAC(hit[k]);
     const sn = Core.splitName(g('NOMBRE_SOLICITANTE'), g('CEDULA_SOLICITANTE'));
@@ -384,72 +384,30 @@ import { createWordEditor } from '../../services/word-editor';
     S.sacRev = nr && nr !== '0' ? { num: nr, fecha: fechaDMY(hit.FECHA_REVISION), estado: g('ESTADO_REVISION'), obs: g('OBSERVACION_REVISION'), medidor: g('NUMERO_MEDIDOR'), marca: g('MARCA_MEDIDOR') } : null;
     $('sacInfo').innerHTML = '✔ Radicado encontrado · Proceso <b>' + esc(g('NUMERO_PROCESO')) + '</b> · Cuenta <b>' + esc(g('NUMERO_CUENTA')) + '</b> · Titular de la cuenta: ' + esc(Core.titleCase(g('NOMBRE_SUSCRIPTOR'))) + (sn.nit ? ' · <b>Documento NIT: nombre sin cambios</b>' : '') + (S.valorReclamado ? '' : ' · <b>Sin valor reclamado en el SAC: escríbelo a mano si aplica.</b>');
     $('sacInfo').className = 'status ok';
-    S.reclManual = false; autoDetect(true); detectaDuplicados(rad, hit);
+    S.reclManual = false; autoDetect(true);
     emiteCambios();
     return true;
   }
 
-  /* ---------- v56 · radicados duplicados ----------
-     Fuentes: 1) los posibles duplicados que publica el Cuadro de Mando (clave «essa_dup_rad»), que se incluyen de una vez;
-     2) otros radicados en trámite de la misma cuenta en el SAC (se sugieren sin marcar); 3) los que el analista agregue.
-     Los marcados se escriben en «Radicado número…», «Asunto: Respuesta al radicado No. …» y en la línea del correo
-     «radicada en ESSA con el número …», con la fecha de radicación de cada uno (Mercurio o SAC). */
+  /* ---------- v58 · radicados duplicados ----------
+     Se eligen en la barra «Información del solicitante» (botón «+» del campo Radicado), igual que en Peticiones:
+     el Cuadro de Mando sugiere los posibles duplicados y el analista decide cuáles agregar. La barra envía aquí
+     solo los elegidos (mensaje «ad:reclamo:dups»), que se escriben en «Radicado No.», «Respuesta al radicado No.»
+     y en la línea del correo «radicada en ESSA con el número …», con su fecha de radicación. */
   S.dups = []; S.dupRad = '';
-  const dupsActivos = () => (S.dups || []).filter((d) => d.on);
+  const dupsActivos = () => (S.dupRad && S.dupRad === claveRad(V('radicado')) ? S.dups : []);
   function dupFecha(rad) {
     try { const rows = (window.AD && AD.store && AD.store.getRows && AD.store.getRows('mercurio')) || [];
       for (const r of rows) { if (claveRad(r['No. Radicado']) === rad) { const f = fechaDMY(r['Fecha  Radicacion'] ?? r['Fecha Radicacion'] ?? r['Fecha de Entrada']); if (/\d{2}\/\d{2}\/\d{4}/.test(f)) return f; break; } } } catch (e) { /* sin Mercurio */ }
     const sr = S.sacIndex && S.sacIndex.get(rad); if (sr) { const f = fechaDMY(sr.FECHA_SOLICITUD); if (/\d{2}\/\d{2}\/\d{4}/.test(f)) return f; }
     return '';
   }
-  function dupsPublicados(rad) {
-    try { const repo = window.AD && (AD.data || AD.backup); const raw = repo && repo.getItem ? repo.getItem('essa_dup_rad') : localStorage.getItem('essa_dup_rad');
-      const o = JSON.parse(raw || 'null'); return o && o.m && Array.isArray(o.m[rad]) ? o.m[rad].map(claveRad).filter(Boolean) : []; } catch (e) { return []; }
+  function recibeDups(d) {
+    const rad = claveRad(d.radicado || '');
+    S.dups = rad ? (Array.isArray(d.dups) ? d.dups : []).map((x) => { const r = claveRad(x.r); return { r, f: (/\d{2}\/\d{2}\/\d{4}/.test(x.f || '') ? x.f : '') || dupFecha(r), on: true }; }).filter((x) => x.r && x.r !== rad) : [];
+    S.dupRad = rad; S.planKey = null; refresh();
   }
-  function detectaDuplicados(rad, hit) {
-    rad = claveRad(rad); if (!rad) { S.dups = []; S.dupRad = ''; renderDups(); return; }
-    if (S.dupRad === rad) { renderDups(); return; }
-    S.dupRad = rad; const out = [];
-    dupsPublicados(rad).forEach((r) => { if (r !== rad && !out.some((x) => x.r === r)) out.push({ r, f: dupFecha(r), on: true, src: 'cuadro' }); });
-    const cta = hit ? claveRad(hit.NUMERO_CUENTA) : '';
-    if (cta && S.sacIndex) S.sacIndex.forEach((row, k) => { if (k !== rad && claveRad(row.NUMERO_CUENTA) === cta && !out.some((x) => x.r === k)) out.push({ r: k, f: dupFecha(k), on: false, src: 'cuenta' }); });
-    S.dups = out; renderDups();
-  }
-  function renderDups() {
-    const box = $('dupBox'); if (!box) return;
-    const rad = claveRad(V('radicado'));
-    if (!rad) { box.hidden = true; box.innerHTML = ''; return; }
-    box.hidden = false; const n = dupsActivos().length;
-    const TAG = { cuadro: ['DETECTADO', 'Posible duplicado según el Cuadro de Mando'], cuenta: ['MISMA CUENTA', 'Otro radicado en trámite de la misma cuenta en el SAC'], manual: ['AGREGADO', 'Agregado por usted'] };
-    const fmtF = (f) => (f ? Core.longDate(f) : '');
-    box.innerHTML = '<div class="dupH"><b>Radicados duplicados</b><span class="dupN' + (n ? ' on' : '') + '">' + (n ? n + ' en la respuesta' : 'ninguno en la respuesta') + '</span></div>' +
-      (S.dups.length ? '<ul class="dupL">' + S.dups.map((d, i) => '<li class="' + (d.on ? 'on' : '') + (d.f ? '' : ' sinF') + '"><label><input type="checkbox" data-dupon="' + i + '"' + (d.on ? ' checked' : '') + '><b>' + esc(d.r) + '</b></label>' +
-        '<span class="dupF">' + (d.f ? esc(fmtF(d.f)) : 'Sin fecha: <input type="date" data-dupf="' + i + '" aria-label="Fecha de radicación de ' + esc(d.r) + '">') + '</span>' +
-        '<span class="dupT ' + d.src + '" title="' + esc(TAG[d.src][1]) + '">' + TAG[d.src][0] + '</span>' +
-        (d.src === 'manual' ? '<button type="button" class="dupQ" data-dupq="' + i + '" title="Quitar" aria-label="Quitar ' + esc(d.r) + '">×</button>' : '') + '</li>').join('') + '</ul>'
-        : '<div class="dupVacio">No se detectaron radicados duplicados para este trámite.</div>') +
-      '<div class="dupAdd"><input type="text" id="dupIn" inputmode="numeric" placeholder="Agregar un radicado duplicado" aria-label="Radicado duplicado a agregar"><button type="button" class="btn sm" id="dupAddBtn">Agregar</button></div><div class="dupMsg" id="dupMsg" role="status"></div>';
-  }
-  function dupCambio() { S.planKey = null; refresh(); renderDups(); }
-  function initDups() {
-    const box = $('dupBox'); if (!box) return;
-    box.addEventListener('change', (e) => {
-      const c = e.target.closest('[data-dupon]'); if (c) { const d = S.dups[+c.dataset.dupon]; if (d) { d.on = c.checked; dupCambio(); } return; }
-      const f = e.target.closest('[data-dupf]'); if (f && f.value) { const d = S.dups[+f.dataset.dupf]; const m = f.value.match(/^(\d{4})-(\d{2})-(\d{2})$/); if (d && m) { d.f = m[3] + '/' + m[2] + '/' + m[1]; dupCambio(); } }
-    });
-    const agregar = () => {
-      const inp = $('dupIn'), msg = $('dupMsg'); if (!inp) return; const v = claveRad(inp.value), rad = claveRad(V('radicado'));
-      if (v.length < 8) { msg.textContent = 'Escriba un número de radicado válido.'; inp.focus(); return; }
-      if (v === rad) { msg.textContent = 'Ese es el radicado principal del trámite.'; inp.select(); return; }
-      const ya = S.dups.find((x) => x.r === v); if (ya) { ya.on = true; dupCambio(); return; }
-      S.dups.push({ r: v, f: dupFecha(v), on: true, src: 'manual' }); dupCambio(); const ni = $('dupIn'); if (ni) ni.focus();
-    };
-    box.addEventListener('click', (e) => {
-      if (e.target.closest('#dupAddBtn')) { agregar(); return; }
-      const q = e.target.closest('[data-dupq]'); if (q) { S.dups.splice(+q.dataset.dupq, 1); dupCambio(); }
-    });
-    box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'dupIn') { e.preventDefault(); agregar(); } });
-  }
+
 
   /* ---------- reportes ---------- */
   async function procHis(file) {
@@ -1052,6 +1010,76 @@ import { createWordEditor } from '../../services/word-editor';
     el.hidden = !need;
     if (need) $('metaAlertTxt').textContent = !sel ? 'No se pudo calcular la meta CREG con los datos cargados. Escriba la meta diaria:' : 'La meta calculada necesita revisión. Si conoce la meta oficial, escríbala aquí; si queda vacío se usa la calculada:';
   }
+  /* ===== v57 · Explicación de la meta diaria (texto para el usuario) =====
+     Se arma con la mediana de los 12 periodos anteriores al corte. Si el histórico no los trae completos, si la meta
+     del histórico no coincide con la aplicada en la factura o si el cobro calculado difiere del facturado, se advierte
+     en la ventana y la parte afectada queda resaltada en amarillo dentro del texto. */
+  function expMeta(A) {
+    const out = { paras: [], avisos: [] };
+    if (!A || !A.cycles || !A.cycles.length) { out.avisos.push('Cargue el histórico de facturación (R_HISFAC) para explicar la meta diaria.'); return out; }
+    const m = A.med, info = A.info || {}, sel = A.metaSel, impl = A.impl;
+    const d4 = (n) => Core.fmtDec(n, 4), d2 = (n) => Core.fmtDec(n, 2);
+    const mesT = (per, cap) => { const t = String(Core.periodoTexto(per) || per).replace(/^(\S+) (\d{4})/, (z, a, y) => a + ' de ' + y); return cap ? t.charAt(0).toUpperCase() + t.slice(1) : t.charAt(0).toLowerCase() + t.slice(1); };
+    const nomP = (x, cap) => (x.periodo ? mesT(x.periodo, cap) : 'lectura del ' + x.fecha);
+    const corteTxt = Core.longDate(A.params.corte) || A.params.corte;
+    const P = []; const seg = (t, y) => ({ t, y: !!y }); const par = (...ss) => P.push(ss); const pend = (t) => seg('[' + t + ']', true);
+    if (!info.factor) { out.avisos.push('La clase de servicio de la cuenta no está cubierta por el programa: no aplica meta diaria.'); return out; }
+    const lista = A.cregList && A.cregList.length ? A.cregList : (A.creg ? [A.creg] : []);
+    // ---- advertencias ----
+    const completo = !!(m && m.completa);
+    if (!m || !completo) out.avisos.push('El histórico cargado ' + (m ? 'solo trae ' + m.nPeriodos + ' de los 12 periodos' : 'no trae periodos') + ' anteriores al ' + corteTxt + ' que se requieren para explicar la meta. Cargue un R_HISFAC que cubra los 12 periodos; mientras tanto, el texto queda con la parte pendiente resaltada.');
+    if (m && completo && m.tipo === 'Referencia') out.avisos.push('Los periodos con lectura suman ' + m.diasLectura + ' días (menos de 180): corresponde meta de referencia y no la mediana del histórico.');
+    const medD = m ? m.diaria : null; const usada = sel ? sel.diaria : null;
+    let metaNoCoincide = false;
+    if (impl && medD !== null && completo && m.tipo === 'Individual') {
+      const dd = A.cregCycle ? (A.cregCycle.diasFact || A.cregCycle.dias) : null;
+      if (dd && Math.abs(impl.metaCiclo - medD * dd) > 0.6) { metaNoCoincide = true; out.avisos.push('La meta calculada con el histórico (' + d4(medD) + ' kWh/día) no coincide con la aplicada en la factura (' + d4(impl.metaDiaria) + ' kWh/día). Verifique antes de enviar la explicación.'); }
+    }
+    const difs = lista.filter((x) => x.cobro !== null && x.cobro !== undefined && x.facturado !== null && x.facturado !== undefined && Math.abs(x.cobro - x.facturado) > 1);
+    difs.forEach((x) => out.avisos.push('Factura de ' + (x.factura ? mesT(x.factura.periodo) : x.ciclo.fecha) + ': el cobro calculado (' + fmoney(x.cobro) + ') no coincide con el facturado (' + fmoney(x.facturado) + ').'));
+    // ---- texto ----
+    par(seg('Respecto a la meta diaria de consumo aplicada a su cuenta, le explicamos de dónde proviene. De acuerdo con la Resolución CREG 101 120 de 2026, cada usuario tiene una meta calculada con base en el consumo de su propio predio. Para obtenerla, se toman los doce (12) periodos facturados con lectura hasta el ' + corteTxt + ' y, en cada uno, se divide el consumo facturado entre los días del periodo; así se obtiene cuánta energía se consumió en promedio por día.'));
+    if (m && m.serie.length && m.tipo === 'Individual') {
+      if (!completo) par(seg('Los periodos registrados en su cuenta fueron los siguientes: '), pend('PENDIENTE: el histórico de facturación disponible solo contiene ' + m.nPeriodos + ' de los 12 periodos requeridos; complete con los periodos faltantes'));
+      else par(seg('Los periodos tenidos en cuenta fueron los siguientes:'));
+      m.serie.forEach((x) => par(seg('• ' + nomP(x, true) + ': ' + Core.fmtInt(x.consumo) + ' kWh en ' + x.dias + ' días, es decir, ' + d4(x.diaria) + ' kWh por día.')));
+      if (m.ceros) par(seg('Los periodos con consumo cero (' + (m.cerosLista || []).map(nomP).join(', ') + ') no se tienen en cuenta, tal como lo establece la norma.'));
+      const ord = m.serie.map((x) => x.diaria).sort((a, b) => a - b); const n = ord.length;
+      const medTxt = n % 2 ? 'Luego, estos ' + n + ' valores diarios se ordenan de menor a mayor y se toma el que queda exactamente en la mitad (mediana), que corresponde a ' + d4(m.mediana) + ' kWh por día.'
+        : 'Luego, estos ' + n + ' valores diarios se ordenan de menor a mayor y se toma el valor de la mitad (mediana); como la cantidad de valores es par, se promedian los dos valores centrales (' + d4(ord[n / 2 - 1]) + ' y ' + d4(ord[n / 2]) + ' kWh por día), lo que da ' + d4(m.mediana) + ' kWh por día. Se usa la mediana y no el promedio para que un mes de consumo muy alto o muy bajo no altere la meta.';
+      par(seg(medTxt));
+      if (m.aplicoPiso) par(seg('Como su cuenta es de estrato ' + A.cliente.estrato + ', la meta diaria no puede ser menor que el consumo de subsistencia (' + A.subsistencia + ' kWh al mes, equivalentes a ' + d4(m.piso) + ' kWh por día). Debido a que el valor obtenido era inferior, su meta diaria quedó en ' + d4(m.diaria) + ' kWh por día.'));
+      else par(seg('Por lo tanto, la meta diaria de consumo de su cuenta es de ' + d4(m.diaria) + ' kWh por día.'));
+    } else if (m && m.tipo === 'Referencia') {
+      par(seg('Sin embargo, en su cuenta los periodos con lectura no alcanzan a cubrir los ciento ochenta (180) días que exige la norma para usar su propio histórico; por esta razón se aplicó la meta de referencia establecida para usuarios ' + (info.label || '') + (A.cliente.zona ? ' en zona ' + String(A.cliente.zona).toLowerCase() : '') + ', que es de '), A.refTabla ? seg(d4(A.refTabla) + ' kWh por día.') : pend('PENDIENTE: valor de la meta de referencia'));
+    } else par(pend('PENDIENTE: no se encontraron en el histórico de facturación los periodos necesarios para explicar el cálculo de la meta diaria'));
+    if (metaNoCoincide) par(pend('VERIFICAR: la meta calculada con el histórico (' + d4(medD) + ' kWh/día) no coincide con la aplicada en la factura (' + d4(impl.metaDiaria) + ' kWh/día)'));
+    // aplicación al periodo facturado
+    if (lista.length) {
+      par(seg('Esta meta diaria se multiplica por los días de cada periodo facturado para obtener la meta del periodo, y el cobro adicional solo se aplica sobre la energía que supera el 110 % de esa meta:'));
+      lista.forEach((x) => {
+        const per = x.factura ? mesT(x.factura.periodo) : x.ciclo.fecha; const bad = difs.indexOf(x) >= 0;
+        const base = '• Factura de ' + per + ': ' + d4(usada) + ' kWh por día × ' + x.dias + ' días = meta de ' + d2(x.meta) + ' kWh; el 110 % de la meta es ' + d2(x.limite) + ' kWh. ';
+        const exc = x.excedente > 0 ? 'Como el consumo fue de ' + Core.fmtInt(x.consumo) + ' kWh, la energía por encima de ese límite fue de ' + d2(x.excedente) + ' kWh, sobre la cual se liquidó el cobro adicional de ' + fmoney(x.facturado !== null && x.facturado !== undefined ? x.facturado : x.cobro) + '.' : 'Como el consumo fue de ' + Core.fmtInt(x.consumo) + ' kWh, no superó ese límite y no se generó cobro adicional.';
+        par(seg(base + exc), ...(bad ? [seg(' '), pend('VERIFICAR: el cobro calculado (' + fmoney(x.cobro) + ') no coincide con el facturado (' + fmoney(x.facturado) + ')')] : []));
+      });
+    }
+    out.paras = P; return out;
+  }
+  const xmlE = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  function expMetaXml(P) {
+    return P.map((ss) => '<w:p><w:pPr><w:jc w:val="both"/></w:pPr>' + ss.map((g) => '<w:r>' + (g.y ? '<w:rPr><w:highlight w:val="yellow"/></w:rPr>' : '') + '<w:t xml:space="preserve">' + xmlE(g.t) + '</w:t></w:r>').join('') + '</w:p>');
+  }
+  function insertaExpMeta() {
+    const A = S.A; const ex = expMeta(A); if (!ex.paras.length) { toast(ex.avisos[0] || 'No hay datos para explicar la meta.', 'warn'); return; }
+    const paras = expMetaXml(ex.paras); const text = ex.paras.map((ss) => ss.map((g) => g.t).join('')).join('\n\n');
+    const anc = (S.anchors || []).find((a) => /Cada usuario tendr|meta individual diaria|La meta se calcula una sola vez/i.test(a.label));
+    const it = S.extras.find((x) => x.expMeta);
+    if (it) { it.paras = paras; it.text = text; } else S.extras.push({ id: 'x' + (xid++), pos: anc ? anc.key : 'decision', titulo: 'Explicación meta diaria', paras, text, expMeta: true });
+    renderExtras(); S.planKey = null; refresh();
+    toast(ex.avisos.length ? 'Explicación insertada con ' + ex.avisos.length + ' advertencia(s): revise lo resaltado en amarillo.' : 'Explicación de la meta diaria insertada en la respuesta.', ex.avisos.length ? 'warn' : 'ok');
+  }
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#btnExpMeta')) insertaExpMeta(); });
   function renderMeta() {
     const A = S.A; const box = $('metaBox'), det = $('metaDet');
     if (!A || !A.cycles.length) { const n = '<div class="note">Cargue R_HISFAC (y R_ANACOM) para calcular la meta CREG.</div>'; setHtml(box, n); setHtml(det, n); return; }
@@ -1074,6 +1102,10 @@ import { createWordEditor } from '../../services/word-editor';
           '<div><span>Cobro calculado</span><b>' + fmoney(x.cobro) + '</b></div><div><span>Cobro facturado</span><b>' + fmoney(x.facturado) + '</b></div>' + res + '</div>';
       }); }
     A.notes.forEach((n) => { h += '<div class="chk warn"><b>⚠</b><span>' + esc(n) + '</span></div>'; });
+    /* v57 · explicación de la meta diaria para el usuario */
+    { const ex = expMeta(A); const ya = S.extras.some((x) => x.expMeta);
+      h += '<div class="expMeta"><button type="button" class="btn sm primary" id="btnExpMeta">' + (ya ? '↻ Actualizar explicación meta diaria' : 'Explicación meta diaria') + '</button><span class="hint">' + (ya ? 'El párrafo ya está en la respuesta (Textos adicionales).' : 'Inserta en la respuesta un texto sencillo sobre de dónde sale la meta diaria.') + '</span></div>' +
+        ex.avisos.map((t) => '<div class="chk warn"><b>⚠</b><span>' + esc(t) + '</span></div>').join(''); }
     if (!h) h = '<div class="note">Sin datos de meta CREG para este caso.</div>';
     h += '<div class="hint" style="margin-top:10px">En «Más detalles» está el cálculo paso a paso: clase y estrato, mediana de los 12 periodos, meta de referencia y meta deducida del cobro facturado.</div>';
     // ----- Más detalles -----
@@ -1769,7 +1801,7 @@ import { createWordEditor } from '../../services/word-editor';
       try { if (window.parent !== window) window.parent.postMessage({ type: 'ad:reclamo:focus-salida' }, location.origin); } catch (e) { /* sin padre */ }
       if (!confirm('Falta el radicado de salida.\n\n¿Generar el Word de todas formas? (el dato quedará resaltado en amarillo)')) { toast('Escriba el radicado de salida y vuelva a generar', 'err'); return; }
     }
-    const btn = $('btnGen'); btn.disabled = true;
+    const btn = $('btnGen'); btn.disabled = true; avisaGen('start');
     try {
       await sincronizaFirma();
       const Z = await loadLib('jszip'); compute();
@@ -1779,8 +1811,11 @@ import { createWordEditor } from '../../services/word-editor';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blobFinal); a.download = 'Respuesta_' + (V('radicado') || 'PQRS') + (S.formato === 'fisico' ? '_direccion_fisica' : '_correo') + '.docx';
       document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
       $('genInfo').textContent = '✔ Word generado: ' + a.download + ' · ' + r.stats.pendientes + ' dato(s) en amarillo.'; toast('Word generado' + (r.stats.pendientes ? ' · ' + r.stats.pendientes + ' dato(s) resaltado(s)' : ' · sin datos pendientes'), 'ok');
-    } catch (e) { console.error(e); toast('No se pudo generar el Word: ' + (e.message || e), 'err'); } finally { btn.disabled = false; }
+      avisaGen('ok');
+    } catch (e) { console.error(e); avisaGen('fail'); toast('No se pudo generar el Word: ' + (e.message || e), 'err'); } finally { btn.disabled = false; }
   }
+  /* v58 · el botón «Generar documento» de la barra superior muestra la misma animación de Peticiones */
+  function avisaGen(state) { try { if (window.parent !== window) window.parent.postMessage({ type: 'ad:reclamo:gen-state', state }, location.origin); } catch (e) { /* sin padre */ } }
 
   /* ---------- barra «Información del solicitante» (Generación documental) ⇄ panel ---------- */
   const BAR2ID = { nombre: 'nombre', primer_nombre: 'primerNombre', cuenta: 'cuenta', fecha_solicitud: 'fechaSol', correo: 'correo', proceso: 'proceso', radicado_entrada: 'radicado', radicado_salida: 'salida', direccion: 'direccion', municipio: 'municipioSol', departamento: 'deptoSol', telefono: 'telefono' };
@@ -1804,6 +1839,7 @@ import { createWordEditor } from '../../services/word-editor';
     if (e.source !== window.parent || e.origin !== location.origin) return;
     const d = e.data || {};
     if (d.type === 'ad:reclamo:values') aplicaValoresBarra(d.values || {});
+    else if (d.type === 'ad:reclamo:dups') recibeDups(d);
     else if (d.type === 'ad:reclamo:generate') { const b = $('btnGen'); if (!b || !b.disabled) generar(); }
     else if (d.type === 'ad:reclamo:rev-toggle') { if ($('revCard') && !$('revCard').hidden) document.body.classList.toggle('revOpen'); }
     else if (d.type === 'ad:reclamo:crea') { const b = $('btnCrea'); if (b) b.click(); }
@@ -1823,7 +1859,6 @@ import { createWordEditor } from '../../services/word-editor';
   const radDigitos = () => V('radicado').replace(/\D/g, '');
   function resetCasoNuevo() {
     ['his', 'ana', 'rev', 'rcp', 'hrv'].forEach((id) => clearZone(id, true));
-    S.dups = []; S.dupRad = ''; renderDups();
     ['nombre', 'primerNombre', 'correo', 'cuenta', 'proceso', 'salida', 'fechaSalida', 'solicitud', 'metaManual', 'direccion', 'municipioSol', 'deptoSol', 'telefono', 'factorMed', 'saldoOvr', 'r1', 'r2'].forEach((k) => setV(k, ''));
     setV('fechaSol', '06/11/2026'); ['selVisita', 'selDesv', 'selMotivo', 'selAjuste', 'selPago', 'selHayRec', 'selMenciona'].forEach((k) => { $(k).value = 'auto'; }); $('selSumasInc').value = ''; $('selRecursos').value = 'no'; $('refSel').value = ''; $('refSel').dataset.sig = '';
     if ($('autoDist')) $('autoDist').checked = true;
@@ -1840,7 +1875,7 @@ import { createWordEditor } from '../../services/word-editor';
   function limpiar() {
     if (!confirm('¿Empezar un caso nuevo?\n\nSe limpian los datos, el R_HISFAC, el R_ANACOM, el acta y los párrafos adicionales. El SAC y la firma cargados en Recursos se conservan.')) return;
     Object.keys(zoneEl).filter((id) => id !== 'sac').forEach((id) => clearZone(id, true));
-    S.dups = []; S.dupRad = ''; renderDups();
+    S.dups = []; S.dupRad = '';
     ['radicado', 'nombre', 'primerNombre', 'correo', 'cuenta', 'proceso', 'salida', 'fechaSalida', 'solicitud', 'metaManual', 'direccion', 'municipioSol', 'deptoSol', 'telefono', 'factorMed', 'saldoOvr'].forEach((k) => setV(k, ''));
     setV('fechaSol', '06/11/2026'); ['selVisita', 'selDesv', 'selMotivo', 'selAjuste', 'selPago', 'selHayRec', 'selMenciona'].forEach((k) => { $(k).value = 'auto'; }); $('selSumasInc').value = ''; $('selRecursos').value = 'no'; $('refSel').value = ''; $('refSel').dataset.sig = '';
     S.recEd = null; Object.assign(S, { manual: {}, validated: {}, nit: false, recl: new Set(), reclManual: false, detectados: [], edit: {}, promEdit: {}, pctAP: null, pctCT: null, discEdit: {}, discOn: true, subsSumas: '', extras: [], planKey: null, sacRev: null, actaCargada: false });
@@ -1860,7 +1895,7 @@ import { createWordEditor } from '../../services/word-editor';
   /* ---------- arranque ---------- */
   async function init() {
     document.querySelectorAll('[data-ic]').forEach((e) => { e.innerHTML = ic(e.dataset.ic); });
-    buildZones(); renderExtras(); initTemas(); initRecEd(); initEditorPlantilla(); initDups();
+    buildZones(); renderExtras(); initTemas(); initRecEd(); initEditorPlantilla();
     $('btnTema').addEventListener('click', () => aplicaTema(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
     document.addEventListener('click', (e) => {
       const sg = e.target.closest('.seg[data-seg] button'); if (sg) { $(sg.parentNode.dataset.seg).value = sg.dataset.sv; refresh(); return; }

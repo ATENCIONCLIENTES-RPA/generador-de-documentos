@@ -1276,7 +1276,6 @@ html[data-gen-mode="peticion"] .field[data-solo-reclamo]{display:none}
 html[data-gen-mode="reclamo"] .field[data-solo-peticion]{display:none}
 html[data-gen-mode="reclamo"] #btnConstruir,
 html[data-gen-mode="reclamo"] #btnTextoRad,
-html[data-gen-mode="reclamo"] .dupBtnSol,
 html[data-gen-mode="reclamo"] .main-layout,
 html[data-gen-mode="reclamo"] .app-footer{display:none!important}
 html[data-gen-mode="reclamo"] .app{height:100vh;min-height:0;overflow:hidden}

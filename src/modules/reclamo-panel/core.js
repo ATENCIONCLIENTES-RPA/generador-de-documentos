@@ -542,13 +542,13 @@ const Core = (function () {
     const upto = base.filter((c) => c.date <= cut && c.consumo !== null && c.dias > 0).sort((a, b) => b.date - a.date).slice(0, 12).reverse();
     const ceros = upto.filter((c) => c.consumo === 0);
     const used = upto.filter((c) => c.consumo > 0 && !(opts.sinPromedio && c.tipo === 'CPI'));
-    const serie = used.map((c) => ({ fecha: c.fecha, consumo: c.consumo, dias: c.dias, tipo: c.tipo, diaria: c.consumo / c.dias }));
+    const serie = used.map((c) => ({ fecha: c.fecha, periodo: c.factura ? c.factura.periodo : '', consumo: c.consumo, dias: c.dias, tipo: c.tipo, diaria: c.consumo / c.dias }));
     const diasLectura = upto.filter((c) => c.tipo !== 'CPI').reduce((s, c) => s + (c.dias || 0), 0);
     const med = median(serie.map((s) => s.diaria));
     let piso = null, diaria = med;
     if (info.subsidiado && subsistencia) { piso = subsistencia / 30; if (med === null || med < piso) diaria = piso; }
     return {
-      corte, desde: upto.length ? upto[0].fecha : '', hasta: upto.length ? upto[upto.length - 1].fecha : '', n: serie.length, nPeriodos: upto.length, ceros: ceros.length, serie, diasLectura, mediana: med, piso,
+      cerosLista: ceros.map((c) => ({ fecha: c.fecha, periodo: c.factura ? c.factura.periodo : '' })), corte, desde: upto.length ? upto[0].fecha : '', hasta: upto.length ? upto[upto.length - 1].fecha : '', n: serie.length, nPeriodos: upto.length, ceros: ceros.length, serie, diasLectura, mediana: med, piso,
       aplicoPiso: piso !== null && (med === null || med < piso), diaria, fuenteSerie: conFact ? 'cantidad facturada (R_HISFAC)' : 'consumo leído', tipo: diasLectura >= 180 ? 'Individual' : 'Referencia', completa: upto.length >= 12,
       promedios: upto.filter((c) => c.tipo === 'CPI').map((c) => c.fecha)
     };
