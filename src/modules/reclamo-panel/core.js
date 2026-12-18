@@ -288,8 +288,9 @@ const Core = (function () {
       });
       if (!f.numero) return;
       // un mismo periodo puede venir en varios bloques con el MISMO número de factura: se unifican sus conceptos
-      const prev = byNum.get(f.numero);
-      if (!prev) { byNum.set(f.numero, f); out.facturas.push(f); return; }
+      // v56 · solo se unifican bloques del MISMO periodo y consecutivo (un número repetido en otro periodo es otra factura)
+      const kNum = f.numero + '|' + f.periodo; const prev = byNum.get(kNum);
+      if (!prev || (prev.consecutivo && f.consecutivo && prev.consecutivo !== f.consecutivo)) { if (!prev) byNum.set(kNum, f); else byNum.set(kNum + '|' + f.consecutivo, f); out.facturas.push(f); return; }
       const key = (k) => [k.codigo, k.nombre, k.cantidad, k.valor, k.saldoAnterior].join('|');
       const cnt = {}; prev.conceptos.forEach((k) => { cnt[key(k)] = (cnt[key(k)] || 0) + 1; });
       const vistos = {}; f.conceptos.forEach((k) => { const q = key(k); vistos[q] = (vistos[q] || 0) + 1; if (vistos[q] > (cnt[q] || 0)) prev.conceptos.push(k); });
@@ -297,6 +298,12 @@ const Core = (function () {
       prev.bloques = (prev.bloques || 1) + 1;
     });
     out.facturas.forEach(netearComun);
+    // v56 · dos o más facturas en el mismo mes (p. ej. por cambio de medidor): cada una queda con su propio periodo
+    //       «AAAA-MM-1», «AAAA-MM-2»… en el orden en que se emitieron (consecutivo); se muestran como «Octubre 2026 (1)» y «(2)»
+    { const porMes = {}; out.facturas.forEach((f) => { (porMes[f.periodo] = porMes[f.periodo] || []).push(f); });
+      Object.keys(porMes).forEach((p) => { const L = porMes[p]; if (L.length < 2) return;
+        L.sort((a, b) => ((+a.consecutivo || 0) - (+b.consecutivo || 0)) || ((parseDMY(a.fechaLectura) || 0) - (parseDMY(b.fechaLectura) || 0)));
+        L.forEach((f, i) => { f.periodoBase = p; f.dupMes = i + 1; f.dupDe = L.length; f.periodo = p + '-' + (i + 1); }); }); }
     out.facturas.sort((a, b) => (a.periodo < b.periodo ? 1 : a.periodo > b.periodo ? -1 : 0));
     return out;
   }
@@ -447,7 +454,7 @@ const Core = (function () {
       warns.push('Periodo ' + f.periodo + ': el R_HISFAC trae fecha de lectura ' + f.fechaLectura + ' y consumo ' + f.consumo + '; se tomó la lectura del R_ANACOM (' + r.fecha + ', ' + r.consumo + ' kWh).');
       f.fechaLecturaHis = f.fechaLectura; f.fechaLectura = r.fecha; if (!f.comun) f.consumo = r.consumo; f.diasHis = f.dias; f.dias = null; f.fechaCorregida = true;
     });
-    if (hisfac) hisfac.facturas.forEach((f) => { if (!f.fechaLectura || list.some((x) => x.fecha === f.fechaLectura)) return; const c = mk(f.fechaLectura); c.consumo = f.consumo; c.dias = f.dias; c.factura = f; c.srcH = true; const kq = concept(f, /^CONSUMO ACTIVA/i); c.cantFact = kq && kq.cantidad !== null ? kq.cantidad : null; c.diasFact = f.diasHis || f.dias; list.push(c); });
+    if (hisfac) hisfac.facturas.forEach((f) => { if (!f.fechaLectura || list.some((x) => x.fecha === f.fechaLectura && x.factura && x.factura.periodo === f.periodo && x.factura.numero === f.numero)) return; /* v56 · dos facturas con la misma fecha de lectura (p. ej., cambio de medidor) se conservan */ const c = mk(f.fechaLectura); c.consumo = f.consumo; c.dias = f.dias; c.factura = f; c.srcH = true; const kq = concept(f, /^CONSUMO ACTIVA/i); c.cantFact = kq && kq.cantidad !== null ? kq.cantidad : null; c.diasFact = f.diasHis || f.dias; list.push(c); });
     if (anacom) anacom.rows.forEach((r) => {
       let c = list.find((x) => x.fecha === r.fecha) || list.find((x) => x.date && r.fecha && Math.abs(diffDays(x.fecha, r.fecha)) <= 2);
       if (!c) { c = mk(r.fecha); list.push(c); }
@@ -456,7 +463,7 @@ const Core = (function () {
       if (c.consumo === null) { c.consumo = r.consumo; c.sinNeteo = true; }
       c.tipo = r.tipo; c.lecTomada = r.lecTomada; c.lecFact = r.lecFact; c.obs = r.obsTxt; c.obsCode = r.obsCode; c.srcA = true;
     });
-    const cycles = list.sort((a, b) => a.date - b.date);
+    const cycles = list.sort((a, b) => (a.date - b.date) || ((+(a.factura && a.factura.consecutivo) || 0) - (+(b.factura && b.factura.consecutivo) || 0)));
     const esComun = hisfac && hisfac.facturas.some((f) => f.comun);
     if (esComun) {
       const sinNeto = cycles.filter((c) => c.sinNeteo && c.consumo);
@@ -503,7 +510,7 @@ const Core = (function () {
     const exc = consumo > limite ? consumo - limite : 0;
     let unit = factor * tarifa; let tope = false;
     if (unit > CRO_KWH) { unit = CRO_KWH; tope = true; }
-    return { meta, limite, excedente: trunc2(exc), excedenteExacto: exc, pct: meta > 0 ? (consumo / meta) * 100 : null, cobro: Math.floor(exc * unit + 1e-6), tope };
+    return { meta, limite, excedente: trunc2(exc), excedenteExacto: exc, pct: meta > 0 ? (consumo / meta) * 100 : null, cobro: Math.round(exc * unit), tope }; // v56 · redondeo al peso, igual que la TablaSimulacionCobroCreg101-120-2026
   }
   function tarifaDe(inv, info) {
     const k = concept(inv, /^CONSUMO ACTIVA/i);
@@ -512,12 +519,17 @@ const Core = (function () {
     return { cu, tarifa: cu * (info.contribuye ? 1.2 : 1) };
   }
   // Excedente exacto implícito en el cobro facturado → meta del ciclo (método inverso)
+  /* v56 · el cobro CREG lo liquida el sistema con los kWh FACTURADOS (cantidad del concepto CONSUMO ACTIVA) y los días
+     facturados de la factura, no con el consumo del encabezado (que puede venir en 0, p. ej. en cambio de medidor) */
+  const consCreg = (cy) => (cy && cy.cantFact !== null && cy.cantFact !== undefined ? cy.cantFact : cy ? cy.consumo : null);
+  const diasCreg = (cy) => (cy ? (cy.diasFact || cy.dias) : null);
   function metaImplicita(cycle, info) {
     const inv = cycle.factura; if (!inv || !info.factor) return null;
-    const k = concept(inv, /CREG/i); const t = tarifaDe(inv, info);
-    if (!k || !t || !k.valor || !cycle.consumo || !cycle.dias) return null;
-    const exc = k.valor / (info.factor * t.tarifa); const meta = (cycle.consumo - exc) / 1.1;
-    return { excedente: exc, metaCiclo: meta, metaDiaria: meta / cycle.dias, cu: t.cu, tarifa: t.tarifa, concordaCantidad: k.cantidad === null || Math.abs(exc - k.cantidad) <= 0.75 };
+    const k = concept(inv, /CREG/i); const t = tarifaDe(inv, info); const cc = consCreg(cycle), dd = diasCreg(cycle);
+    if (!k || !t || !k.valor || !cc || !dd) return null;
+    const exc = k.valor / (info.factor * t.tarifa); const meta = (cc - exc) / 1.1;
+    const md4 = Math.round((meta / dd) * 10000) / 10000; // meta diaria a 4 decimales, como se digita en la calculadora CREG
+    return { excedente: exc, metaCiclo: meta, metaDiaria: md4, metaDiariaExacta: meta / dd, cu: t.cu, tarifa: t.tarifa, concordaCantidad: k.cantidad === null || Math.abs(exc - k.cantidad) <= 0.75 };
   }
   function median(arr) { const a = arr.slice().sort((x, y) => x - y); const n = a.length; if (!n) return null; return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2; }
   // Meta diaria = mediana del consumo diario de los 12 últimos periodos con fecha de lectura ≤ corte,
@@ -619,7 +631,7 @@ const Core = (function () {
     A.impl = cregCycle ? metaImplicita(cregCycle, A.info) : null;
     A.refTabla = metaReferencia(A.cliente.clase, A.cliente.estrato, A.cliente.zona);
     let sel = null; const MARG = 0.6;
-    const concuerda = (diaria) => (A.impl && cregCycle ? Math.abs(A.impl.metaCiclo - diaria * cregCycle.dias) : null);
+    const concuerda = (diaria) => (A.impl && cregCycle ? Math.abs(A.impl.metaCiclo - diaria * diasCreg(cregCycle)) : null);
     if (S.metaManualDiaria > 0) sel = { fuente: 'manual', diaria: S.metaManualDiaria, revisar: false };
     else if (A.med && A.med.completa && A.med.tipo === 'Individual' && A.med.diaria) {
       sel = { fuente: 'historico', diaria: A.med.diaria, revisar: false };
@@ -631,6 +643,12 @@ const Core = (function () {
     else if (A.impl) sel = { fuente: 'factura', diaria: A.impl.metaDiaria, revisar: false };
     else if (A.refTabla && !A.med) sel = { fuente: 'referencia', diaria: A.refTabla, revisar: true };
     else if (A.med && A.med.diaria && A.med.tipo === 'Individual') sel = { fuente: 'historico-parcial', diaria: A.med.diaria, revisar: true };
+    /* v56 · si la meta del histórico no coincide con la que aplicó el sistema en la factura con cobro CREG, el cálculo se hace
+       con la meta de la factura (así cuadra con lo facturado y con la calculadora CREG) y se deja la diferencia como observación */
+    if (sel && sel.revisar && sel.diferencia !== undefined && A.impl && !(S.metaManualDiaria > 0)) {
+      A.notes.push('La meta calculada con el histórico (' + Core_fmt(sel.diaria) + ' kWh/día) difiere de la aplicada en la factura con cobro CREG (' + Core_fmt(A.impl.metaDiaria) + ' kWh/día); el cálculo se realizó con la meta de la factura. Verifique si la meta facturada es correcta.');
+      sel = { fuente: 'factura', diaria: A.impl.metaDiaria, revisar: false, metaHistorico: sel.diaria };
+    }
     A.metaSel = sel;
     if (A.med && !A.med.completa && sel && sel.fuente === 'factura') A.notes.push('El histórico trae ' + A.med.nPeriodos + ' de los 12 periodos anteriores al ' + params.corte + '; la meta se dedujo del cobro CREG facturado.');
     if (A.med && A.med.tipo === 'Referencia') A.notes.push('Con ' + A.med.diasLectura + ' días por lectura (menos de 180) corresponde meta de referencia: ' + (A.refTabla ? 'se tomó de la tabla oficial (' + Core_fmt(A.refTabla) + ' kWh/día).' : 'falta clase, estrato o zona para ubicarla en la tabla.'));
@@ -642,12 +660,13 @@ const Core = (function () {
     const cregDe = (cy) => {
       const t = cy.factura ? tarifaDe(cy.factura, A.info) : null;
       const base = cy.factura && concept(cy.factura, /CREG/i);
-      const calc = t ? cregCobro(cy.consumo, cy.dias, sel.diaria, A.info.factor, t.tarifa) : (() => { const meta = sel.diaria * cy.dias; const lim = meta * 1.1; const exc = cy.consumo > lim ? cy.consumo - lim : 0; return { meta, limite: lim, excedente: trunc2(exc), excedenteExacto: exc, pct: (cy.consumo / meta) * 100, cobro: null }; })();
-      return Object.assign({ ciclo: cy, factura: cy.factura, facturado: base ? base.valor : null, cu: t ? t.cu : null, tarifa: t ? t.tarifa : null }, calc);
+      const cc = consCreg(cy), dd = diasCreg(cy);
+      const calc = t ? cregCobro(cc, dd, sel.diaria, A.info.factor, t.tarifa) : (() => { const meta = sel.diaria * dd; const lim = meta * 1.1; const exc = cc > lim ? cc - lim : 0; return { meta, limite: lim, excedente: trunc2(exc), excedenteExacto: exc, pct: (cc / meta) * 100, cobro: null }; })();
+      return Object.assign({ ciclo: cy, factura: cy.factura, facturado: base ? base.valor : null, cu: t ? t.cu : null, tarifa: t ? t.tarifa : null, consumo: cc, dias: dd }, calc);
     };
     // varias facturas reclamadas con cobro CREG: un análisis por cada una (de la más antigua a la más reciente)
-    A.cregList = (sel && A.info.factor) ? (A.recl || []).filter((c) => c.factura && concept(c.factura, /CREG/i) && c.consumo !== null && c.dias).slice().sort((a, b) => a.date - b.date).map(cregDe) : [];
-    if (sel && cregCycle && cregCycle.consumo !== null && cregCycle.dias && A.info.factor) {
+    A.cregList = (sel && A.info.factor) ? (A.recl || []).filter((c) => c.factura && concept(c.factura, /CREG/i) && consCreg(c) !== null && diasCreg(c)).slice().sort((a, b) => a.date - b.date).map(cregDe) : [];
+    if (sel && cregCycle && consCreg(cregCycle) !== null && diasCreg(cregCycle) && A.info.factor) {
       A.creg = cregDe(cregCycle);
       if (cregCycle.tipo === 'CPI') { A.creg.neutral = true; A.notes.push('El ciclo ' + cregCycle.fecha + ' se facturó por promedio: queda neutralizado y no genera cobro adicional.'); }
       if (A.creg.facturado !== null && A.creg.cobro !== null) A.creg.difCobro = A.creg.cobro - A.creg.facturado;
@@ -800,7 +819,7 @@ const Core = (function () {
       const val = g.facturado !== null && g.facturado !== undefined ? g.facturado : g.cobro;
       set('VALOR_COBRO_CREG', money(val), g.facturado !== null && g.facturado !== undefined ? 'auto' : 'review');
       if (g.factura && g.facturado !== null && g.facturado !== undefined) set('NUMERO_FACTURA_CON_COBRO_CREG', g.factura.numero);
-      set('CONSUMO_REGISTRADO_CREG', kwh(g.ciclo.consumo));
+      set('CONSUMO_REGISTRADO_CREG', kwh(g.consumo !== undefined ? g.consumo : g.ciclo.consumo)); if (g.dias && g.ciclo === last) set('DIAS_DEL_CICLO', g.dias);
       set('VALOR_CREG_DECISION', money(val), 'review');
     }
     // un juego de valores por cada factura con cobro CREG (sufijo __n): se usan cuando se reclaman dos o más
@@ -809,13 +828,13 @@ const Core = (function () {
       set('MES_FACTURA' + n, inv.periodo ? mesDePeriodo(inv.periodo) : mesDeFecha(cy.fecha)); set('NUMERO_FACTURA' + n, inv.numero);
       set('PERIODO_FACTURADO' + n, cy.inicio && cy.fecha ? cy.inicio + ' al ' + cy.fecha : null); set('CONSUMO_KWH' + n, cy.consumo !== null ? fmtInt(cy.consumo) : null);
       set('VALOR_TOTAL_FACTURA' + n, money(inv.total)); set('ANIO' + n, anioDeFecha(cy.fecha));
-      set('DIAS_FACTURADOS' + n, cy.dias); set('DIAS_DEL_CICLO' + n, cy.dias); set('FECHA_INICIO_CICLO' + n, cy.inicio); set('FECHA_FIN_CICLO' + n, cy.fecha);
+      set('DIAS_FACTURADOS' + n, g.dias || cy.dias); set('DIAS_DEL_CICLO' + n, g.dias || cy.dias); set('FECHA_INICIO_CICLO' + n, cy.inicio); set('FECHA_FIN_CICLO' + n, cy.fecha);
       set('META_INDIVIDUAL_DEL_CICLO' + n, kwh(round2(g.meta)), st); set('LIMITE_110_POR_CIENTO' + n, kwh(round2(g.limite)), st);
       set('CONSUMO_EXCEDENTE_KWH' + n, kwh(g.excedente), st); set('PORCENTAJE_DE_LA_META' + n, g.pct !== null ? fmtDec(g.pct) : null, st);
       const val = g.facturado !== null && g.facturado !== undefined ? g.facturado : g.cobro;
       set('VALOR_COBRO_CREG' + n, money(val), g.facturado !== null && g.facturado !== undefined ? 'auto' : 'review');
       if (g.factura && g.facturado !== null && g.facturado !== undefined) set('NUMERO_FACTURA_CON_COBRO_CREG' + n, g.factura.numero);
-      set('CONSUMO_REGISTRADO_CREG' + n, kwh(cy.consumo)); set('VALOR_CREG_DECISION' + n, money(val), 'review');
+      set('CONSUMO_REGISTRADO_CREG' + n, kwh(g.consumo !== undefined ? g.consumo : cy.consumo)); set('VALOR_CREG_DECISION' + n, money(val), 'review');
     });
     // v51 · valores por factura reclamada (sufijo __Rn, de la más antigua a la más reciente) y de la factura con cobro CREG (__C)
     { const rcA = (A.recl || []).slice().sort((x, y) => x.date - y.date);
@@ -830,12 +849,12 @@ const Core = (function () {
       if (gC) { const cy = gC.ciclo; const inv = cy.factura || {};
         set('MES_FACTURA__C', inv.periodo ? mesDePeriodo(inv.periodo) : mesDeFecha(cy.fecha)); set('NUMERO_FACTURA__C', inv.numero); set('PERIODO_FACTURADO__C', cy.inicio && cy.fecha ? cy.inicio + ' al ' + cy.fecha : null);
         set('CONSUMO_KWH__C', cy.consumo !== null ? fmtInt(cy.consumo) : null); set('VALOR_TOTAL_FACTURA__C', money(inv.total)); set('ANIO__C', inv.periodo ? inv.periodo.slice(0, 4) : anioDeFecha(cy.fecha));
-        set('DIAS_FACTURADOS__C', cy.dias); set('DIAS_DEL_CICLO__C', cy.dias); set('FECHA_INICIO_CICLO__C', cy.inicio); set('FECHA_FIN_CICLO__C', cy.fecha);
+        set('DIAS_FACTURADOS__C', gC.dias || cy.dias); set('DIAS_DEL_CICLO__C', gC.dias || cy.dias); set('FECHA_INICIO_CICLO__C', cy.inicio); set('FECHA_FIN_CICLO__C', cy.fecha);
         const stC = A.metaSel && A.metaSel.revisar ? 'review' : 'auto'; const valC = gC.facturado !== null && gC.facturado !== undefined ? gC.facturado : gC.cobro;
         set('META_INDIVIDUAL_DEL_CICLO__C', kwh(round2(gC.meta)), stC); set('LIMITE_110_POR_CIENTO__C', kwh(round2(gC.limite)), stC); set('CONSUMO_EXCEDENTE_KWH__C', kwh(gC.excedente), stC);
         set('PORCENTAJE_DE_LA_META__C', gC.pct !== null ? fmtDec(gC.pct) : null, stC); set('VALOR_COBRO_CREG__C', money(valC), gC.facturado !== null && gC.facturado !== undefined ? 'auto' : 'review');
         if (gC.factura && gC.facturado !== null && gC.facturado !== undefined) set('NUMERO_FACTURA_CON_COBRO_CREG__C', gC.factura.numero);
-        set('CONSUMO_REGISTRADO_CREG__C', kwh(cy.consumo)); set('VALOR_CREG_DECISION__C', money(valC), 'review'); } }
+        set('CONSUMO_REGISTRADO_CREG__C', kwh(gC.consumo !== undefined ? gC.consumo : cy.consumo)); set('VALOR_CREG_DECISION__C', money(valC), 'review'); } }
     if (last && last.factura) { set('NUMERO_FACTURA_RECLAMADA', last.factura.numero); set('MES_FACTURA_RECLAMADA', mesDePeriodo(last.factura.periodo)); set('PERIODO_FACTURA_RECLAMADA', last.inicio && last.fecha ? last.inicio + ' al ' + last.fecha : null); }
     if (cl.saldoActual !== null && cl.saldoActual !== undefined) set('SALDO_ACTUAL_DE_LA_CUENTA', money(cl.saldoActual));
     if (A.saldoBase !== null && A.saldoBase !== undefined) set('SALDO_PENDIENTE', money(A.saldoBase), 'review');
@@ -1657,13 +1676,26 @@ const Core = (function () {
   const NUM_PAL = ['cero', 'un', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce'];
   // «septiembre y octubre de 2026» · «diciembre de 2026, enero y febrero de 2027»
   function mesesTexto(periodos) {
-    const ps = [...new Set(periodos)].sort(); if (!ps.length) return '';
+    const ps = [...new Set(periodos.map((p) => String(p).slice(0, 7)))].sort(); if (!ps.length) return '';   // v56 · dos facturas del mismo mes se nombran una sola vez
     const grupos = []; ps.forEach((p) => { const a = p.slice(0, 4), m = mesDePeriodo(p); const g = grupos[grupos.length - 1]; if (g && g.a === a) g.m.push(m); else grupos.push({ a, m: [m] }); });
     const lista = (arr) => (arr.length < 2 ? arr[0] : arr.slice(0, -1).join(', ') + ' y ' + arr[arr.length - 1]);
     const txt = grupos.map((g) => lista(g.m) + ' de ' + g.a);
     if (txt.length === 1) return txt[0];
     if (txt.length === 2) return txt.join(', ');
     return txt.slice(0, -1).join(', ') + ' y ' + txt[txt.length - 1];
+  }
+  /* v56 · texto de los radicados de entrada cuando hay duplicados. lista: [{ r, f: 'dd/mm/aaaa' }] (el primero es el principal)
+     misma fecha → «X y Y del 6 de noviembre de 2026»
+     fechas distintas → «X del 3 de noviembre y radicado número Y del 6 de noviembre de 2026» */
+  function radicadosTexto(lista) {
+    const L = (lista || []).filter((x) => x && x.r); if (!L.length) return '';
+    const grupos = []; L.forEach((x) => { const g = grupos.find((y) => y.f === (x.f || '')); if (g) g.r.push(x.r); else grupos.push({ f: x.f || '', r: [x.r] }); });
+    { const t = (g) => { const d = parseDMY(g.f); return d ? d.getTime() : Infinity; }; grupos.sort((a, b) => t(a) - t(b)); } // en orden cronológico; sin fecha al final
+    const yr = (f) => { const d = parseDMY(f); return d ? d.getUTCFullYear() : null; };
+    const unAnio = new Set(grupos.map((g) => yr(g.f))).size === 1;
+    const fecha = (g, i) => { if (!g.f) return ' del (fecha por confirmar)'; const t = longDate(g.f); return ' del ' + (unAnio && i < grupos.length - 1 ? t.replace(/ de \d{4}$/, '') : t); };
+    const lista2 = (a) => (a.length < 2 ? a[0] : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1]);
+    return grupos.map((g, i) => (i ? (g.r.length > 1 ? 'radicados números ' : 'radicado número ') : '') + lista2(g.r) + fecha(g, i)).reduce((t, x, i, arr) => t + (i ? (i === arr.length - 1 ? ' y ' : ', ') : '') + x, '');
   }
   // descripción antes del cuadro de facturas reclamadas (según cuántas se analizan)
   function introAnalisis(periodos) {
@@ -1692,7 +1724,7 @@ const Core = (function () {
     return { sub: true, text: 'Es preciso aclarar que el medidor instalado en el predio cuenta con un factor de multiplicación de ' + fmtDec(f) + ', por lo cual la diferencia de lecturas registrada por el equipo se multiplica por dicho factor para obtener el consumo real facturado.' + ej };
   }
   const restarMes = (p, n) => { let [a, m] = p.split('-').map(Number); m -= n; while (m < 1) { m += 12; a--; } return a + '-' + String(m).padStart(2, '0'); };
-  const periodoTexto = (p) => { const [a, m] = p.split('-'); return MESES[+m - 1].charAt(0).toUpperCase() + MESES[+m - 1].slice(1) + ' ' + a; };
+  const periodoTexto = (p) => { const [a, m, n] = String(p).split('-'); return MESES[+m - 1].charAt(0).toUpperCase() + MESES[+m - 1].slice(1) + ' ' + a + (n ? ' (' + n + ')' : ''); };
   const esAreasComunes = (hisfac) => !!(hisfac && hisfac.facturas.some((f) => f.comun));
   function resumenFactura(inv) {
     const k = (re) => concept(inv, re);
@@ -1733,7 +1765,13 @@ const Core = (function () {
       const p = m[3] ? m[3] + '-' + String(mes).padStart(2, '0') : masReciente(mes);
       if (p) add(p, m[0].trim());
     }
-    return [...hallazgos.entries()].map(([periodo, motivos]) => ({ periodo, motivos, enHistorico: disponibles.includes(periodo) })).sort((a, b) => a.periodo.localeCompare(b.periodo));
+    // v56 · si el mes mencionado tiene dos facturas («AAAA-MM-1» y «AAAA-MM-2»), se marcan las dos
+    const out = new Map();
+    for (const [periodo, motivos] of hallazgos) {
+      const dups = /^\d{4}-\d{2}$/.test(periodo) && !disponibles.includes(periodo) ? disponibles.filter((p) => p.slice(0, 7) === periodo && p.length > 7) : [];
+      (dups.length ? dups : [periodo]).forEach((p) => { if (!out.has(p)) out.set(p, motivos.slice()); else motivos.forEach((m) => { if (!out.get(p).includes(m)) out.get(p).push(m); }); });
+    }
+    return [...out.entries()].map(([periodo, motivos]) => ({ periodo, motivos, enHistorico: disponibles.includes(periodo) })).sort((a, b) => a.periodo.localeCompare(b.periodo));
   }
   function calcularSumas(o) {
     const detalle = o.meses.map((m) => {
@@ -1878,6 +1916,7 @@ const Core = (function () {
     else if (dec.esc === 'P') ps = ['[DESVIACION_PROMEDIO]'];
     else ps = ['[DECISION_VISITA_PENDIENTE]'];
     p.visita = { esc: dec.esc, paragraphs: ps }; p.ajusteProcede = dec.ajuste === 'procede';
+    if (o.dupRad) p.dupRad = true;   // v56 · radicados duplicados incluidos en la respuesta
     return p;
   }
   function planKey(plan) { return JSON.stringify(plan); }
@@ -2059,6 +2098,9 @@ const Core = (function () {
       else if (plan.sinSumas) { byTag(body, 'p').forEach((p) => textSub(p, /[;,]?\s*acreditando el pago de las sumas no objeto de reclamo/, '')); esDecir().forEach(removeWithBlank); }
       if (plan.ajusteProcede) bodyPs().filter((n) => /^Entendemos su inconformidad/.test(txt(n)) && /no es procedente/.test(txt(n))).forEach(removeWithBlank);
     }
+    // 3a-ter) v56 · radicados duplicados: «[RADICADO_ENTRADA] del [FECHA…]» pasa a un solo texto con todos los radicados
+    //   (línea «Radicado número…», «Asunto: Respuesta al radicado No. …» y «radicada en ESSA con el número …» del correo)
+    if (plan.dupRad && !plan.exportar) byTag(body, 'p').forEach((p) => textSub(p, /\[RADICADO_ENTRADA\]\s*del\s*\[(?:FECHA_RAD_ENTRADA|FECHA_SOLICITUD)\]/, '[RADICADOS_ENTRADA_TEXTO]'));
     // 3a-bis) v54 · descripción antes del cuadro de facturas reclamadas: se arma con las facturas seleccionadas
     //   1 a 4 facturas → «De acuerdo con lo manifestado, se procede a analizar la(s) factura(s) de … de la siguiente manera:»
     //   5 periodos     → «De acuerdo con lo manifestado y en cuanto a los valores liquidados, … artículo 154 …»
@@ -2530,7 +2572,7 @@ const Core = (function () {
     pageTextFromItems, parseHisfac, kwhHis, parseAnacom, parseAnacomFilas, buildCycles, claseInfo, cregCobro, tarifaDe, metaImplicita, metaMediana, metaReferencia, median, concept, lectura, tieneAjustes,
     analyze, buildAutoValues, resolve, formatManual, kindOf,
     esRecuperacion, parseRecuperacion, valoresRecuperacion, RECUP_MARCAS, SUBS_SUMAS, SUBS_DESV, SUBS_MUN, SUBS_EXTRA, subsTabla, subsMunicipio, analizarDesviacion, analizarDesviaciones, textoAnalisis, restarMes, periodoTexto, resumenFactura, esAreasComunes, netearComun, detectarPeriodos, calcularSumas, discriminarSumas, discriminarFactura, discColumnas, sumasCaso,
-    TXT, ESCENARIOS, decidir, buildPlan, planKey, applyPlan, previewPlanParagraphs, setBase, ensamblarXml, addPlanValues, V_DESV, mesesTexto, facturasTexto, textoPosterior, textoFactor, FISICO,
+    TXT, ESCENARIOS, decidir, buildPlan, planKey, applyPlan, radicadosTexto, previewPlanParagraphs, setBase, ensamblarXml, addPlanValues, V_DESV, mesesTexto, facturasTexto, textoPosterior, textoFactor, FISICO,
     listMarkers, maxIndex, usesPairFamily, applyMarkers, plainReplace, previewParagraphs, analyzeTemplate, generateDocx, parseCreg, parseRevision,
     parseRevisiones, analizarReconexion, valoresReconexion, notaVisita, esReconexionConc
   };

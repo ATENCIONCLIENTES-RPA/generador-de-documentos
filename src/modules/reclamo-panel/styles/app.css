@@ -890,3 +890,29 @@ html[data-theme="dark"] .facPop.fpGrid tfoot tr.tot td{background:#2b3a4e}
 .sumInc{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;margin:0 0 10px;padding:10px 12px;border:1px solid var(--line,#d6deea);border-left:4px solid var(--b1,#1f5fbf);border-radius:10px;background:var(--card)}
 .sumInc.pend{border-left-color:#e0a100;background:rgba(255,200,0,.10)}
 .sumIncQ{flex:1 1 260px;font-size:13px;font-weight:600;color:var(--tx);line-height:1.35}
+/* v56 · radicados duplicados del trámite */
+.dupBox{margin-top:10px;border:1px solid var(--line,#DCE5F0);border-radius:12px;padding:10px 12px;background:var(--card,#fff)}
+.dupH{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.dupH b{font-size:13px}
+.dupN{font-size:11px;font-weight:700;color:var(--mut,#6B7A90);padding:2px 8px;border-radius:99px;background:rgba(100,116,139,.12)}
+.dupN.on{color:#9A4A06;background:#FFF2E2}
+.dupL{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.dupL li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 8px;border:1px solid var(--line,#E3EAF2);border-radius:9px;font-size:12px}
+.dupL li.on{border-color:#9FC2EE;background:rgba(22,100,176,.06)}
+.dupL li.sinF{border-color:#F0B97A}
+.dupL label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.dupL label b{font-variant-numeric:tabular-nums}
+.dupF{flex:1;min-width:120px;color:var(--mut,#5B6B7F)}
+.dupF input{font:inherit;font-size:11.5px;padding:1px 4px;border:1px solid #F0B97A;border-radius:6px}
+.dupT{font-size:9.5px;font-weight:800;letter-spacing:.4px;padding:2px 6px;border-radius:99px;background:#EAF1FB;color:#1664B0}
+.dupT.cuenta{background:#FFF6E5;color:#8A5A00}.dupT.manual{background:#EEF7F1;color:#1E7B46}
+.dupQ{border:0;background:none;cursor:pointer;color:#8A97AA;font-size:15px;line-height:1;padding:0 4px;border-radius:6px}
+.dupQ:hover{background:#FDECEE;color:#C21F2F}
+.dupVacio{font-size:12px;color:var(--mut,#6B7A90);font-style:italic;padding:2px 0 4px}
+.dupAdd{display:flex;gap:6px;margin-top:8px}
+.dupAdd input{flex:1;min-width:0;font:inherit;font-size:12.5px;padding:6px 9px;border:1px solid var(--line,#CFDAE8);border-radius:9px;background:var(--card,#fff);color:inherit}
+.dupMsg{font-size:11px;color:#C21F2F;min-height:0;margin-top:3px}
+@media (prefers-color-scheme:dark){.dupN.on{background:#3A2A14;color:#F5C48A}}
+html[data-theme="dark"] .dupN.on{background:#3A2A14;color:#F5C48A}
+html[data-theme="dark"] .dupT{background:#1E2938;color:#8AB4F8}
+html[data-theme="dark"] .dupT.cuenta{background:#33290F;color:#E8C46A}html[data-theme="dark"] .dupT.manual{background:#14301F;color:#7FD3A0}

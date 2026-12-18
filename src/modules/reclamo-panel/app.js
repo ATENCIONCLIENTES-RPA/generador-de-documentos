@@ -361,11 +361,11 @@ import { createWordEditor } from '../../services/word-editor';
     }, { immediate: true });
   }
   function searchSac() {
-    if (!S.sacIndex || !S.sacIndex.size) return null;
+    if (!S.sacIndex || !S.sacIndex.size) { const r0 = V('radicado').replace(/\D/g, ''); if (r0) detectaDuplicados(r0, null); return null; } // v56 · sin SAC también se pueden agregar duplicados
     const rad = V('radicado').replace(/\D/g, '');
     if (!rad) { $('sacInfo').textContent = 'SAC cargado. Escribe el radicado para buscarlo.'; return null; }
     const hit = S.sacIndex.get(rad);
-    if (!hit) { S.sacState = 'nofound'; S.sacRow = null; $('sacInfo').textContent = 'No se encontró el radicado ' + rad + ' en el SAC de Recursos.'; return false; }
+    if (!hit) { S.sacState = 'nofound'; S.sacRow = null; $('sacInfo').textContent = 'No se encontró el radicado ' + rad + ' en el SAC de Recursos.'; detectaDuplicados(rad, null); return false; }
     S.sacState = 'found'; S.sacRow = hit;
     const g = (k) => textoSAC(hit[k]);
     const sn = Core.splitName(g('NOMBRE_SOLICITANTE'), g('CEDULA_SOLICITANTE'));
@@ -384,9 +384,71 @@ import { createWordEditor } from '../../services/word-editor';
     S.sacRev = nr && nr !== '0' ? { num: nr, fecha: fechaDMY(hit.FECHA_REVISION), estado: g('ESTADO_REVISION'), obs: g('OBSERVACION_REVISION'), medidor: g('NUMERO_MEDIDOR'), marca: g('MARCA_MEDIDOR') } : null;
     $('sacInfo').innerHTML = '✔ Radicado encontrado · Proceso <b>' + esc(g('NUMERO_PROCESO')) + '</b> · Cuenta <b>' + esc(g('NUMERO_CUENTA')) + '</b> · Titular de la cuenta: ' + esc(Core.titleCase(g('NOMBRE_SUSCRIPTOR'))) + (sn.nit ? ' · <b>Documento NIT: nombre sin cambios</b>' : '') + (S.valorReclamado ? '' : ' · <b>Sin valor reclamado en el SAC: escríbelo a mano si aplica.</b>');
     $('sacInfo').className = 'status ok';
-    S.reclManual = false; autoDetect(true);
+    S.reclManual = false; autoDetect(true); detectaDuplicados(rad, hit);
     emiteCambios();
     return true;
+  }
+
+  /* ---------- v56 · radicados duplicados ----------
+     Fuentes: 1) los posibles duplicados que publica el Cuadro de Mando (clave «essa_dup_rad»), que se incluyen de una vez;
+     2) otros radicados en trámite de la misma cuenta en el SAC (se sugieren sin marcar); 3) los que el analista agregue.
+     Los marcados se escriben en «Radicado número…», «Asunto: Respuesta al radicado No. …» y en la línea del correo
+     «radicada en ESSA con el número …», con la fecha de radicación de cada uno (Mercurio o SAC). */
+  S.dups = []; S.dupRad = '';
+  const dupsActivos = () => (S.dups || []).filter((d) => d.on);
+  function dupFecha(rad) {
+    try { const rows = (window.AD && AD.store && AD.store.getRows && AD.store.getRows('mercurio')) || [];
+      for (const r of rows) { if (claveRad(r['No. Radicado']) === rad) { const f = fechaDMY(r['Fecha  Radicacion'] ?? r['Fecha Radicacion'] ?? r['Fecha de Entrada']); if (/\d{2}\/\d{2}\/\d{4}/.test(f)) return f; break; } } } catch (e) { /* sin Mercurio */ }
+    const sr = S.sacIndex && S.sacIndex.get(rad); if (sr) { const f = fechaDMY(sr.FECHA_SOLICITUD); if (/\d{2}\/\d{2}\/\d{4}/.test(f)) return f; }
+    return '';
+  }
+  function dupsPublicados(rad) {
+    try { const repo = window.AD && (AD.data || AD.backup); const raw = repo && repo.getItem ? repo.getItem('essa_dup_rad') : localStorage.getItem('essa_dup_rad');
+      const o = JSON.parse(raw || 'null'); return o && o.m && Array.isArray(o.m[rad]) ? o.m[rad].map(claveRad).filter(Boolean) : []; } catch (e) { return []; }
+  }
+  function detectaDuplicados(rad, hit) {
+    rad = claveRad(rad); if (!rad) { S.dups = []; S.dupRad = ''; renderDups(); return; }
+    if (S.dupRad === rad) { renderDups(); return; }
+    S.dupRad = rad; const out = [];
+    dupsPublicados(rad).forEach((r) => { if (r !== rad && !out.some((x) => x.r === r)) out.push({ r, f: dupFecha(r), on: true, src: 'cuadro' }); });
+    const cta = hit ? claveRad(hit.NUMERO_CUENTA) : '';
+    if (cta && S.sacIndex) S.sacIndex.forEach((row, k) => { if (k !== rad && claveRad(row.NUMERO_CUENTA) === cta && !out.some((x) => x.r === k)) out.push({ r: k, f: dupFecha(k), on: false, src: 'cuenta' }); });
+    S.dups = out; renderDups();
+  }
+  function renderDups() {
+    const box = $('dupBox'); if (!box) return;
+    const rad = claveRad(V('radicado'));
+    if (!rad) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false; const n = dupsActivos().length;
+    const TAG = { cuadro: ['DETECTADO', 'Posible duplicado según el Cuadro de Mando'], cuenta: ['MISMA CUENTA', 'Otro radicado en trámite de la misma cuenta en el SAC'], manual: ['AGREGADO', 'Agregado por usted'] };
+    const fmtF = (f) => (f ? Core.longDate(f) : '');
+    box.innerHTML = '<div class="dupH"><b>Radicados duplicados</b><span class="dupN' + (n ? ' on' : '') + '">' + (n ? n + ' en la respuesta' : 'ninguno en la respuesta') + '</span></div>' +
+      (S.dups.length ? '<ul class="dupL">' + S.dups.map((d, i) => '<li class="' + (d.on ? 'on' : '') + (d.f ? '' : ' sinF') + '"><label><input type="checkbox" data-dupon="' + i + '"' + (d.on ? ' checked' : '') + '><b>' + esc(d.r) + '</b></label>' +
+        '<span class="dupF">' + (d.f ? esc(fmtF(d.f)) : 'Sin fecha: <input type="date" data-dupf="' + i + '" aria-label="Fecha de radicación de ' + esc(d.r) + '">') + '</span>' +
+        '<span class="dupT ' + d.src + '" title="' + esc(TAG[d.src][1]) + '">' + TAG[d.src][0] + '</span>' +
+        (d.src === 'manual' ? '<button type="button" class="dupQ" data-dupq="' + i + '" title="Quitar" aria-label="Quitar ' + esc(d.r) + '">×</button>' : '') + '</li>').join('') + '</ul>'
+        : '<div class="dupVacio">No se detectaron radicados duplicados para este trámite.</div>') +
+      '<div class="dupAdd"><input type="text" id="dupIn" inputmode="numeric" placeholder="Agregar un radicado duplicado" aria-label="Radicado duplicado a agregar"><button type="button" class="btn sm" id="dupAddBtn">Agregar</button></div><div class="dupMsg" id="dupMsg" role="status"></div>';
+  }
+  function dupCambio() { S.planKey = null; refresh(); renderDups(); }
+  function initDups() {
+    const box = $('dupBox'); if (!box) return;
+    box.addEventListener('change', (e) => {
+      const c = e.target.closest('[data-dupon]'); if (c) { const d = S.dups[+c.dataset.dupon]; if (d) { d.on = c.checked; dupCambio(); } return; }
+      const f = e.target.closest('[data-dupf]'); if (f && f.value) { const d = S.dups[+f.dataset.dupf]; const m = f.value.match(/^(\d{4})-(\d{2})-(\d{2})$/); if (d && m) { d.f = m[3] + '/' + m[2] + '/' + m[1]; dupCambio(); } }
+    });
+    const agregar = () => {
+      const inp = $('dupIn'), msg = $('dupMsg'); if (!inp) return; const v = claveRad(inp.value), rad = claveRad(V('radicado'));
+      if (v.length < 8) { msg.textContent = 'Escriba un número de radicado válido.'; inp.focus(); return; }
+      if (v === rad) { msg.textContent = 'Ese es el radicado principal del trámite.'; inp.select(); return; }
+      const ya = S.dups.find((x) => x.r === v); if (ya) { ya.on = true; dupCambio(); return; }
+      S.dups.push({ r: v, f: dupFecha(v), on: true, src: 'manual' }); dupCambio(); const ni = $('dupIn'); if (ni) ni.focus();
+    };
+    box.addEventListener('click', (e) => {
+      if (e.target.closest('#dupAddBtn')) { agregar(); return; }
+      const q = e.target.closest('[data-dupq]'); if (q) { S.dups.splice(+q.dataset.dupq, 1); dupCambio(); }
+    });
+    box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'dupIn') { e.preventDefault(); agregar(); } });
   }
 
   /* ---------- reportes ---------- */
@@ -455,7 +517,7 @@ import { createWordEditor } from '../../services/word-editor';
   }
   /* descripciones que aparecen debajo del nombre de cada archivo cargado */
   const fLarga = (d) => Object.prototype.toString.call(d) === '[object Date]' && !isNaN(d) ? d.getDate() + ' de ' + Core.MESES[d.getMonth()] + ' de ' + d.getFullYear() : '';
-  const perLargo = (p) => { const m = /^(\d{4})-(\d{1,2})$/.exec(p || ''); return m ? Core.MESES[+m[2] - 1] + ' de ' + m[1] : (p || ''); };
+  const perLargo = (p) => { const m = /^(\d{4})-(\d{1,2})(?:-\d+)?$/.exec(p || ''); return m ? Core.MESES[+m[2] - 1] + ' de ' + m[1] : (p || ''); };
   function descHis(h) {
     const ps = h.facturas.map((f) => f.periodo).filter(Boolean).sort();
     return ps.length ? 'Histórico de facturación de ' + perLargo(ps[0]) + ' a ' + perLargo(ps[ps.length - 1]) : 'Histórico de facturación';
@@ -703,7 +765,8 @@ import { createWordEditor } from '../../services/word-editor';
   }
 
   /* ---------- lectura del formulario ---------- */
-  function readCaso() { return { radicado: V('radicado'), fechaSolicitud: V('fechaSol'), nombre: V('nombre'), primerNombre: V('primerNombre'), correo: V('correo'), cuenta: V('cuenta'), proceso: V('proceso'), radicadoSalida: V('salida'), fechaSalida: (function () { const f = V('fechaSalida'); return /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(f) ? Core.longDate(f) : f; })(), telefono: V('telefono'), direccion: Core.dirCorrecta(V('direccion')), municipio: Core.lugarCorrecto(V('municipioSol')), departamento: Core.lugarCorrecto(V('deptoSol')) }; }
+  function hoyLargo() { const d = new Date(); return Core.longDate(String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear()); }
+  function readCaso() { return { radicado: V('radicado'), fechaSolicitud: V('fechaSol'), nombre: V('nombre'), primerNombre: V('primerNombre'), correo: V('correo'), cuenta: V('cuenta'), proceso: V('proceso'), radicadoSalida: V('salida'), fechaSalida: hoyLargo(),   /* v56 · la fecha del radicado de salida es la del día en que se genera la carta (el campo «Vence» del SAC es solo informativo) */ telefono: V('telefono'), direccion: Core.dirCorrecta(V('direccion')), municipio: Core.lugarCorrecto(V('municipioSol')), departamento: Core.lugarCorrecto(V('deptoSol')) }; }
   /* Llena los campos de la visita en cualquier plantilla: por nombre exacto o por palabras del nombre del campo */
   function valoresVisita(V) {
     const r = S.revFull, rv = readRev(); if (!r && !rv) return; const names = ((S.tpl && S.tpl.names) || []).concat((S.tpl && S.tpl.extra) || []);
@@ -737,6 +800,7 @@ import { createWordEditor } from '../../services/word-editor';
   function valoresBase(V, A) {
     const cp = (a, b, st) => { if (V[b] && !V[a]) V[a] = { text: V[b].text, status: st || V[b].status }; };
     cp('FECHA_RAD_ENTRADA', 'FECHA_SOLICITUD'); cp('FACTURAS_RECLAMADAS', 'FACTURAS_RECLAMADAS_TEXTO');
+    { const da = dupsActivos(); const inV = (id) => String(($(id) || {}).value || '').trim(); if (da.length && inV('radicado')) { const lista = [{ r: inV('radicado').replace(/\D/g, ''), f: inV('fechaSol') }].concat(da.map((d) => ({ r: d.r, f: d.f }))); const t = Core.radicadosTexto(lista); if (t) V.RADICADOS_ENTRADA_TEXTO = { text: t, status: da.some((d) => !d.f) || !inV('fechaSol') ? 'review' : 'auto' }; } }
     if (!V.FACTURAS_RECLAMADAS && A && A.recl && A.recl.length) { const ps = A.recl.map((c) => c.factura && c.factura.periodo).filter(Boolean); if (ps.length) V.FACTURAS_RECLAMADAS = { text: Core.facturasTexto(ps), status: 'auto' }; }
     const fr = A && A.ultimaReclamada && A.ultimaReclamada.factura; const ff = fr && (fr.fechaFact || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
     if (ff && !V.FECHA_EMISION_FACTURA) V.FECHA_EMISION_FACTURA = { text: Core.MESES[+ff[2] - 1] + ' de ' + ff[3], status: 'review' };
@@ -797,7 +861,7 @@ import { createWordEditor } from '../../services/word-editor';
     const RX = S.reconx && S.reconx.ok ? S.reconx : null;
     if (RX && !(S.pagoInfo && S.pagoInfo.v === null && V('selSumasInc')) && dec.ajuste !== 'procede' && dec.ajuste !== 'pendiente') { dec.pagado = RX.pagada; dec.cierre = RX.pagada ? 'sinFactura' : 'no'; }
     const cregMulti = A && A.cregList && A.cregList.length > 1 ? ((anios) => A.cregList.map((g) => { const p = g.factura && g.factura.periodo; return { titulo: 'Factura de ' + (p ? Core.mesDePeriodo(p) + (anios > 1 ? ' de ' + p.slice(0, 4) : '') : g.ciclo.fecha) + ':' }; }))(new Set(A.cregList.map((g) => String((g.factura && g.factura.periodo) || '').slice(0, 4))).size) : null;
-    const plan = Core.buildPlan(dec, { cregMulti, reconx: RX ? { historial: RX.parrafos, pago: RX.pagoTxt ? [RX.pagoTxt] : [] } : null, esqueleto: true, hayRec, sinSumas, insertRec: false, recCols: (S.recEd && recCols()) || (RX && RX.valor ? { quitar: ['consumo', 'alumbrado', 'contribucion'], extras: ['Reconexión'] } : recCols()), resumenVisita: S.visitaTxt && !usaRecup ? [S.visitaEdit && S.visitaEdit.trim() ? S.visitaEdit.trim() : S.visitaTxt.text].concat(S.visitaExtraTxt || []).join('\n\n') : null, recup: S.recup && usaRecup ? { clausula: S.recup.clausula, n: S.recup.filas.length, col: S.recup.col } : null, fiel: !!(S.tpl && (!S.tpl.builtin || S.tpl.edited)), tplPair: pair, extras: S.extras, formato: S.formato, nTabla: A.recl.length, cregN: (A.cregList || []).length, factor: Core.textoFactor(A), posterior: Core.textoPosterior(A), disc: discCols });
+    const plan = Core.buildPlan(dec, { dupRad: dupsActivos().length > 0, cregMulti, reconx: RX ? { historial: RX.parrafos, pago: RX.pagoTxt ? [RX.pagoTxt] : [] } : null, esqueleto: true, hayRec, sinSumas, insertRec: false, recCols: (S.recEd && recCols()) || (RX && RX.valor ? { quitar: ['consumo', 'alumbrado', 'contribucion'], extras: ['Reconexión'] } : recCols()), resumenVisita: S.visitaTxt && !usaRecup ? [S.visitaEdit && S.visitaEdit.trim() ? S.visitaEdit.trim() : S.visitaTxt.text].concat(S.visitaExtraTxt || []).join('\n\n') : null, recup: S.recup && usaRecup ? { clausula: S.recup.clausula, n: S.recup.filas.length, col: S.recup.col } : null, fiel: !!(S.tpl && (!S.tpl.builtin || S.tpl.edited)), tplPair: pair, extras: S.extras, formato: S.formato, nTabla: A.recl.length, cregN: (A.cregList || []).length, factor: Core.textoFactor(A), posterior: Core.textoPosterior(A), disc: discCols });
     const key = Core.planKey(plan);
     if (S.planKey !== key && S.tplXml) { const r = Core.applyPlan(S.tplXml, plan); S.planXml = r.xml; S.planIns = r.inserted; S.planNotes = r.notes; S.planKey = key; S.planNames = Core.listMarkers(r.xml); S.anchors = r.anchors || []; S.tipoStatic = r.tipoStatic || ''; const sg = S.anchors.map((a) => a.key).join('|'); if (sg !== S.anchorSig) { S.anchorSig = sg; S.extrasPend = true; } }
     const names = S.planNames;
@@ -820,7 +884,7 @@ import { createWordEditor } from '../../services/word-editor';
     if (sel.dataset.sig !== opts) { sel.innerHTML = opts; sel.dataset.sig = opts; sel.value = cur; }
   }
   const MES3 = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-  const mesCorto = (p) => { const m = String(p).match(/(\d{4})-(\d{2})/); return m ? MES3[+m[2] - 1] + ' ' + m[1] : p; };
+  const mesCorto = (p) => { const m = String(p).match(/(\d{4})-(\d{2})(?:-(\d+))?/); return m ? MES3[+m[2] - 1] + ' ' + m[1] + (m[3] ? ' (' + m[3] + ')' : '') : p; };   // v56 · «Oct 2026 (2)» cuando hay dos facturas en el mes
   const perCorto = (d) => { const m = String(d || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? m[1].padStart(2, '0') + '/' + m[2].padStart(2, '0') + '/' + m[3].slice(2) : String(d || ''); };
   /* mini ventana flotante con los conceptos de una factura reclamada */
   function cierraFacPop() { const x = document.getElementById('facPop'); if (x) x.remove(); }
@@ -891,7 +955,7 @@ import { createWordEditor } from '../../services/word-editor';
     const chips = rows.map((c) => {
       const p = c.factura.periodo; const on = S.recl.has(p);
       return '<label class="fchip' + (on ? ' on' : '') + (det[p] ? ' det' : '') + '" title="Factura ' + esc(c.factura.numero) + (det[p] ? ' · mencionada en la reclamación' : '') + '">' +
-        '<input type="checkbox" data-recl="' + p + '" data-k="r:' + p + '"' + (on ? ' checked' : '') + '>' + (on ? '<button type="button" class="fcDet" data-fdet="' + esc(p) + '" title="Ver conceptos facturados" aria-label="Ver conceptos facturados de ' + esc(mesCorto(p)) + '">≡</button>' : '') + '<span class="m">' + esc(mesCorto(p)) + '</span><span class="k">' + (c.consumo === null || c.consumo === undefined ? '—' : c.consumo + ' kWh') + (c.factura.total !== null && c.factura.total !== undefined ? ' · <b>' + fmoney(c.factura.total) + '</b>' : '') + '</span><span class="nf">N.º ' + esc(c.factura.numero) + '</span><span class="pf">' + esc(c.inicio && c.fecha ? perCorto(c.inicio) + ' – ' + perCorto(c.fecha) : '') + '</span></label>';
+        '<input type="checkbox" data-recl="' + p + '" data-k="r:' + p + '"' + (on ? ' checked' : '') + '>' + (on ? '<button type="button" class="fcDet" data-fdet="' + esc(p) + '" title="Ver conceptos facturados" aria-label="Ver conceptos facturados de ' + esc(mesCorto(p)) + '">≡</button>' : '') + '<span class="m">' + esc(mesCorto(p)) + '</span><span class="k">' + (c.consumo === null || c.consumo === undefined ? '—' : (!c.consumo && c.cantFact > 0 ? c.cantFact + ' kWh facturados' : c.consumo + ' kWh')) + (c.factura.total !== null && c.factura.total !== undefined ? ' · <b>' + fmoney(c.factura.total) + '</b>' : '') + '</span><span class="nf">N.º ' + esc(c.factura.numero) + '</span><span class="pf">' + esc(c.inicio && c.fecha ? perCorto(c.inicio) + ' – ' + perCorto(c.fecha) : '') + '</span></label>';
     }).join('');
     const fuera = S.detectados.filter((d) => !d.enHistorico);
     setHtml(box, chips + (fuera.length ? '<div class="note y" style="flex-basis:100%;margin:6px 0 0">La reclamación menciona ' + fuera.map((f) => esc(Core.periodoTexto(f.periodo))).join(', ') + ', que no está(n) en el R_HISFAC cargado. Descargue un histórico que incluya esos meses.</div>' : ''));
@@ -997,7 +1061,18 @@ import { createWordEditor } from '../../services/word-editor';
       const fte = { manual: 'Meta manual', historico: 'Mediana del histórico', factura: 'Cobro CREG facturado', referencia: 'Meta de referencia (tabla)', 'historico-parcial': 'Mediana (histórico incompleto)' }[sel.fuente];
       h += '<div class="sec">Meta utilizada</div><div class="chk ' + (sel.revisar ? 'warn' : 'ok') + '"><b>' + (sel.revisar ? '⚠' : '✔') + '</b><span>' + esc(fte) + ': <b>' + Core.fmtDec(sel.diaria, 4) + ' kWh/día</b>' + (sel.concuerda === true ? ' · coincide con el cobro facturado' : '') + (sel.concuerda === false ? ' · difiere del cobro facturado en ' + Core.fmtDec(sel.diferencia, 2) + ' kWh del ciclo' : '') + '</span></div>';
     }
-    if (g) h += '<div class="secHi">Cobro CREG · calculado frente a facturado · ciclo ' + esc(g.ciclo.fecha) + '</div><div class="kv hiKv creg"><div><span>Meta del ciclo</span><b>' + fm(g.meta) + ' kWh</b></div><div><span>Límite 110 %</span><b>' + fm(g.limite) + ' kWh</b></div><div><span>Consumo</span><b>' + g.ciclo.consumo + ' kWh (' + (g.pct !== null ? Core.fmtDec(g.pct, 2) : '—') + ' %)</b></div><div><span>Excedente</span><b>' + fm(g.excedente) + ' kWh</b></div><div><span>Cobro calculado</span><b>' + fmoney(g.cobro) + '</b></div><div><span>Cobro facturado</span><b>' + fmoney(g.facturado) + '</b></div></div>';
+    /* v56 · un cuadro por cada factura con cobro CREG, con los mismos pasos de la calculadora de cumplimiento
+       (meta, 110 %, excedente, CU o tarifa ×1,2 si contribuye, factor de cobro, cobro adicional y ajuste) */
+    { const lista = A.cregList && A.cregList.length ? A.cregList : (g ? [g] : []);
+      lista.forEach((x) => {
+        const per = x.factura && x.factura.periodo ? Core.periodoTexto(x.factura.periodo) : x.ciclo.fecha; const cc = x.consumo !== undefined ? x.consumo : x.ciclo.consumo; const dd = x.dias || x.ciclo.dias;
+        const dif = x.cobro !== null && x.cobro !== undefined && x.facturado !== null && x.facturado !== undefined ? x.cobro - x.facturado : null;
+        const res = dif === null ? '' : Math.abs(dif) <= 1 ? '<div class="ok"><span>Resultado</span><b>Coincide con lo facturado</b></div>' : '<div class="bad"><span>' + (dif > 0 ? 'Cobro adicional' : 'Descontar') + '</span><b>' + fmoney(Math.abs(dif)) + '</b></div>';
+        h += '<div class="secHi">Cobro CREG · calculado frente a facturado · ' + esc(per) + (x.factura ? ' · factura ' + esc(x.factura.numero) : '') + '</div><div class="kv hiKv creg">' +
+          '<div><span>Consumo facturado</span><b>' + Core.fmtInt(cc) + ' kWh · ' + dd + ' días</b></div><div><span>Meta del periodo</span><b>' + fm(x.meta) + ' kWh</b></div><div><span>Límite 110 %</span><b>' + fm(x.limite) + ' kWh</b></div><div><span>% de la meta</span><b>' + (x.pct !== null && x.pct !== undefined ? Core.fmtDec(x.pct, 2) + ' %' : '—') + '</b></div>' +
+          '<div><span>Excedente</span><b>' + fm(x.excedente) + ' kWh</b></div><div><span>' + (A.info.contribuye ? 'Tarifa (CU × 1,2)' : 'CU') + ' × factor ' + Core.fmtDec(A.info.factor, 1) + '</span><b>' + (x.tarifa ? '$ ' + Core.fmtDec(x.tarifa, 2) + ' × ' + Core.fmtDec(A.info.factor, 1) : '—') + '</b></div>' +
+          '<div><span>Cobro calculado</span><b>' + fmoney(x.cobro) + '</b></div><div><span>Cobro facturado</span><b>' + fmoney(x.facturado) + '</b></div>' + res + '</div>';
+      }); }
     A.notes.forEach((n) => { h += '<div class="chk warn"><b>⚠</b><span>' + esc(n) + '</span></div>'; });
     if (!h) h = '<div class="note">Sin datos de meta CREG para este caso.</div>';
     h += '<div class="hint" style="margin-top:10px">En «Más detalles» está el cálculo paso a paso: clase y estrato, mediana de los 12 periodos, meta de referencia y meta deducida del cobro facturado.</div>';
@@ -1748,6 +1823,7 @@ import { createWordEditor } from '../../services/word-editor';
   const radDigitos = () => V('radicado').replace(/\D/g, '');
   function resetCasoNuevo() {
     ['his', 'ana', 'rev', 'rcp', 'hrv'].forEach((id) => clearZone(id, true));
+    S.dups = []; S.dupRad = ''; renderDups();
     ['nombre', 'primerNombre', 'correo', 'cuenta', 'proceso', 'salida', 'fechaSalida', 'solicitud', 'metaManual', 'direccion', 'municipioSol', 'deptoSol', 'telefono', 'factorMed', 'saldoOvr', 'r1', 'r2'].forEach((k) => setV(k, ''));
     setV('fechaSol', '06/11/2026'); ['selVisita', 'selDesv', 'selMotivo', 'selAjuste', 'selPago', 'selHayRec', 'selMenciona'].forEach((k) => { $(k).value = 'auto'; }); $('selSumasInc').value = ''; $('selRecursos').value = 'no'; $('refSel').value = ''; $('refSel').dataset.sig = '';
     if ($('autoDist')) $('autoDist').checked = true;
@@ -1764,6 +1840,7 @@ import { createWordEditor } from '../../services/word-editor';
   function limpiar() {
     if (!confirm('¿Empezar un caso nuevo?\n\nSe limpian los datos, el R_HISFAC, el R_ANACOM, el acta y los párrafos adicionales. El SAC y la firma cargados en Recursos se conservan.')) return;
     Object.keys(zoneEl).filter((id) => id !== 'sac').forEach((id) => clearZone(id, true));
+    S.dups = []; S.dupRad = ''; renderDups();
     ['radicado', 'nombre', 'primerNombre', 'correo', 'cuenta', 'proceso', 'salida', 'fechaSalida', 'solicitud', 'metaManual', 'direccion', 'municipioSol', 'deptoSol', 'telefono', 'factorMed', 'saldoOvr'].forEach((k) => setV(k, ''));
     setV('fechaSol', '06/11/2026'); ['selVisita', 'selDesv', 'selMotivo', 'selAjuste', 'selPago', 'selHayRec', 'selMenciona'].forEach((k) => { $(k).value = 'auto'; }); $('selSumasInc').value = ''; $('selRecursos').value = 'no'; $('refSel').value = ''; $('refSel').dataset.sig = '';
     S.recEd = null; Object.assign(S, { manual: {}, validated: {}, nit: false, recl: new Set(), reclManual: false, detectados: [], edit: {}, promEdit: {}, pctAP: null, pctCT: null, discEdit: {}, discOn: true, subsSumas: '', extras: [], planKey: null, sacRev: null, actaCargada: false });
@@ -1783,7 +1860,7 @@ import { createWordEditor } from '../../services/word-editor';
   /* ---------- arranque ---------- */
   async function init() {
     document.querySelectorAll('[data-ic]').forEach((e) => { e.innerHTML = ic(e.dataset.ic); });
-    buildZones(); renderExtras(); initTemas(); initRecEd(); initEditorPlantilla();
+    buildZones(); renderExtras(); initTemas(); initRecEd(); initEditorPlantilla(); initDups();
     $('btnTema').addEventListener('click', () => aplicaTema(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
     document.addEventListener('click', (e) => {
       const sg = e.target.closest('.seg[data-seg] button'); if (sg) { $(sg.parentNode.dataset.seg).value = sg.dataset.sv; refresh(); return; }
