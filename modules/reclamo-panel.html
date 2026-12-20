@@ -7,7 +7,6 @@
 <script>try{document.documentElement.dataset.theme=(window.top.document.documentElement.getAttribute('data-theme')||'light')}catch(e){}</script>
 <script src="../vendor/jszip.min.js"></script>
 <style>
-  html.ad-embedded #btnTema{display:none!important}
   /* Hasta que el panel termina de armarse no se muestra nada (evita ver controles sin estilo). */
   html:not(.rc-listo) body{visibility:hidden}
 </style>
@@ -21,7 +20,7 @@
   <div class="pqBar">
     <button class="creaBtn" id="btnCrea" type="button" title="Convertir una respuesta en Word en plantilla, o crear una nueva"><span data-ic="wand"></span><span class="lbl">Creador de plantillas</span></button>
     <button class="ghost" id="btnToggleAll" type="button" title="Expandir o contraer todas las fichas"><span data-ic="layers"></span><span class="lbl" id="lblToggleAll">Contraer todo</span></button>
-    <button class="icoBtn" id="btnTema" type="button" aria-label="Cambiar tema" title="Cambiar tema" hidden><span class="moon" data-ic="moon"></span><span class="sun" data-ic="sun"></span></button>
+    
   </div>
   <div class="pmTitle"><span data-ic="layers"></span>Parámetros</div>
   <aside class="filesCol" id="filesCol">
@@ -45,23 +44,22 @@
       <div class="field"><label for="tplSel">Tipo de respuesta</label>
         <div class="tplRow"><div class="selW"><select id="tplSel"></select><span data-ic="chev"></span></div>
           <div class="tplOpc"><button type="button" class="btn sm tplOpcBtn" id="tplOpcBtn" aria-haspopup="menu" aria-expanded="false" title="Opciones de la plantilla">Opciones<span class="car">▾</span></button>
-          <div class="linkRow tplMenu" id="tplMenu" role="menu" hidden><button class="link" id="tplAdd" type="button" title="Agregar una plantilla en Word hecha por usted o con Copilot"><span data-ic="plus"></span>Agregar plantilla</button><input type="file" id="tplFile" accept=".docx" hidden><button class="link" id="tplEdit" type="button" title="Abrir la plantilla completa para escribir, borrar texto o cambiar marcadores"><span data-ic="pen"></span>Editar plantilla</button><button class="link" id="tplRen" type="button" title="Cambiar el nombre de esta plantilla"><span data-ic="refresh"></span>Renombrar</button><button class="link" id="tplRestore" type="button" style="display:none" title="Volver a la plantilla original">Restaurar original</button><button class="link" id="tplDown" type="button" title="Descargar en un .zip todas las plantillas del listado (base y editadas) tal como quedan al generar en formato correo, con los marcadores sin llenar"><span data-ic="download"></span>Descargar todas</button><button class="link danger" id="tplDel" type="button" title="Quitar esta plantilla de la lista"><span data-ic="trash"></span>Eliminar plantilla</button></div></div></div></div>
+          <div class="linkRow tplMenu" id="tplMenu" role="menu" hidden><button class="link" id="tplEdit" type="button" title="Abrir la plantilla completa para escribir, borrar texto o cambiar marcadores"><span data-ic="pen"></span>Editar plantilla</button><button class="link" id="tplRen" type="button" title="Cambiar el nombre de esta plantilla"><span data-ic="refresh"></span>Renombrar</button><button class="link" id="tplRestore" type="button" style="display:none" title="Volver a la plantilla original">Restaurar original</button><button class="link" id="tplDown" type="button" title="Descargar en un .zip todas las plantillas del listado (base y editadas) tal como quedan al generar en formato correo, con los marcadores sin llenar"><span data-ic="download"></span>Descargar todas</button><button class="link danger" id="tplDel" type="button" title="Quitar esta plantilla de la lista"><span data-ic="trash"></span>Eliminar plantilla</button></div></div></div></div>
       <div class="field fmtRow" style="max-width:540px"><label>Formato de la respuesta</label>
         <div class="seg" id="fmtSeg"><button type="button" data-fmt="correo">✉ Correo electrónico</button><button type="button" data-fmt="fisico">📮 Dirección física</button></div>
         <div class="hint" id="fmtHint" style="font-size:12px;color:var(--mut)"></div></div>
-      <div class="field" hidden style="max-width:540px;margin-top:16px"><label for="radicado">Radicado de entrada</label>
-        <div class="inl"><input id="radicado" inputmode="numeric" placeholder="20260320059935" autocomplete="off"><button class="btn primary" id="btnBuscar" type="button"><span data-ic="search"></span>Buscar</button></div></div>
-      <div class="status" id="sacInfo">El SAC TRÁMITE se toma de Recursos. Escribe el radicado de entrada en «Información del solicitante» y pulsa Enter.</div>
+      
+      <div class="status" id="sacInfo">El SAC TRÁMITE se toma de Recursos. Busca el radicado en la barra superior («Buscar radicado»).</div>
       <div class="field" style="margin-top:16px"><label for="solicitud">Texto de la reclamación</label>
         <textarea id="solicitud" placeholder="Viene del SAC. También puede pegar aquí el texto de la reclamación." style="min-height:130px"></textarea>
-        <div class="acts" style="margin-top:6px"><button class="btn sm" id="btnRedetect" type="button">Detectar facturas en el texto</button></div></div>
+        </div>
     </section>
 
     <!-- Los datos del solicitante se editan en la barra «Información del solicitante» de Generación documental -->
     <div id="solOculto" hidden>
-      <div id="stSol" hidden></div>
+      <div id="stSol" hidden></div><input type="hidden" id="radicado"><input type="hidden" id="salida">
       <input id="nombre" autocomplete="off"><input id="primerNombre" autocomplete="off">
-      <input id="fechaSol" value="06/11/2026" autocomplete="off"><input id="correo" autocomplete="off">
+      <input id="fechaSol" autocomplete="off"><input id="correo" autocomplete="off">
       <input id="cuenta" autocomplete="off"><input id="proceso" autocomplete="off">
       <input id="direccion" autocomplete="off"><input id="municipioSol" autocomplete="off">
       <input id="deptoSol" autocomplete="off"><input id="telefono" autocomplete="off">
@@ -92,14 +90,13 @@
           </div>
         </div>
       </div>
-      <div class="secLbl" style="margin-top:24px"><span data-ic="layers"></span>Párrafos adicionales</div>
-      <div class="temaBox">
-        <div class="temaH"><span data-ic="search"></span><input id="temaQ" type="search" placeholder="Buscar un tema para insertar: alumbrado, prescripción, medidor, electrodependiente…" autocomplete="off"><button class="link" id="temaTodos" type="button">Ver todos</button></div>
-        <div class="temaRes" id="temaRes" hidden></div>
+      <!-- v63 · «Párrafos adicionales» se maneja desde el botón del editor; estos controles quedan ocultos porque el código los usa -->
+      <div hidden>
+        <input id="temaQ" type="search" autocomplete="off"><button id="temaTodos" type="button">Ver todos</button>
+        <div id="temaRes" hidden></div>
+        <div id="extraList"></div>
+        <button id="btnNuevoTema" type="button"></button>
       </div>
-      <div id="extraList"></div>
-      <div class="snip"><button class="btn sm" id="btnNuevoTema" type="button"><span data-ic="plus"></span>Agregar párrafo nuevo</button></div>
-      <select id="snipSel" hidden></select><div id="snipList" hidden></div><button id="btnAddExtra" type="button" hidden></button>
     </section>
 
     <!-- Cálculo detallado: solo para verificar -->
@@ -123,7 +120,6 @@
         </div>
 
         <div class="dPane" id="dCierre" data-title="Ajuste y sumas">
-          <div class="row" hidden style="display:none"><div class="field"><label for="saldoOvr">Saldo pendiente usado en el ajuste y en las sumas</label><input id="saldoOvr" type="text" inputmode="numeric" placeholder="Automático" autocomplete="off"><div class="hint" id="saldoHint" style="font-size:12px;color:var(--mut)"></div></div></div>
           <div id="cierreDec" class="cierreDec"></div>
           <div id="ajusteInfo"></div>
           <div id="cardRedis">
@@ -156,8 +152,8 @@
       <select id="selDesv"><option value="auto">Automático</option><option value="si">Sí hay desviación</option><option value="no">No hay desviación</option></select>
       <select id="selMotivo"><option value="auto">Automático</option><option value="anteriores">Desviaciones anteriores (parágrafo 7)</option><option value="lectura">Lectura tomada y secuencia de lecturas</option></select>
       <select id="selAjuste"><option value="auto">Automático (según la plantilla)</option><option value="procede">Sí procede ajuste → «no se dejan valores en reclamación»</option><option value="no">No procede ajuste → se calculan las sumas no objeto de reclamo</option><option value="pendiente">Pendiente → ambos textos en amarillo</option></select>
-      <select id="selPago"><option value="auto">Automático</option><option value="si">Sí pagó</option><option value="no">No ha pagado</option></select>
-      <select id="selHayRec"><option value="auto">Automático</option><option value="si">Sí</option><option value="no">No</option></select>
+      
+      
       <select id="selSumasInc"><option value="">Sin elegir</option><option value="si">Sí</option><option value="no">No</option></select>
       <select id="selRecursos"><option value="no">No</option><option value="si">Sí</option></select>
       <select id="pSubs"><option value="173">173 (menos de 1000 m s. n. m.)</option><option value="130">130 (1000 m s. n. m. o más)</option></select>
@@ -184,12 +180,7 @@
   <div class="ef"><button class="link" id="temaReset" type="button" hidden>Restaurar el texto original del tema</button><span style="flex:1"></span><button class="btn danger" id="temaBorrar" type="button" hidden>Eliminar tema</button><button class="btn" id="temaGuardar" type="button" hidden>Guardar en la biblioteca</button><button class="btn primary" id="temaIns" type="button">Insertar en la respuesta</button></div>
 </div></div>
 <div class="tplEd" id="askDlg" hidden><div class="askBox"><h3 id="askTit"></h3><input id="askInp" autocomplete="off"><div class="row2"><button class="btn" id="askNo" type="button">Cancelar</button><button class="btn primary" id="askOk" type="button">Aceptar</button></div></div></div>
-<footer class="dock">
-  <button class="nuevoBtn" id="btnClear" type="button" title="Empezar un caso nuevo (se conservan el SAC y la firma de Recursos)"><span data-ic="plus"></span><span class="lbl">Nuevo caso</span></button>
-  <div class="dstat" id="dockStat"><i></i><span>Cargue los archivos del caso para empezar</span></div>
-  <div class="dsal"><label for="salida">Radicado de salida</label><input id="salida" inputmode="numeric" placeholder="Pendiente" data-need autocomplete="off"><label for="fechaSalida" title="Fecha de vencimiento del radicado según el SAC TRÁMITE">Vence</label><input id="fechaSalida" class="short" placeholder="dd/mm/aaaa" data-need autocomplete="off"></div>
-  <button class="cta" id="btnGen" type="button"><span data-ic="download"></span>Generar Word<span class="gbadge" id="genBadge"></span></button>
-</footer>
+
 <div id="toast"></div>
 
 <script type="module" src="/src/modules/reclamo-panel/main.js"></script>

@@ -91,8 +91,6 @@ import { createWordEditor } from '../../services/word-editor';
   async function dbAll() { try { const db = await idb(); return await new Promise((res, rej) => { const r = db.transaction('plantillas').objectStore('plantillas').getAll(); r.onsuccess = () => res(r.result || []); r.onerror = () => rej(r.error); }); } catch (e) { return []; } }
   async function dbPut(rec) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('plantillas', 'readwrite'); tx.objectStore('plantillas').put(rec); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
   async function dbDel(id) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('plantillas', 'readwrite'); tx.objectStore('plantillas').delete(id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
-  const snips = () => { try { return JSON.parse(localStorage.getItem('essa_snips') || '[]'); } catch (e) { return []; } };
-  const saveSnips = (a) => localStorage.setItem('essa_snips', JSON.stringify(a));
 
   /* ---------- OCR (capturas CREG y actas en imagen) ---------- */
   async function getWorker() {
@@ -313,7 +311,7 @@ import { createWordEditor } from '../../services/word-editor';
     if (!S.sacCount) {
       info.innerHTML = 'No hay SAC en Recursos. <button type="button" class="link" data-ad-nav="recursos">Cárgalo en Recursos</button> y vuelve a esta pestaña.';
     } else if (S.sacState !== 'found') {
-      info.textContent = S.sacCount.toLocaleString('es-CO') + ' radicados disponibles desde Recursos. Escribe el radicado de entrada en «Información del solicitante» y pulsa Enter.';
+      info.textContent = S.sacCount.toLocaleString('es-CO') + ' radicados disponibles desde Recursos. Busca el radicado en la barra superior («Buscar radicado»).';
     }
     info.className = 'status' + (S.sacState === 'found' ? ' ok' : S.sacState === 'nofound' ? ' warn' : '');
   }
@@ -378,7 +376,6 @@ import { createWordEditor } from '../../services/word-editor';
     S.valorReclamado = Core.moneyToInt(g('VALOR_RECLAMADO_PROCESO'));
     setV('direccion', Core.dirCorrecta(S.direccion)); setV('municipioSol', Core.lugarCorrecto(S.municipioSol));
     setV('deptoSol', Core.lugarCorrecto(S.departamento)); setV('telefono', S.telefono);
-    S.fechaVenc = fechaDMY(hit.FECHA_VENCIMIENTO); setV('fechaSalida', /\d{2}\/\d{2}\/\d{4}/.test(S.fechaVenc) ? S.fechaVenc : '');
     const fMed = Core.kwhNum(g('FACTOR_MULTIPLICACION')); if (fMed && fMed > 1) setV('factorMed', fMed);
     const nr = g('NUMERO_REVISION');
     S.sacRev = nr && nr !== '0' ? { num: nr, fecha: fechaDMY(hit.FECHA_REVISION), estado: g('ESTADO_REVISION'), obs: g('OBSERVACION_REVISION'), medidor: g('NUMERO_MEDIDOR'), marca: g('MARCA_MEDIDOR') } : null;
@@ -681,7 +678,7 @@ import { createWordEditor } from '../../services/word-editor';
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !mn.hidden) { abre(false); mb.focus(); } });
       } }
     $('tplEdit').addEventListener('click', abrirEditorPlantilla); $('tplRen').addEventListener('click', renombrarPlantilla); $('tplRestore').addEventListener('click', restaurarPlantilla);
-    $('btnCrea').addEventListener('click', () => abrirCreador(null)); $('tplDown').addEventListener('click', descargarPlantillas); $('tplAdd').addEventListener('click', () => $('tplFile').click()); $('tplFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) addTemplate(f); }); $('tplDel').addEventListener('click', eliminarPlantilla);
+    $('btnCrea').addEventListener('click', () => abrirCreador(null)); $('tplDown').addEventListener('click', descargarPlantillas); $('tplDel').addEventListener('click', eliminarPlantilla);
   }
   async function descargarPlantillas() {
     const lista = (S.tplList || []).filter((t) => t.bytes || t.b64); if (!lista.length) { toast('No hay plantillas en el listado para descargar.', 'err'); return; }
@@ -795,7 +792,7 @@ import { createWordEditor } from '../../services/word-editor';
       hisfac: S.hisfac, anacom: S.anacom, caso, refNumero, rev, sac: { valorReclamado: S.valorReclamado }, metaManualDiaria: man && man > 0 ? man : null,
       params: { corte: V('pCorte') || '03/08/2026', cobroDesde: V('pCobroDesde') || '2026-10', subsistencia: +V('pSubs') || 173, sinPromedio: $('pSinProm').checked, neutralizar: true, K, modoPar: pair },   // al redistribuir, el sistema comercial reliquida los periodos y anula todo el cobro CREG (consumo calculado = neutralizado)
       redis: { auto: $('autoDist').checked, r1: Core.kwhNum(V('r1')), r2: Core.kwhNum(V('r2')) },
-      reclamados: [...S.recl], factor: Core.kwhNum(V('factorMed')) || null, saldoOvr: V('saldoOvr') !== '' ? Core.moneyToInt(V('saldoOvr')) : null
+      reclamados: [...S.recl], factor: Core.kwhNum(V('factorMed')) || null
     };
     const A = Core.analyze(st);
     let rcycles = A.cycles.filter((c) => c.factura && S.recl.has(c.factura.periodo)); if (!rcycles.length && A.ref) rcycles = [A.ref];
@@ -804,7 +801,7 @@ import { createWordEditor } from '../../services/word-editor';
     const Z = Core.sumasCaso(A, { reclamados: [...S.recl], edit: S.edit, promEdit: S.promEdit, subs: S.subsSumas, pctAP: S.pctAP, pctCT: S.pctCT, discEdit: S.discEdit });
     S.recCalc = recCalculado(Z); aplicaRecEditados(Z);
     const tplTieneAjuste = !!tpl && tpl.names.some((n) => /^VALOR_AJUSTE_/.test(n));
-    const dec = Core.decidir({ mencionSel: V('selMenciona'), mencionAuto: /desviaci[oó]n/i.test(V('solicitud') || ''), visitaSel: V('selVisita'), desvSel: V('selDesv'), motivoSel: V('selMotivo'), ajusteSel: V('selAjuste'), pagoSel: pagoSelSumas((S.pagoInfo = detectaPago(A))), pagoAuto: S.pagoInfo.v, sinRecursos: V('selRecursos') === 'si', hayActa: !!rev || S.actaCargada, tplPair: pair, tplTieneAjuste, D, Z: sumasOn ? Z : null });
+    const dec = Core.decidir({ desvRev: S.desvRev || {}, mencionSel: V('selMenciona'), mencionAuto: /desviaci[oó]n/i.test(V('solicitud') || ''), visitaSel: V('selVisita'), desvSel: V('selDesv'), motivoSel: V('selMotivo'), ajusteSel: V('selAjuste'), pagoSel: pagoSelSumas((S.pagoInfo = detectaPago(A))), pagoAuto: S.pagoInfo.v, sinRecursos: V('selRecursos') === 'si', hayActa: !!rev || S.actaCargada, tplPair: pair, tplTieneAjuste, D, Z: sumasOn ? Z : null });
     const discCols = null;   // el cuadro de discriminación de las sumas no objeto de reclamo no va en la respuesta
     S.visitaTxt = S.actaCargada ? Core.textoVisita(rev, S.obsMejorada) : null;
     S.visitaExtraTxt = S.actaCargada ? (S.actasExtra || []).map((x, i) => x.edit && x.edit.trim() ? x.edit.trim() : (Core.textoVisita(x, x.obs || '', i + 1) || {}).text).filter(Boolean) : [];
@@ -819,13 +816,18 @@ import { createWordEditor } from '../../services/word-editor';
     const RX = S.reconx && S.reconx.ok ? S.reconx : null;
     if (RX && !(S.pagoInfo && S.pagoInfo.v === null && V('selSumasInc')) && dec.ajuste !== 'procede' && dec.ajuste !== 'pendiente') { dec.pagado = RX.pagada; dec.cierre = RX.pagada ? 'sinFactura' : 'no'; }
     const cregMulti = A && A.cregList && A.cregList.length > 1 ? ((anios) => A.cregList.map((g) => { const p = g.factura && g.factura.periodo; return { titulo: 'Factura de ' + (p ? Core.mesDePeriodo(p) + (anios > 1 ? ' de ' + p.slice(0, 4) : '') : g.ciclo.fecha) + ':' }; }))(new Set(A.cregList.map((g) => String((g.factura && g.factura.periodo) || '').slice(0, 4))).size) : null;
-    const plan = Core.buildPlan(dec, { dupRad: dupsActivos().length > 0, cregMulti, reconx: RX ? { historial: RX.parrafos, pago: RX.pagoTxt ? [RX.pagoTxt] : [] } : null, esqueleto: true, hayRec, sinSumas, insertRec: false, recCols: (S.recEd && recCols()) || (RX && RX.valor ? { quitar: ['consumo', 'alumbrado', 'contribucion'], extras: ['Reconexión'] } : recCols()), resumenVisita: S.visitaTxt && !usaRecup ? [S.visitaEdit && S.visitaEdit.trim() ? S.visitaEdit.trim() : S.visitaTxt.text].concat(S.visitaExtraTxt || []).join('\n\n') : null, recup: S.recup && usaRecup ? { clausula: S.recup.clausula, n: S.recup.filas.length, col: S.recup.col } : null, fiel: !!(S.tpl && (!S.tpl.builtin || S.tpl.edited)), tplPair: pair, extras: S.extras, formato: S.formato, nTabla: A.recl.length, cregN: (A.cregList || []).length, factor: Core.textoFactor(A), posterior: Core.textoPosterior(A), disc: discCols });
+    // v60 · con visita y desviación significativa la primera acta va en el párrafo «Para el periodo reclamado…» (no se repite como «Igualmente…»)
+    const desvVisita = !!(dec.desvPer && dec.desvPer.some((x) => x.resp === 'si'));
+    const plan = Core.buildPlan(dec, { textoRad: !!S.textoRad, dupRad: dupsActivos().length > 0, cregMulti, reconx: RX ? { historial: RX.parrafos, pago: RX.pagoTxt ? [RX.pagoTxt] : [] } : null, esqueleto: true, hayRec, sinSumas, insertRec: false, recCols: (S.recEd && recCols()) || (RX && RX.valor ? { quitar: ['consumo', 'alumbrado', 'contribucion'], extras: ['Reconexión'] } : recCols()), resumenVisita: S.visitaTxt && !usaRecup ? ([desvVisita ? null : (S.visitaEdit && S.visitaEdit.trim() ? S.visitaEdit.trim() : S.visitaTxt.text)].concat(S.visitaExtraTxt || []).filter(Boolean).join('\n\n') || null) : null, recup: S.recup && usaRecup ? { clausula: S.recup.clausula, n: S.recup.filas.length, col: S.recup.col } : null, fiel: !!(S.tpl && (!S.tpl.builtin || S.tpl.edited)), tplPair: pair, extras: S.extras, formato: S.formato, nTabla: A.recl.length, cregN: (A.cregList || []).length, factor: Core.textoFactor(A), posterior: Core.textoPosterior(A), disc: discCols });
     const key = Core.planKey(plan);
     if (S.planKey !== key && S.tplXml) { const r = Core.applyPlan(S.tplXml, plan); S.planXml = r.xml; S.planIns = r.inserted; S.planNotes = r.notes; S.planKey = key; S.planNames = Core.listMarkers(r.xml); S.anchors = r.anchors || []; S.tipoStatic = r.tipoStatic || ''; const sg = S.anchors.map((a) => a.key).join('|'); if (sg !== S.anchorSig) { S.anchorSig = sg; S.extrasPend = true; } }
     const names = S.planNames;
     const auto = Core.buildAutoValues(st, A); Core.addPlanValues(auto, st, A, { D, dec, Z, sumasOn, tipoStatic: S.tipoStatic, discCols }); valoresRecEditados(auto, Z); valoresVisita(auto); if (S.recup && usaRecup) Object.assign(auto, Core.valoresRecuperacion(S.recup));
     if (RX) { Object.assign(auto, Core.valoresReconexion(RX)); if (!S.recEd && RX.valor) { const vr = fmoney(RX.valor); auto.VALOR_EN_RECLAMACION = { text: vr, status: 'auto' }; auto.TOTAL_RECLAMACION = { text: vr, status: 'auto' }; auto.VALOR_RECLAMACION_EXTRA_1 = { text: vr, status: 'auto' }; const sal = S.hisfac && S.hisfac.cliente ? S.hisfac.cliente.saldoActual : null; if (!RX.pagada && sal !== null && sal !== undefined) auto.SUMAS_NO_OBJETO_DE_RECLAMO = { text: fmoney(Math.max(0, sal - RX.valor)), status: 'review' }; } }
     valoresBase(auto, A);
+    if (desvVisita) { const tv = S.visitaEdit && S.visitaEdit.trim() ? S.visitaEdit.trim() : (S.visitaTxt && S.visitaTxt.text) || ''; const ix = tv.search(/\sencontrando\s/i); let ob = ix >= 0 ? tv.slice(ix).replace(/^\s*encontrando\s+/i, '') : ''; ob = ob.replace(/\.\s*$/, '').trim();
+      if (ob && !/\[[A-Z_]+\]/.test(ob)) auto.OBSERVACION_REVISION_DESVIACION = { text: ob, status: 'review' }; }
+    S.autoVals = auto;
     S.values = Core.resolve(names, auto, S.manual, S.validated); S.valuesExtra = Core.resolve(tpl ? tpl.extra : [], auto, S.manual, S.validated);
     if (S.values.FIRMA_DOCUMENTO && S.firma) S.values.FIRMA_DOCUMENTO = { text: '(firma de quien responde)', status: 'auto', yellow: false };
     Object.assign(S, { st, A, D, Z, dec, plan, sumasOn, names, auto });
@@ -847,7 +849,7 @@ import { createWordEditor } from '../../services/word-editor';
   /* mini ventana flotante con los conceptos de una factura reclamada */
   function cierraFacPop() { const x = document.getElementById('facPop'); if (x) x.remove(); }
   function abreFacPop(btn, periodo) {
-    const ya = document.getElementById('facPop'); if (ya && ya.dataset.p === periodo) { cierraFacPop(); return; } cierraFacPop();
+    const ya = document.getElementById('facPop'); if (ya && ya.dataset.p === periodo) return; cierraFacPop(); // v58 · solo se cierra con la X
     const c = S.A && S.A.cycles.find((y) => y.factura && y.factura.periodo === periodo); if (!c) return; const f = c.factura;
     /* v48 · Ficha horizontal: una fila por concepto y una columna por periodo
        (mes actual + meses en mora). Cada mes en mora se toma de su propia
@@ -900,10 +902,7 @@ import { createWordEditor } from '../../services/word-editor';
   document.addEventListener('click', (e) => {
     const b = e.target.closest && e.target.closest('[data-fdet]');
     if (b) { e.preventDefault(); e.stopPropagation(); abreFacPop(b, b.dataset.fdet); return; }
-    if (!e.target.closest || !e.target.closest('#facPop')) cierraFacPop();
   }, true);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cierraFacPop(); });
-  window.addEventListener('scroll', cierraFacPop, true); window.addEventListener('resize', cierraFacPop);
   function renderFac() {
     { const fv = Core.kwhNum(V('factorMed')); $('factorBox').hidden = !(fv && fv > 1); }
     const A = S.A; const box = $('facBox'), tb = $('facTable'), di = $('detInfo');
@@ -940,7 +939,7 @@ import { createWordEditor } from '../../services/word-editor';
       const ex = L.excl; h += '<details><summary style="cursor:pointer;color:var(--b);font-size:12px;font-weight:600">Ver los ' + L.count + ' periodos del histórico usados en ' + esc(L.claim.factura ? Core.periodoTexto(L.claim.factura.periodo) : L.claim.fecha) + (ex.ceros || ex.promedios ? ' (se omitieron ' + ex.ceros + ' en cero y ' + ex.promedios + ' por promedio)' : '') + '</summary><div class="tbl" style="margin-top:6px"><table><thead><tr><th>Lectura</th><th>kWh</th><th>Días</th><th>Normalizado</th><th>Cálculo</th></tr></thead><tbody>' + L.hist.map((x, k) => '<tr><td class="l">' + esc(x.fecha) + '</td><td>' + x.consumo + '</td><td>' + x.dias + '</td><td>' + L.nh[k] + '</td><td>' + esc(Core.TIPO_TXT[x.tipo] || '—') + '</td></tr>').join('') + '</tbody></table></div></details>';
     }
     (D.notas || []).forEach((n) => { h += '<div class="chk warn"><b>⚠</b><span>' + esc(n) + '</span></div>'; });
-    if (!S.anacom) h += '<div class="chk"><b>ℹ</b><span>Sin R_ANACOM no se pueden identificar los periodos facturados por promedio ni la marca «PRESENTÓ DESVIACIÓN» del sistema.</span></div>';
+    if (!S.anacom && anaRequerido()) h += '<div class="chk"><b>ℹ</b><span>Sin R_ANACOM no se pueden identificar los periodos facturados por promedio ni la marca «PRESENTÓ DESVIACIÓN» del sistema.</span></div>';
     setHtml(box, h);
   }
   /* resalta tipo de respuesta, formato y radicado de entrada mientras estén sin elegir o sin escribir */
@@ -948,7 +947,6 @@ import { createWordEditor } from '../../services/word-editor';
     const w = (el, on) => { if (el) el.classList.toggle('pend', !!on); };
     w($('tplSel') && $('tplSel').closest('.field'), !S.tpl);
     w($('fmtSeg') && $('fmtSeg').closest('.field'), !S.formato);
-    w($('radicado') && $('radicado').closest('.field'), V('radicado').replace(/\D/g, '') === '');
   }
   function pintaFmt() {
     document.querySelectorAll('#fmtSeg button').forEach((b) => b.classList.toggle('on', b.dataset.fmt === S.formato));
@@ -984,22 +982,24 @@ import { createWordEditor } from '../../services/word-editor';
     selVisita: [['auto', 'Automático'], ['si', 'Sí hubo'], ['no', 'No hubo']],
     selDesv: [['auto', 'Automático'], ['si', 'Sí hay'], ['no', 'No hay']],
     selMotivo: [['auto', 'Automático'], ['anteriores', 'Desviaciones anteriores'], ['lectura', 'Lectura tomada']],
-    selAjuste: [['auto', 'Automático'], ['procede', 'Procede'], ['no', 'No procede'], ['pendiente', 'Pendiente']],
-    selPago: [['auto', 'Automático'], ['si', 'Sí pagó'], ['no', 'No ha pagado (mora)']],
+    selAjuste: [['procede', 'Sí procede ajuste'], ['no', 'No procede ajuste']],
     selRecursos: [['no', 'No'], ['si', 'Sí, sin recursos']],
-    selHayRec: [['auto', 'Automático'], ['si', 'Sí'], ['no', 'No']],
     selSumasInc: [['si', 'Sí'], ['no', 'No']],
     selMenciona: [['auto', 'Automático'], ['si', 'Sí la menciona'], ['no', 'No la menciona']],
     pSubs: [['173', '173 kWh · menos de 1000 m s. n. m.'], ['130', '130 kWh · 1000 m s. n. m. o más']]
   };
-  const segHtml = (id) => { const cur = $(id).value; return '<div class="seg" data-seg="' + id + '">' + SEG_LBL[id].map((o) => '<button type="button" data-sv="' + o[0] + '" class="' + (cur === o[0] ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div>'; };
-  const decRow = (title, result, id, o) => { o = o || {}; return '<div class="dec"><div class="t"><b>' + title + '</b><span' + (o.hl ? ' class="hl"' : '') + '>' + result + (o.manual ? ' <em>· elegido por usted</em>' : '') + '</span></div>' + segHtml(id) + (o.hint ? '<div class="hint2">' + o.hint + '</div>' : '') + '</div>'; };
+  const segHtml = (id, curX) => { const cur = curX !== undefined ? curX : $(id).value; return '<div class="seg" data-seg="' + id + '">' + SEG_LBL[id].map((o) => '<button type="button" data-sv="' + o[0] + '" class="' + (cur === o[0] ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div>'; };
+  const decRow = (title, result, id, o) => { o = o || {}; return '<div class="dec"><div class="t"><b>' + title + '</b><span' + (o.hl ? ' class="hl"' : '') + '>' + result + (o.manual ? ' <em>· elegido por usted</em>' : '') + '</span></div>' + segHtml(id, o.cur) + (o.hint ? '<div class="hint2">' + o.hint + '</div>' : '') + '</div>'; };
   function renderDecisiones() {
     // Visita, desviación significativa y ajuste en la facturación quedan siempre en «Automático» (los selectores se conservan ocultos).
     const box = $('decBox'); const A = S.A; if (!S.dec || !S.tpl) return;
     let h = '';
-    { const d = S.dec; const R = { A: 'Desviación con acta de visita · párrafos de la visita (art. 149 Ley 142 de 1994)', B1: 'Desviación sin acta · párrafos del Contrato de Condiciones Uniformes (desviaciones anteriores, parágrafo 7)', B2: 'Desviación sin acta · párrafos del Contrato de Condiciones Uniformes (lectura tomada y secuencia)', C: 'Sin desviación y el usuario la menciona · se confirma que no hubo desviación ni se requirió visita', N: 'Sin desviación y el usuario no la menciona · no se incluye párrafo de desviación', P: 'Periodo facturado por promedio individual mientras se verificaba la desviación y siguiente periodo por lectura tomada · párrafo de desviación significativa con promedio', PEND: 'Pendiente: cargue el R_HISFAC para analizar la desviación' };
-      h += '<div class="subt" style="margin-top:0">Desviación significativa</div>' + decRow('¿El usuario menciona una desviación en su solicitud?', esc(R[d.esc] || ''), 'selMenciona', { manual: V('selMenciona') !== 'auto', hint: V('selMenciona') === 'auto' ? (d.mencion ? 'Detectado: la solicitud menciona «desviación».' : 'La solicitud no menciona «desviación».') : '' }); }
+    // v66 · desviación significativa: por cada periodo con desviación se pregunta si tiene revisión previa
+    (S.dec.desvPer || []).forEach((x) => {
+      const mes = Core.mesesTexto([x.per]);
+      h += '<div class="sumInc' + (x.resp === null ? ' pend' : '') + '"><div class="sumIncQ">Se detectó una desviación significativa para el periodo de <b>' + esc(mes) + '</b>. ¿Tiene revisión previa?' + (x.auto && x.resp === 'si' ? ' <em>(hay acta de visita cargada)</em>' : '') + '</div>' +
+        '<div class="seg" data-segd="' + esc(x.per) + '"><button type="button" data-sv="si" class="' + (x.resp === 'si' ? 'on' : '') + '">Sí</button><button type="button" data-sv="no" class="' + (x.resp === 'no' ? 'on' : '') + '">No</button></div></div>';
+    });
     if (A && A.info && A.info.subsidiado && A.subsFuente === 'seleccion') h += '<div class="subt">Consumo de subsistencia</div><div class="dec"><div class="t"><b>Consumo de subsistencia</b><span>' + (A.subsTabla && A.subsTabla.ambiguo ? 'El municipio «' + esc(A.subsMun) + '» está en dos departamentos: cargue el SAC o elija el valor' : 'El municipio «' + esc(A.subsMun || 'sin dato') + '» no está en el listado: elija el valor según la altitud') + '</span></div>' + segHtml('pSubs') + '</div>';
     setHtml(box, h);
   }
@@ -1104,7 +1104,7 @@ import { createWordEditor } from '../../services/word-editor';
     A.notes.forEach((n) => { h += '<div class="chk warn"><b>⚠</b><span>' + esc(n) + '</span></div>'; });
     /* v57 · explicación de la meta diaria para el usuario */
     { const ex = expMeta(A); const ya = S.extras.some((x) => x.expMeta);
-      h += '<div class="expMeta"><button type="button" class="btn sm primary" id="btnExpMeta">' + (ya ? '↻ Actualizar explicación meta diaria' : 'Explicación meta diaria') + '</button><span class="hint">' + (ya ? 'El párrafo ya está en la respuesta (Textos adicionales).' : 'Inserta en la respuesta un texto sencillo sobre de dónde sale la meta diaria.') + '</span></div>' +
+      h += '<div class="expMeta"><button type="button" class="btn sm primary" id="btnExpMeta">' + (ya ? '↻ Actualizar explicación meta diaria' : 'Explicación meta diaria') + '</button><span class="hint">' + (ya ? 'El párrafo ya está en la respuesta; puede editarlo o borrarlo en la vista.' : 'Inserta en la respuesta un texto sencillo sobre de dónde sale la meta diaria.') + '</span></div>' +
         ex.avisos.map((t) => '<div class="chk warn"><b>⚠</b><span>' + esc(t) + '</span></div>').join(''); }
     if (!h) h = '<div class="note">Sin datos de meta CREG para este caso.</div>';
     h += '<div class="hint" style="margin-top:10px">En «Más detalles» está el cálculo paso a paso: clase y estrato, mediana de los 12 periodos, meta de referencia y meta deducida del cobro facturado.</div>';
@@ -1162,9 +1162,8 @@ import { createWordEditor } from '../../services/word-editor';
   }
   /* ¿el usuario pagó las facturas reclamadas? se valida con el R_HISFAC (v54):
      · saldo actual de la cuenta en 0 → pagó
-     · hay facturas posteriores a la última reclamada: si alguna trae saldos anteriores o intereses de mora,
-       o el saldo actual supera lo facturado después → no ha pagado (se entregan sumas no objeto de reclamo);
-       si no trae saldos anteriores → pagó (solo quedan los valores en reclamación)
+     · hay factura posterior a la última reclamada (la inmediatamente siguiente): si trae saldo en mora → no ha pagado
+       (se entregan sumas no objeto de reclamo); si no trae saldo en mora → pagó (solo quedan los valores en reclamación)
      · no hay factura posterior → no es posible detectarlo: interruptor en SUMAS */
   function detectaPago(A) {
     A = A || S.A; if (!A || !A.ultimaReclamada || !A.ultimaReclamada.factura || !S.hisfac) return { v: null, por: '' };
@@ -1173,11 +1172,10 @@ import { createWordEditor } from '../../services/word-editor';
     const despues = S.hisfac.facturas.filter((f) => f.periodo > maxP).sort((a, b) => (a.periodo < b.periodo ? -1 : 1));
     const moraEn = (f) => (f.conceptos || []).some((k) => (k.saldoAnterior || 0) > 0 || (/MORA|SALDO\s*ANT|VENCID|ATRASAD|INTERES/i.test(k.nombre) && (k.valor || 0) > 0));
     if (despues.length) {
-      const fm = despues.find(moraEn);
-      if (fm) return { v: false, por: 'la factura de ' + Core.periodoTexto(fm.periodo) + ' trae saldos anteriores o intereses de mora' };
-      const posterior = despues.reduce((t, f) => t + (f.total || 0), 0);
-      if (sa !== null && sa !== undefined && sa > posterior + 1000) return { v: false, por: 'el saldo actual (' + fmoney(sa) + ') supera lo facturado después de la última factura reclamada (' + fmoney(posterior) + ')' };
-      return { v: true, por: 'la factura de ' + Core.periodoTexto(despues[0].periodo) + ' no trae saldos anteriores' };
+      // v66 · se mira solo la factura inmediatamente posterior a la última reclamada: si trae saldo en mora → no ha pagado; si no → pagó
+      const sig = despues[0];
+      if (moraEn(sig) || (sig.mesesMora || 0) > 0) return { v: false, por: 'la factura de ' + Core.periodoTexto(sig.periodo) + ' trae saldo en mora' };
+      return { v: true, por: 'la factura de ' + Core.periodoTexto(sig.periodo) + ' no trae saldo en mora' };
     }
     return { v: null, por: '' };
   }
@@ -1186,6 +1184,8 @@ import { createWordEditor } from '../../services/word-editor';
   function renderCierreDec() {
     const box = $('cierreDec'); const dec = S.dec; if (!box || !dec) return;
     let h = '<div class="subt" style="margin-top:0">Cierre de la respuesta</div>';
+    { const pro = dec.ajuste === 'procede'; const man = V('selAjuste') === 'procede' || V('selAjuste') === 'no';
+      h += decRow('¿Procede ajuste?', pro ? 'Sí procede · no se dejan valores en reclamación ni se entrega factura con sumas no objeto de reclamo' : dec.ajuste === 'pendiente' ? 'Pendiente' : 'No procede · ' + (dec.pagado === true ? 'el usuario ya pagó: no se adjunta factura con sumas no objeto de reclamo' : dec.pagado === false ? 'el usuario no ha pagado: se adjunta factura con las sumas no objeto de reclamo' : 'falta indicar si el usuario pagó (ver «Valores en Reclamación»)'), 'selAjuste', { cur: dec.ajuste === 'pendiente' ? '' : dec.ajuste, manual: man, hint: man ? '' : 'Sugerido por la plantilla elegida: confirme o cambie la opción.' }); }
     h += decRow('¿Decisión sin recursos?', V('selRecursos') === 'si' ? 'Sí · se quitan el párrafo de recursos y los valores en reclamación' : 'No · la respuesta lleva el párrafo de recursos', 'selRecursos', {});
     setHtml(box, h);
   }
@@ -1319,8 +1319,6 @@ import { createWordEditor } from '../../services/word-editor';
     const dec = S.dec; const A = S.A; const Z = S.Z;
     const txt = { procede: 'Procede ajuste: el cierre dice «no se dejan valores en reclamación» y se quitan la tabla y el párrafo de sumas.', no: Z && Z.r && !Z.r.entregaFactura && S.sumasOn ? 'No procede ajuste, pero el total en reclamación supera el saldo: se usa el texto «no se adjunta factura».' : 'No procede ajuste: se escriben las sumas no objeto de reclamo.', pendiente: 'Pendiente: el texto de «no se dejan valores en reclamación» queda en amarillo junto a las sumas para que decida.', sinFactura: '' };
     $('ajusteInfo').innerHTML = '';
-    const sh = $('saldoHint');
-    sh.textContent = '';
     // redistribución
     const rb = $('redisBox'); $('cardRedis').style.display = S.tpl && S.tpl.pair ? '' : 'none';
     if (A && A.redis) {
@@ -1363,13 +1361,13 @@ import { createWordEditor } from '../../services/word-editor';
     if (!Z || !Z.activo) { setHtml(box, '<div class="note">Marque en «Revisión» las facturas reclamadas y cargue el R_HISFAC para calcular las sumas no objeto de reclamo.</div>'); return; }
     const r = Z.r; const pm = (n) => Core.fmtDec(n, 1);
     const avisoSel = Z.supuesta ? '<div class="note y">No hay facturas marcadas como reclamadas: se calculó con la factura de ' + esc(Core.periodoTexto(Z.sel[0])) + '. Márquelas en «Facturas reclamadas y párrafos» si son otras.</div>' : '';
-    const promFalta = Z.faltan ? '<div class="note y">El R_HISFAC trae ' + (5 - Z.faltan) + ' de los 5 meses anteriores para el promedio. Escriba los kWh que faltan en «Ver promedio…» o descargue un histórico más largo.</div>' : '';
+    const promFalta = Z.faltan ? '<div class="note y">Faltan ' + Z.faltan + ' de los 5 meses que se necesitan para el promedio. Escriba los kWh que faltan en «Ver promedio…» o descargue un histórico más largo.</div>' : '';
     let h = avisoSel + promFalta + sumasIncHtml() + (dec.cierre === 'procede' ? '<div class="note y">Procede ajuste: estas sumas no se escriben en el Word; se muestran solo como referencia.</div>' : '');
     const promOpen = S.promOpen === undefined ? !!Z.faltan : S.promOpen;
-    h += '<details class="promLink" data-keep="prom"' + (promOpen ? ' open' : '') + '><summary>Ver promedio de los 5 meses anteriores al primer mes reclamado</summary><div class="tbl"><table><thead><tr><th>Mes</th><th>Fuente</th><th>kWh</th></tr></thead><tbody>' + Z.promMeses.map((m) => '<tr><td class="l">' + esc(Core.periodoTexto(m.periodo)) + '</td><td class="l">' + esc(m.fuente) + (m.obs ? ' · <span class="pill rev">Promedio</span>' : '') + '</td><td><input type="text" inputmode="numeric" data-pe="' + m.periodo + '" data-k="pe:' + m.periodo + '" value="' + (m.consumo === null ? '' : m.consumo) + '" placeholder="kWh"></td></tr>').join('') + '</tbody></table></div></details>';
+    h += '<details class="promLink" data-keep="prom"' + (promOpen ? ' open' : '') + '><summary>Ver promedio de los 5 meses anteriores a los periodos reclamados</summary><div class="tbl"><table><thead><tr><th>Mes</th><th>Fuente</th><th>kWh</th></tr></thead><tbody>' + Z.promMeses.map((m) => '<tr><td class="l">' + esc(Core.periodoTexto(m.periodo)) + '</td><td class="l">' + esc(m.fuente) + (m.obs ? ' · <span class="pill rev">Promedio</span>' : '') + '</td><td><input type="text" inputmode="numeric" data-pe="' + m.periodo + '" data-k="pe:' + m.periodo + '" value="' + (m.consumo === null ? '' : m.consumo) + '" placeholder="kWh"></td></tr>').join('') + '</tbody></table></div></details>';
     if (Z.faltan) h += '<div class="chk warn"><b>⚠</b><span>Falta el consumo de ' + Z.faltan + ' mes(es). Cargue el R_ANACOM o escríbalo; mientras tanto se promedia con los meses disponibles.</span></div>';
     if (Z.promMeses.some((m) => m.obs)) h += '<div class="chk"><b>ℹ</b><span>Hay meses del promedio facturados por promedio. Verifique si deben incluirse.</span></div>';
-    h += '<div class="kv big hiKv"><div><span>Promedio</span><b>' + pm(Z.promedio) + ' kWh</b></div><div class="bad"><span>Total valores en reclamación</span><b>' + fmoney(r.total) + '</b></div><div class="' + (r.entregaFactura ? 'ok' : 'bad') + '"><span>Sumas no objeto de reclamo</span><b>' + (r.entregaFactura ? fmoney(r.noObjeto) : 'NO SE ENTREGA FACTURA') + '</b></div><div><span>Saldo pendiente' + (Z.cregExcl ? ' (sin cobro CREG)' : '') + '</span><b>' + fmoney(Z.saldo) + '</b></div></div>';
+    h += '<div class="kv big hiKv"><div><span>Promedio (' + esc(Z.promMeses.length ? Core.periodoTexto(Z.promMeses[Z.promMeses.length - 1].periodo) + ' a ' + Core.periodoTexto(Z.promMeses[0].periodo) : '') + ')</span><b>' + pm(Z.promedio) + ' kWh</b></div><div class="bad"><span>Total valores en reclamación</span><b>' + fmoney(r.total) + '</b></div><div class="' + (r.entregaFactura ? 'ok' : 'bad') + '"><span>Sumas no objeto de reclamo</span><b>' + (r.entregaFactura ? fmoney(r.noObjeto) : 'NO SE ENTREGA FACTURA') + '</b></div><div><span>Saldo pendiente' + (Z.cregExcl ? ' (sin cobro CREG)' : '') + '</span><b>' + fmoney(Z.saldo) + '</b></div></div>';
     if (Z.cregExcl) h += '<div class="chk"><b>ℹ</b><span>El cobro CREG facturado (' + fmoney(Z.cregExcl) + ') no se incluye en las sumas no objeto de reclamo ni en los valores en reclamación. Saldo de la factura: ' + fmoney(Z.saldoBruto) + '.</span></div>';
     { const ee = S.recEd || {}; const altoOn = ee.alto !== false; const cc = S.recCalc || {}; const vv = (ee.v || {});
       const inp = (k, val) => altoOn ? '<input type="text" inputmode="numeric" class="kvIn" data-fv="' + k + '" value="' + esc(vv[k] || '') + '" placeholder="' + esc(fmoney(val)) + '">' : '<b>' + fmoney(0) + '</b>';
@@ -1588,13 +1586,73 @@ import { createWordEditor } from '../../services/word-editor';
       .filter((x) => x.sc > 0).sort((a, b) => b.sc - a.sc);
   }
   function ocultarBusqueda() { $('temaQ').value = ''; $('temaRes').hidden = true; $('temaTodos').textContent = 'Ver todos'; }
+  /* v62 · filas de temas (las usa el panel «Añadir párrafos» del editor) */
+  function filasTemas(r, q, opt) {
+    opt = opt || {};
+    return r.length ? r.map(({ t, sc }) => { const tx = t.paras.map(plano).join(' '); const ws = sinTil(q).split(/\s+/).filter((w) => w.length > 1); let i = 0; if (ws.length) { const k = sinTil(tx).indexOf(ws[0]); i = k > 40 ? k - 40 : 0; }
+      return '<div class="tRes"><div class="tInfo"><b>' + esc(t.title) + (t.editado ? ' <em>· editado</em>' : '') + (t.propio ? ' <em>· creado por usted</em>' : '') + '</b><span>' + esc((i ? '…' : '') + tx.slice(i, i + 160)) + '…</span></div><div class="tAcc"><button class="btn sm" type="button" data-tver="' + t.id + '">Leer / editar</button><button class="btn sm primary" type="button" data-tins="' + t.id + '">' + 'Insertar' + '</button></div></div>'; }).join('')
+      : '<div class="note">' + (opt.vacio || ('No hay temas que coincidan con «' + esc(q) + '».')) + '</div>';
+  }
   function renderTemas(todos) {
     const q = $('temaQ').value.trim(); const box = $('temaRes');
     if (!q && !todos) { box.hidden = true; $('temaTodos').textContent = 'Ver todos'; return; }
     $('temaTodos').textContent = 'Ver menos';
     const r = buscarTemas(q).slice(0, todos && !q ? 50 : 8); box.hidden = false;
-    setHtml(box, r.length ? r.map(({ t }) => { const tx = t.paras.map(plano).join(' '); const ws = sinTil(q).split(/\s+/).filter((w) => w.length > 1); let i = 0; if (ws.length) { const k = sinTil(tx).indexOf(ws[0]); i = k > 40 ? k - 40 : 0; }
-      return '<div class="tRes"><div class="tInfo"><b>' + esc(t.title) + (t.editado ? ' <em>· editado</em>' : '') + (t.propio ? ' <em>· creado por usted</em>' : '') + '</b><span>' + esc((i ? '…' : '') + tx.slice(i, i + 160)) + '…</span></div><div class="tAcc"><button class="btn sm" type="button" data-tver="' + t.id + '">Leer / editar</button><button class="btn sm primary" type="button" data-tins="' + t.id + '">Insertar</button></div></div>'; }).join('') : '<div class="note">No hay temas que coincidan con «' + esc(q) + '».</div>');
+    setHtml(box, filasTemas(r, q));
+  }
+  /* ===== v64 · «Añadir párrafos» en el editor de «Así quedará la respuesta» =====
+     Muestra solo un buscador y el botón «Agregar párrafo nuevo»; los temas aparecen únicamente al buscar. «Insertar» pone el párrafo en la posición del cursor dentro del documento
+     (el cursor es el último punto donde se hizo clic o se escribió en la vista). Se cierra solo con la X, con Esc o al pulsar el botón. */
+  const SG = { abierto: false };
+  function pintaSug() {
+    const box = $('sugTema'); if (!box || !SG.abierto) return;
+    const q = ($('sugQ') && $('sugQ').value.trim()) || '';
+    let h = '<div class="sgH"><b>Añadir párrafos</b><button type="button" class="sgX" id="sugX" aria-label="Cerrar">✕</button></div>';
+    h += '<div class="sgBody"><div class="sgBus"><input id="sugQ" type="search" autocomplete="off" placeholder="Buscar un párrafo: alumbrado, prescripción, medidor…" value="' + esc(q) + '"></div>';
+    if (q) h += '<div class="sgRes">' + filasTemas(buscarTemas(q).slice(0, 40), q, { vacio: 'No hay temas que coincidan con «' + esc(q) + '».' }) + '</div>';
+    h += '<div class="sgPie"><button class="btn sm" type="button" id="sugNuevo"><span data-ic="plus"></span>Agregar párrafo nuevo</button></div></div>';
+    const foco = document.activeElement && document.activeElement.id === 'sugQ'; const pos = foco ? document.activeElement.selectionStart : 0;
+    const sc = box.querySelector('.sgBody') ? box.querySelector('.sgBody').scrollTop : 0;
+    setHtml(box, h); box.querySelectorAll('[data-ic]').forEach((e) => { e.innerHTML = ic(e.dataset.ic); });
+    const bd = box.querySelector('.sgBody'); if (bd && sc) bd.scrollTop = sc;
+    if (foco) { const i = $('sugQ'); i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) { /* ok */ } }
+    ubicaSug();
+  }
+  function ubicaSug() {
+    const box = $('sugTema'), b = $('btnSugTema'); if (!box || !b || !SG.abierto) return;
+    const r = b.getBoundingClientRect(); const w = Math.min(460, window.innerWidth - 16); box.style.width = w + 'px';
+    // el panel se coloca a la izquierda de la hoja (sobre la columna de parámetros) para no tapar el texto donde se va a insertar
+    const hoja = document.querySelector('#preview .wvPg'); const hl = hoja ? hoja.getBoundingClientRect().left : 0;
+    if (hoja && hl - w - 10 >= 8) box.style.left = (hl - w - 10 + window.scrollX) + 'px';
+    else box.style.left = Math.max(8, Math.min(r.right + window.scrollX - w, window.scrollX + window.innerWidth - w - 8)) + 'px';
+    // se abre hacia abajo si cabe; si no, hacia arriba (con el alto disponible)
+    const abajo = window.innerHeight - r.bottom - 16, arriba = r.top - 16;
+    box.style.maxHeight = '';
+    if (abajo >= 300 || abajo >= arriba) { box.style.maxHeight = Math.max(220, Math.min(560, abajo)) + 'px'; box.style.top = (r.bottom + window.scrollY + 8) + 'px'; }
+    else { const mh = Math.max(220, Math.min(560, arriba)); box.style.maxHeight = mh + 'px'; box.style.top = Math.max(window.scrollY + 8, r.top + window.scrollY - 8 - Math.min(box.offsetHeight, mh)) + 'px'; }
+  }
+  function abreSug(on) {
+    SG.abierto = typeof on === 'boolean' ? on : !SG.abierto; const box = $('sugTema'), b = $('btnSugTema'); if (!box || !b) return;
+    box.hidden = !SG.abierto; b.setAttribute('aria-expanded', String(SG.abierto)); b.classList.toggle('on', SG.abierto);
+    if (SG.abierto) { pintaSug(); const i = $('sugQ'); if (i) i.focus(); } else { setHtml(box, ''); }
+  }
+  function initSugerir() {
+    const h3 = document.querySelector('.pcard.prev>h3'); if (!h3 || $('btnSugTema')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'btnSugTema'; b.className = 'btn sm sugBtn'; b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
+    b.title = 'Añadir un párrafo de la biblioteca en el punto donde está el cursor'; b.innerHTML = '<span class="sgIc" aria-hidden="true">＋</span>Añadir párrafos';
+    const edN = $('edN'); if (edN) edN.insertAdjacentElement('afterend', b); else h3.appendChild(b);
+    const box = document.createElement('div'); box.id = 'sugTema'; box.className = 'sugTema'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Añadir párrafos'); document.body.appendChild(box);
+    b.addEventListener('click', () => abreSug());
+    box.addEventListener('click', (e) => {
+      if (e.target.closest('#sugX')) { abreSug(false); return; }
+      if (e.target.closest('#sugNuevo')) { const base = TEMAS_BASE[0].paras[0].replace(/<w:r>[\s\S]*<\/w:r>|<w:r [\s\S]*<\/w:r>/, ''); abrirTema({ titulo: '', paras: [base], nuevo: true }); return; }
+      const v = e.target.closest('[data-tver]'), n = e.target.closest('[data-tins]'); if (!(v || n)) return;
+      const t = temas().find((x) => x.id === (v || n).dataset[v ? 'tver' : 'tins']); if (!t) return;
+      if (v) abrirTema({ titulo: t.title, paras: t.paras, temaId: t.id }); else insertarTema(t.title, t.paras);
+    });
+    let sq = 0; box.addEventListener('input', (e) => { if (e.target.id !== 'sugQ') return; clearTimeout(sq); sq = setTimeout(pintaSug, 120); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && SG.abierto && $('temaDlg').hidden) abreSug(false); });
+    window.addEventListener('resize', ubicaSug);
   }
   const TD = { modo: '', id: null, paras: [], editando: false };
   function abrirTema(o) {   // o: { titulo, paras, temaId?, extraId?, nuevo? }
@@ -1602,7 +1660,7 @@ import { createWordEditor } from '../../services/word-editor';
     Object.assign(TD, { id: o.temaId || null, extra: o.extraId || null, paras: o.paras.slice(), editando: !!o.nuevo, titulo: o.titulo, nuevo: !!o.nuevo, propio });
     $('temaTit').textContent = o.nuevo ? 'Nuevo párrafo para la biblioteca' : o.titulo; $('temaNomW').hidden = !(o.nuevo || propio); $('temaNom').value = o.nuevo ? '' : o.titulo;
     pintaTema(); $('temaDlg').hidden = false; document.body.style.overflow = 'hidden';
-    $('temaIns').textContent = TD.extra ? 'Aplicar a la respuesta' : o.nuevo ? 'Guardar e insertar en la respuesta' : 'Insertar en la respuesta';
+    $('temaIns').textContent = TD.extra ? 'Aplicar a la respuesta' : o.nuevo ? 'Guardar e insertar en el cursor' : 'Insertar en el cursor';
     $('temaReset').hidden = !(TD.id && !propio && temasEdit()[TD.id]); $('temaBorrar').hidden = !propio;
     if (o.nuevo) setTimeout(() => $('temaNom').focus(), 30);
   }
@@ -1623,7 +1681,42 @@ import { createWordEditor } from '../../services/word-editor';
   }
   function leeTema() { if (TD.editando) TD.paras = htmlAParas($('temaDoc'), TD.paras); return TD.paras; }
   function cerrarTema() { $('temaDlg').hidden = true; document.body.style.overflow = ''; }
-  function insertarTema(titulo, paras) { S.extras.push({ id: 'x' + (xid++), pos: 'decision', titulo, paras: paras.slice(), text: paras.map(plano).join('\n\n') }); renderExtras(); refresh(); toast('Tema «' + titulo + '» agregado antes de la decisión final. Puede cambiar su ubicación.', 'ok'); }
+  /* v64 · párrafo Word de un tema → { html, al } para la vista editable (valores del caso ya aplicados; lo que falta queda resaltado) */
+  function itemsDeTema(paras) {
+    const todos = []; const vistos = {};
+    paras.forEach((x) => { const m = plano(x).match(/\[[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ0-9_]{2,}\]/g) || []; m.forEach((k) => { const n = k.slice(1, -1); if (!vistos[n]) { vistos[n] = 1; todos.push(n); } }); });
+    const faltan = todos.filter((n) => !(S.values && S.values[n]));
+    const extra = faltan.length ? Core.resolve(faltan, S.autoVals || {}, S.manual, S.validated) : {};
+    const val = (n) => (S.values && S.values[n]) || extra[n] || null;
+    return paras.map((x) => {
+      const p = xP(x); const pp = xKid(p, 'pPr'); const jc = pp && xKid(pp, 'jc');
+      const al = jc ? ({ both: 'justify', center: 'center', right: 'right', left: 'left' }[jc.getAttributeNS(WN, 'val')] || '') : '';
+      let h = '';
+      Array.prototype.forEach.call(p.childNodes, (r) => {
+        if (r.nodeType !== 1 || r.localName !== 'r') return; const rp = xKid(r, 'rPr');
+        const on = (n) => { const e = rp && xKid(rp, n); if (!e) return false; const v = e.getAttributeNS(WN, 'val'); return !(v === '0' || v === 'false' || v === 'none'); };
+        let cs = (on('b') ? 'font-weight:700;' : '') + (on('i') ? 'font-style:italic;' : '') + (on('u') ? 'text-decoration:underline;' : '');
+        { const rf = rp && xKid(rp, 'rFonts'), sz = rp && xKid(rp, 'sz'), co = rp && xKid(rp, 'color'); const fa = rf && rf.getAttributeNS(WN, 'ascii'); if (fa && !/^Arial$/i.test(fa)) cs += "font-family:'" + fa.replace(/'/g, '') + "',Arial;"; if (sz) cs += 'font-size:' + (+sz.getAttributeNS(WN, 'val') / 2) + 'pt;'; const cv = co && co.getAttributeNS(WN, 'val'); if (cv && /^[0-9A-Fa-f]{6}$/.test(cv) && cv !== '000000') cs += 'color:#' + cv + ';'; }
+        const hl = on('highlight');
+        let t = ''; Array.prototype.forEach.call(r.childNodes, (c) => { if (c.nodeType !== 1) return; if (c.localName === 't') t += c.textContent; else if (c.localName === 'tab') t += '\t'; else if (c.localName === 'br') t += '\n'; });
+        if (!t) return;
+        let body = ''; let last = 0; const re = /\[([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ0-9_]{2,})\]/g; let m;
+        const txt = (z) => esc(z).replace(/\t/g, '<span class="wvTab"></span>').replace(/\n/g, '<br>');
+        while ((m = re.exec(t))) { body += txt(t.slice(last, m.index)); const v = val(m[1]); const texto = v && v.text ? v.text : m[0]; body += (!v || !v.text || v.yellow) ? '<mark>' + txt(texto) + '</mark>' : txt(texto); last = m.index + m[0].length; }
+        body += txt(t.slice(last));
+        if (hl) body = '<mark>' + body + '</mark>';
+        h += cs ? '<span style="' + cs + '">' + body + '</span>' : body;
+      });
+      return { html: h || '&nbsp;', al };
+    });
+  }
+  /* v64 · inserta el tema en la posición del cursor del documento; devuelve true si lo insertó */
+  function insertarTema(titulo, paras) {
+    if (!ED || !ED.tieneCursor()) { toast(ED ? 'Haga clic en el documento, en el punto donde quiere el párrafo, y pulse «Insertar» otra vez.' : 'La vista de la respuesta aún no está lista: elija el caso y la plantilla primero.', 'err'); return false; }
+    const r = ED.insertaBloques(itemsDeTema(paras));
+    if (!r.ok) { toast('No se pudo insertar el párrafo: haga clic en el documento y vuelva a intentarlo.', 'err'); return false; }
+    toast('Párrafo «' + titulo + '» insertado en el cursor.', 'ok'); return true;
+  }
   function initTemas() {
     let tq = 0; $('temaQ').addEventListener('input', () => { clearTimeout(tq); tq = setTimeout(() => renderTemas(false), 120); });
     $('temaQ').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('temaQ').value = ''; renderTemas(false); } });
@@ -1641,17 +1734,15 @@ import { createWordEditor } from '../../services/word-editor';
     $('temaDoc').addEventListener('paste', (e) => { if (!TD.editando) { e.preventDefault(); return; } pegarConFormato(e, $('temaDoc')); });
     $('temaGuardar').addEventListener('click', () => { const ps = leeTema(); if (TD.nuevo || TD.propio) { if (guardaPropio(ps)) { TD.editando = true; pintaTema(); renderTemas(false); toast('Tema «' + TD.titulo + '» guardado en la biblioteca', 'ok'); } return; } const ed = temasEdit(); ed[TD.id] = { paras: ps, fecha: Date.now() }; try { localStorage.setItem(LS_TEMAS, JSON.stringify(ed)); } catch (x) { toast('No se pudo guardar el tema en este equipo', 'err'); return; } TD.editando = false; pintaTema(); $('temaReset').hidden = false; renderTemas(false); toast('Tema guardado en la biblioteca', 'ok'); });
     $('temaReset').addEventListener('click', () => { confirmar('¿Restaurar el tema «' + TD.titulo + '»?', 'Se perderán los cambios que guardó en la biblioteca para este tema.', 'Restaurar').then((ok) => { if (!ok) return; const ed = temasEdit(); delete ed[TD.id]; localStorage.setItem(LS_TEMAS, JSON.stringify(ed)); const t = TEMAS_BASE.find((x) => x.id === TD.id); TD.paras = t.paras.slice(); TD.editando = false; pintaTema(); $('temaReset').hidden = true; renderTemas(false); }); });
-    $('temaIns').addEventListener('click', () => { const ps = leeTema(); if (TD.nuevo || (TD.propio && TD.editando)) { if (!guardaPropio(ps)) return; } if (TD.extra) { const it = S.extras.find((x) => x.id === TD.extra); if (it) { it.paras = ps.slice(); it.text = ps.map(plano).join('\n\n'); } renderExtras(); refresh(); } else insertarTema(TD.titulo, ps); cerrarTema(); });
+    $('temaIns').addEventListener('click', () => { const ps = leeTema(); if (TD.nuevo || (TD.propio && TD.editando)) { if (!guardaPropio(ps)) return; } if (TD.extra) { const it = S.extras.find((x) => x.id === TD.extra); if (it) { it.paras = ps.slice(); it.text = ps.map(plano).join('\n\n'); } renderExtras(); refresh(); } else insertarTema(TD.titulo, ps); cerrarTema(); if (SG.abierto) pintaSug(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('temaDlg').hidden) cerrarTema(); });
     $('btnNuevoTema').addEventListener('click', () => { ocultarBusqueda(); const base = TEMAS_BASE[0].paras[0].replace(/<w:r>[\s\S]*<\/w:r>|<w:r [\s\S]*<\/w:r>/, ''); abrirTema({ titulo: '', paras: [base], nuevo: true }); });
     $('temaBorrar').addEventListener('click', () => { confirmar('¿Eliminar el tema «' + TD.titulo + '»?', 'Se borrará definitivamente de la biblioteca de párrafos y no se podrá recuperar.', 'Eliminar definitivamente').then((ok) => { if (!ok) return; guardaNuevos(temasNuevos().filter((x) => x.id !== TD.id)); cerrarTema(); renderTemas(false); toast('Tema eliminado de la biblioteca', 'ok'); }); });
   }
   function renderExtras() {
     const box = $('extraList');
-    box.innerHTML = S.extras.length ? S.extras.map((e, i) => e.paras ? '<div class="xitem xtema" data-xid="' + e.id + '"><div class="field"><label>Tema ' + (i + 1) + ' · ubicación</label><select data-xpos="' + e.id + '">' + posOptions(e.pos) + '</select></div><div class="field"><label>' + esc(e.titulo || 'Tema') + '</label><div class="xprev">' + e.paras.map(pHtml).join('') + '</div></div><div style="display:flex;flex-direction:column;gap:6px"><button class="btn sm" data-xver="' + e.id + '">Leer / editar</button><button class="btn sm danger" data-xdel="' + e.id + '">Quitar</button></div></div>' : '<div class="xitem" data-xid="' + e.id + '"><div class="field"><label>Párrafo ' + (i + 1) + ' · ubicación</label><select data-xpos="' + e.id + '">' + posOptions(e.pos) + '</select></div><div class="field"><label>Texto</label><textarea data-xtxt="' + e.id + '" placeholder="Escriba el párrafo que desea agregar…">' + esc(e.text) + '</textarea></div><div style="display:flex;flex-direction:column;gap:6px"><button class="btn sm" data-xsave="' + e.id + '">Guardar</button><button class="btn sm danger" data-xdel="' + e.id + '">Quitar</button></div></div>').join('') : '<div class="note">Aún no hay párrafos adicionales.</div>';
-    renderSnips();
+    box.innerHTML = S.extras.length ? S.extras.map((e, i) => e.paras ? '<div class="xitem xtema" data-xid="' + e.id + '"><div class="field"><label>Tema ' + (i + 1) + ' · ubicación</label><select data-xpos="' + e.id + '">' + posOptions(e.pos) + '</select></div><div class="field"><label>' + esc(e.titulo || 'Tema') + '</label><div class="xprev">' + e.paras.map(pHtml).join('') + '</div></div><div style="display:flex;flex-direction:column;gap:6px"><button class="btn sm" data-xver="' + e.id + '">Leer / editar</button><button class="btn sm danger" data-xdel="' + e.id + '">Quitar</button></div></div>' : '<div class="xitem" data-xid="' + e.id + '"><div class="field"><label>Párrafo ' + (i + 1) + ' · ubicación</label><select data-xpos="' + e.id + '">' + posOptions(e.pos) + '</select></div><div class="field"><label>Texto</label><textarea data-xtxt="' + e.id + '" placeholder="Escriba el párrafo que desea agregar…">' + esc(e.text) + '</textarea></div><div style="display:flex;flex-direction:column;gap:6px"><button class="btn sm danger" data-xdel="' + e.id + '">Quitar</button></div></div>').join('') : '<div class="note">Aún no hay párrafos adicionales.</div>';
   }
-  function renderSnips() { return; const s = snips(); $('snipSel').innerHTML = '<option value="">Insertar un texto guardado…</option>' + s.map((x, i) => '<option value="' + i + '">' + esc(x.name) + '</option>').join(''); const l = $('snipList'); if (l) setHtml(l, s.length ? '<span class="snT">Textos guardados:</span>' + s.map((x, i) => '<span class="snC" title="' + esc(x.text.slice(0, 200)) + '">' + esc(x.name) + '<button type="button" data-sdel="' + i + '" title="Eliminar este texto guardado">✕</button></span>').join('') : ''); }
   function addExtra(text, pos) { S.extras.push({ id: 'x' + (xid++), pos: pos || 'decision', text: text || '' }); renderExtras(); refresh(); }
 
   /* ---------- campos, validaciones, resumen ---------- */
@@ -1682,8 +1773,8 @@ import { createWordEditor } from '../../services/word-editor';
     if (A && A.ref) add('info', 'Factura de referencia: ' + (A.ref.factura ? A.ref.factura.numero + ' (' + A.ref.factura.periodo + ')' : A.ref.fecha) + '.');
     if (S.hisfac && S.sacState === 'found' && !S.recl.size) add('warn', 'No se detectaron facturas reclamadas en el texto del SAC; márquelas en «Revisión» para calcular la desviación y las sumas.');
     if (D && D.items.length) {
-      if (dec.esc === 'A' && !D.any) add('warn', 'Hay acta de visita pero el análisis no encontró desviación significativa.');
-      else if (dec.esc !== 'A' && dec.esc !== 'P' && D.any) add('info', 'Hay desviación y no se cargó acta: se usa el párrafo de «sin visita». Cargue el acta de visita si sí hubo visita.');
+      if (S.actaCargada && !D.any) add('warn', 'Hay acta de visita pero el análisis no encontró desviación significativa: el acta se incluye como visita, sin párrafo de desviación.');
+      (dec.desvPer || []).filter((x) => x.resp === null).forEach((x) => add('warn', 'Se detectó una desviación significativa para el periodo de ' + Core.mesesTexto([x.per]) + ': indique en «Facturas reclamadas» si tiene revisión previa.'));
       D.items.forEach((i) => { if (i.codigo === 'EXENTO_DATOS') add('info', 'El periodo ' + (i.claim.factura ? i.claim.factura.periodo : i.claim.fecha) + ' tiene solo ' + i.count + ' de 12 periodos previos: el usuario queda exento por cantidad de datos. Descargue el histórico desde agosto de 2025 para evaluar la desviación.'); });
     }
     if (S.planXml && dec.ajuste === 'procede' && S.planXml.indexOf('ESSA no accede') >= 0) add('warn', 'Se marcó que procede ajuste, pero el párrafo de decisión de la plantilla dice «ESSA no accede». Use una plantilla de respuesta que accede o edite el texto.');
@@ -1711,7 +1802,7 @@ import { createWordEditor } from '../../services/word-editor';
   let ED = null;
   function editor() {
     if (ED) return ED; const h3 = document.querySelector('.pcard.prev>h3'); if (!h3) return null;
-    ED = createWordEditor({ toolbarHost: h3, onChange: (n) => { const e = $('edN'); if (!e) return; e.hidden = !n; e.innerHTML = n ? n + (n === 1 ? ' párrafo editado' : ' párrafos editados') + '<button type="button" id="edDesc" title="Quitar las ediciones hechas sobre la vista">Descartar</button>' : ''; } });
+    ED = createWordEditor({ toolbarHost: h3, fusion: true, onChange: (n) => { const e = $('edN'); if (!e) return; e.hidden = !n; e.innerHTML = n ? n + (n === 1 ? ' párrafo editado' : ' párrafos editados') + '<button type="button" id="edDesc" title="Quitar las ediciones hechas sobre la vista">Descartar</button>' : ''; } });
     h3.addEventListener('click', (e) => { if (e.target.id === 'edDesc') { ED.clear(); VW.key = ''; vistaWord(); } });
     const libera = () => { if (VW.espera) setTimeout(() => { if (!ED.isFocused()) { VW.espera = false; vistaWord(); } }, 0); };
     $('preview').addEventListener('focusout', libera); window.addEventListener('blur', libera);
@@ -1737,8 +1828,11 @@ import { createWordEditor } from '../../services/word-editor';
         const html = await renderWordPages(r.blob); if (tok !== VW.tok) return;
         if (ed && ed.isFocused()) { VW.espera = true; return; }
         const sc = box.parentElement; const top = sc ? sc.scrollTop : 0;
+        if (ed) ed.hasEdits();   // v60 · guarda las ediciones del dibujo actual antes de reemplazarlo
         box.innerHTML = html; box.classList.add('wv'); VW.key = key;
-        if (ed) { const perdidas = ed.afterRender(box, alcanceEd()); if (perdidas) toast(perdidas === 1 ? 'Un párrafo editado cambió con los nuevos datos: se quitó su edición.' : perdidas + ' párrafos editados cambiaron con los nuevos datos: se quitaron sus ediciones.', 'err'); }
+        if (ed) { const perdidas = ed.afterRender(box, alcanceEd()); const conf = ed.conflicts ? ed.conflicts() : 0;
+          if (perdidas) toast(perdidas === 1 ? 'Un párrafo editado ya no está en la respuesta con los nuevos parámetros: su edición no se pudo conservar.' : perdidas + ' párrafos editados ya no están en la respuesta con los nuevos parámetros: sus ediciones no se pudieron conservar.', 'err');
+          if (conf) toast(conf === 1 ? 'Se conservó su edición en un párrafo que también cambió con los nuevos datos (marcado con borde punteado): revíselo.' : 'Se conservaron sus ediciones en ' + conf + ' párrafos que también cambiaron con los nuevos datos (marcados con borde punteado): revíselos.', 'err'); }
         fitWordPages(box); if (sc) sc.scrollTop = top;
       } catch (e) { console.error('vista previa:', e); }
     }, 450);
@@ -1766,10 +1860,74 @@ import { createWordEditor } from '../../services/word-editor';
     const paras = Core.previewPlanParagraphs(S.planXml, S.values, S.planIns);
     $('preview').innerHTML = paras.map((parts) => '<p>' + parts.map((x) => x.y ? '<mark>' + esc(x.s) + '</mark>' : esc(x.s)).join('') + '</p>').join('') || '<div class="note">La plantilla no tiene párrafos con marcadores.</div>';
   }
+  /* ===== v63 · tarjeta «Prepara tu respuesta documental» (igual a la de Peticiones) ===== */
+  const GIC = {
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
+    tpl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+    arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
+  };
+  const GUIA = { accion: 'record' };
+  function initGuia() {
+    const card = document.querySelector('.pcard.prev'); if (!card || $('selectionGuide')) return;
+    const pad = card.querySelector('.pad'); if (!pad) return;
+    pad.insertAdjacentHTML('afterbegin', '<section class="selection-guide" id="selectionGuide" role="status" aria-live="polite" aria-labelledby="sgTitle">' +
+      '<div class="sg-layout"><div class="sg-visual" aria-hidden="true"><div class="sg-art">' +
+      '<span class="sg-art-main"><svg viewBox="0 0 96 112" fill="none"><path d="M20 5h39l22 22v72a8 8 0 0 1-8 8H20a8 8 0 0 1-8-8V13a8 8 0 0 1 8-8Z" fill="url(#sgDoc)" stroke="currentColor" stroke-width="2"/><path d="M59 5v17a5 5 0 0 0 5 5h17" fill="#DCEBFB" stroke="currentColor" stroke-width="2"/><path d="M28 46h38M28 59h38M28 72h28" stroke="#9FC2EE" stroke-width="5" stroke-linecap="round"/><path d="m31 90 7 7 16-18" stroke="#D21624" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="sgDoc" x1="12" y1="5" x2="83" y2="107"><stop stop-color="#fff"/><stop offset="1" stop-color="#EAF2FC"/></linearGradient></defs></svg></span>' +
+      '<span class="sg-art-chip search">' + GIC.search + '</span><span class="sg-art-chip template">' + GIC.tpl + '</span></div><span class="sg-visual-note">Flujo documental</span></div>' +
+      '<div class="sg-content"><span class="sg-badge"><span class="dot"></span><span id="sgBadgeText">Preparando tu respuesta</span></span>' +
+      '<h3 class="sg-title" id="sgTitle">Todo listo para <span>empezar</span></h3>' +
+      '<p class="sg-text" id="sgText">Busca un trámite y elige la plantilla que usarás. La vista previa se generará automáticamente cuando ambas selecciones estén listas.</p>' +
+      '<div class="sg-checklist" aria-label="Selecciones necesarias">' +
+      '<div class="sg-item current" id="sgRecordItem"><span class="sg-item-icon">' + GIC.search + '</span><span class="sg-item-copy"><b>Trámite o registro</b><span id="sgRecordCopy">Busca por radicado, cuenta, proceso o solicitante.</span></span><span class="sg-item-status" id="sgRecordStatus">Pendiente</span></div>' +
+      '<div class="sg-item" id="sgTemplateItem"><span class="sg-item-icon">' + GIC.tpl + '</span><span class="sg-item-copy"><b>Plantilla de respuesta</b><span id="sgTemplateCopy">Elija el tipo de respuesta en la ficha «Caso».</span></span><span class="sg-item-status" id="sgTemplateStatus">Pendiente</span></div></div>' +
+      '<div class="sg-actions"><button type="button" class="sg-primary" id="sgPrimary"><span class="sg-btn-icon">' + GIC.search + '</span><span id="sgPrimaryLabel">Buscar registro</span></button>' +
+      '<button type="button" class="sg-secondary" id="sgResources">Gestionar plantillas ' + GIC.arrow + '</button>' +
+      '<span class="sg-hint" id="sgHint">También puedes presionar <kbd>Ctrl</kbd> + <kbd>K</kbd></span></div></div></div>' +
+      '<div class="sg-progress" aria-label="Progreso de generación"><span class="sg-step current" data-step="record"><span class="sg-step-num">1</span><span class="sg-step-label">Busca</span></span><i class="sg-connector" data-after="record"></i>' +
+      '<span class="sg-step" data-step="template"><span class="sg-step-num">2</span><span class="sg-step-label">Elige plantilla</span></span><i class="sg-connector" data-after="template"></i>' +
+      '<span class="sg-step" data-step="generate"><span class="sg-step-num">3</span><span class="sg-step-label">Genera</span></span></div></section>');
+    const avisa = (type) => { try { if (window.parent !== window) window.parent.postMessage({ type }, location.origin); } catch (e) { /* sin padre */ } };
+    $('sgPrimary').addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (GUIA.accion === 'record') avisa('ad:reclamo:abrir-busqueda');
+      else { const sel = $('tplSel'); if (sel) { sel.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => sel.focus(), 320); } }
+    });
+    $('sgResources').addEventListener('click', () => { const b = $('btnCrea'); if (b) b.click(); });
+    document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); avisa('ad:reclamo:abrir-busqueda'); } });
+    pintaGuia();
+  }
+  function pintaGuia() {
+    const g = $('selectionGuide'); if (!g) return; const card = g.closest('.pcard.prev');
+    const hasRecord = !sinCasoCargado(), hasTemplate = !!S.tpl, waiting = !(hasRecord && hasTemplate);
+    g.hidden = !waiting; g.setAttribute('aria-hidden', String(!waiting)); if (card) card.classList.toggle('esperaSel', waiting);
+    const setItem = (id, on, cur, stId) => { $(id).classList.toggle('done', on); $(id).classList.toggle('current', !on && cur); $(stId).innerHTML = on ? GIC.check + ' Lista' : 'Pendiente'; };
+    setItem('sgRecordItem', hasRecord, !hasRecord, 'sgRecordStatus'); setItem('sgTemplateItem', hasTemplate, hasRecord && !hasTemplate, 'sgTemplateStatus');
+    const rad = radDigitos(), pro = V('proceso').trim();
+    $('sgRecordCopy').textContent = hasRecord ? (rad ? 'Rad. ' + rad + ' seleccionado' : pro ? 'Proceso ' + pro + ' seleccionado' : 'Registro seleccionado') : 'Busca por radicado, cuenta, proceso o solicitante.';
+    $('sgTemplateCopy').textContent = hasTemplate ? (S.tpl.name || 'Plantilla seleccionada') : 'Elija el tipo de respuesta en la ficha «Caso».';
+    const st = (name, state) => { const el = g.querySelector('[data-step="' + name + '"]'); if (!el) return; el.classList.toggle('done', state === 'done'); el.classList.toggle('current', state === 'current'); };
+    st('record', hasRecord ? 'done' : 'current'); st('template', hasTemplate ? 'done' : (hasRecord ? 'current' : 'pending')); st('generate', 'pending');
+    g.querySelector('[data-after="record"]').classList.toggle('done', hasRecord); g.querySelector('[data-after="template"]').classList.toggle('done', hasRecord && hasTemplate);
+    if (!waiting) return;
+    const T = (k, v) => { $(k).textContent = v; };
+    if (!hasRecord && !hasTemplate) {
+      T('sgBadgeText', 'Esperando selecciones'); $('sgTitle').innerHTML = 'Prepara tu <span>respuesta documental</span>';
+      T('sgText', 'Busca el trámite que vas a responder y elige una plantilla. Al completar ambos pasos, el documento se procesará automáticamente en tu navegador.');
+      GUIA.accion = 'record'; T('sgPrimaryLabel', 'Buscar registro'); $('sgHint').hidden = false; $('sgResources').hidden = false;
+    } else if (!hasRecord) {
+      T('sgBadgeText', 'Plantilla lista'); $('sgTitle').innerHTML = 'Ahora selecciona el <span>trámite</span>';
+      T('sgText', 'La plantilla ya está preparada. Busca el radicado o registro correspondiente para generar la respuesta con sus datos reales.');
+      GUIA.accion = 'record'; T('sgPrimaryLabel', 'Buscar registro'); $('sgHint').hidden = false; $('sgResources').hidden = true;
+    } else {
+      T('sgBadgeText', 'Registro listo'); $('sgTitle').innerHTML = 'Elige la <span>plantilla de respuesta</span>';
+      T('sgText', 'El trámite ya está seleccionado. Elige el tipo de respuesta en la ficha «Caso»; la vista previa se arma sola.');
+      GUIA.accion = 'template'; T('sgPrimaryLabel', 'Elegir plantilla'); $('sgHint').hidden = true; $('sgResources').hidden = false;
+    }
+  }
   function doRender() {
-    pintaPend();
+    pintaPend(); pintaAna(); pintaGuia();
     if (!S.tpl) return; compute(); const A = S.A;
-    const names = S.names; const pend = names.filter((n) => S.values[n].status === 'pending'), rev = names.filter((n) => S.values[n].status === 'review');
     const hay = !!S.hisfac; $('revEmpty').hidden = hay; $('revBody').hidden = !hay;
     renderRefSelect(); renderFac(); renderDesv(); renderSacRev(); renderMeta(); renderCierre(); renderDecisiones(); renderMetaAlert(); renderUsr(); renderZoneNotes(); pintaFmt(); renderPreview(); renderChecks(); if (S.extrasPend && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#extraList'))) { S.extrasPend = false; renderExtras(); }
     $('visitaCard').hidden = !S.actaCargada; renderVisita();
@@ -1778,15 +1936,6 @@ import { createWordEditor } from '../../services/word-editor';
     $('stCaso').classList.toggle('done', S.sacState === 'found' && hay);
     $('stSol').classList.toggle('done', ['nombre', 'primerNombre', 'correo', 'cuenta', 'proceso'].every((k) => V(k) !== ''));
     $('stRev').classList.toggle('done', hay && S.recl.size > 0 && S.dec.esc !== 'PEND');
-    // barra inferior
-    const n = pend.length + rev.length; const ds = $('dockStat');
-    const vacio = !hay && S.sacState !== 'found';
-    ds.className = 'dstat ' + (vacio ? '' : n ? 'warn' : 'ok');
-    ds.querySelector('span').textContent = vacio ? 'Cargue los archivos del caso para empezar' : n ? n + ' por validar' : 'Todo listo para generar';
-    $('genBadge').textContent = n && !vacio ? String(n) : '';
-    $('genBadge').title = n + ' dato(s) quedarán resaltados en amarillo en el Word';
-    document.querySelectorAll('[data-need]').forEach((e) => e.classList.toggle('need', e.value.trim() === ''));
-    const dsal = document.querySelector('.dsal'); if (dsal) dsal.classList.toggle('vacio', V('salida') === '');
   }
   let rafId = 0; function refresh() { cancelAnimationFrame(rafId); rafId = requestAnimationFrame(doRender); }
 
@@ -1797,11 +1946,12 @@ import { createWordEditor } from '../../services/word-editor';
       f.classList.remove('sacudir'); void f.offsetWidth; f.classList.add('sacudir'); f.scrollIntoView({ behavior: 'smooth', block: 'center' });
       toast(!S.tpl ? 'Seleccione el tipo de respuesta antes de generar' : 'Elija el formato de la respuesta (correo o dirección física) antes de generar', 'err'); return;
     }
-    if (V('salida') === '') {
+    if (S.generando) return;
+    if (V('salida') === '' && !S.textoRad) {
       try { if (window.parent !== window) window.parent.postMessage({ type: 'ad:reclamo:focus-salida' }, location.origin); } catch (e) { /* sin padre */ }
-      if (!confirm('Falta el radicado de salida.\n\n¿Generar el Word de todas formas? (el dato quedará resaltado en amarillo)')) { toast('Escriba el radicado de salida y vuelva a generar', 'err'); return; }
+      if (!confirm('Falta el radicado de salida.\n\n¿Generar el Word de todas formas? (el dato quedará resaltado en amarillo)\n\nTambién puede cancelar y usar «Más › Agregar texto de radicación».')) { toast('Agregue el texto de radicación («Más › Agregar texto de radicación») o el radicado de salida y vuelva a generar', 'err'); return; }
     }
-    const btn = $('btnGen'); btn.disabled = true; avisaGen('start');
+    S.generando = true; avisaGen('start');
     try {
       await sincronizaFirma();
       const Z = await loadLib('jszip'); compute();
@@ -1812,13 +1962,31 @@ import { createWordEditor } from '../../services/word-editor';
       document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
       $('genInfo').textContent = '✔ Word generado: ' + a.download + ' · ' + r.stats.pendientes + ' dato(s) en amarillo.'; toast('Word generado' + (r.stats.pendientes ? ' · ' + r.stats.pendientes + ' dato(s) resaltado(s)' : ' · sin datos pendientes'), 'ok');
       avisaGen('ok');
-    } catch (e) { console.error(e); avisaGen('fail'); toast('No se pudo generar el Word: ' + (e.message || e), 'err'); } finally { btn.disabled = false; }
+    } catch (e) { console.error(e); avisaGen('fail'); toast('No se pudo generar el Word: ' + (e.message || e), 'err'); } finally { S.generando = false; }
   }
   /* v58 · el botón «Generar documento» de la barra superior muestra la misma animación de Peticiones */
+  /* v62 · «Agregar texto de radicación» (menú Más de la barra): el radicado y la fecha de salida quedan como texto de construcción */
+  function avisaTextoRad() { try { if (window.parent !== window) window.parent.postMessage({ type: 'ad:reclamo:texto-rad-state', on: !!S.textoRad }, location.origin); } catch (e) { /* sin padre */ } }
+  function cambiaTextoRad(on) {
+    if (on && !S.tpl) { toast('Elija primero el tipo de respuesta para agregar el texto de radicación', 'err'); S.textoRad = false; avisaTextoRad(); return; }
+    S.textoRad = !!on; S.planKey = null; avisaTextoRad(); refresh();
+    toast(S.textoRad ? 'Texto de radicación agregado: «RAD EN CONSTRUCCION FEC EN CONSTRUCCION» reemplaza el radicado y la fecha de salida' : 'Se quitó el texto de radicación: vuelven el radicado y la fecha de salida', 'ok');
+  }
+  /* v62 · R_ANACOM solo se pide cuando la plantilla lo necesita (usa lecturas); si no, el indicador se oculta */
+  function anaRequerido() { return !!(S.tpl && tplDesc(S.tpl).indexOf('R_ANACOM') >= 0); }
+  function pintaAna() {
+    const d = zoneEl.ana; if (!d) return;
+    const need = anaRequerido(), cargado = !!S.anacom;
+    d.hidden = !!S.tpl && !need && !cargado;
+    d.dataset.req = need ? '1' : '';
+    const reposo = !cargado && !['ok', 'err', 'bad', 'busy'].some((c) => d.classList.contains(c));
+    if (reposo) { d.classList.toggle('req', need); const st = d.querySelector('.state'); if (st) st.textContent = need ? 'Falta cargar este archivo · la plantilla usa lecturas' : idleMsg(ZONES.find((z) => z.id === 'ana')); const sb = d.querySelector('.sbt'); if (sb) sb.textContent = need ? 'Requerido por esta plantilla' : 'R_ANACOM'; }
+  }
   function avisaGen(state) { try { if (window.parent !== window) window.parent.postMessage({ type: 'ad:reclamo:gen-state', state }, location.origin); } catch (e) { /* sin padre */ } }
 
   /* ---------- barra «Información del solicitante» (Generación documental) ⇄ panel ---------- */
-  const BAR2ID = { nombre: 'nombre', primer_nombre: 'primerNombre', cuenta: 'cuenta', fecha_solicitud: 'fechaSol', correo: 'correo', proceso: 'proceso', radicado_entrada: 'radicado', radicado_salida: 'salida', direccion: 'direccion', municipio: 'municipioSol', departamento: 'deptoSol', telefono: 'telefono' };
+  /* v62 · «primer nombre» y «fecha de solicitud» ya no se editan en la barra: salen del SAC y alimentan los marcadores desde el panel */
+  const BAR2ID = { nombre: 'nombre', cuenta: 'cuenta', correo: 'correo', proceso: 'proceso', radicado_entrada: 'radicado', radicado_salida: 'salida', direccion: 'direccion', municipio: 'municipioSol', departamento: 'deptoSol', telefono: 'telefono' };
   let aplicandoValores = false;
   const leerValoresBarra = () => Object.fromEntries(Object.entries(BAR2ID).map(([k, id]) => [k, V(id)]));
   function aplicaValoresBarra(values) {
@@ -1840,7 +2008,8 @@ import { createWordEditor } from '../../services/word-editor';
     const d = e.data || {};
     if (d.type === 'ad:reclamo:values') aplicaValoresBarra(d.values || {});
     else if (d.type === 'ad:reclamo:dups') recibeDups(d);
-    else if (d.type === 'ad:reclamo:generate') { const b = $('btnGen'); if (!b || !b.disabled) generar(); }
+    else if (d.type === 'ad:reclamo:generate') generar();
+    else if (d.type === 'ad:reclamo:texto-rad') cambiaTextoRad(!!d.on);
     else if (d.type === 'ad:reclamo:rev-toggle') { if ($('revCard') && !$('revCard').hidden) document.body.classList.toggle('revOpen'); }
     else if (d.type === 'ad:reclamo:crea') { const b = $('btnCrea'); if (b) b.click(); }
     else if (d.type === 'ad:reclamo:search') {
@@ -1859,10 +2028,11 @@ import { createWordEditor } from '../../services/word-editor';
   const radDigitos = () => V('radicado').replace(/\D/g, '');
   function resetCasoNuevo() {
     ['his', 'ana', 'rev', 'rcp', 'hrv'].forEach((id) => clearZone(id, true));
-    ['nombre', 'primerNombre', 'correo', 'cuenta', 'proceso', 'salida', 'fechaSalida', 'solicitud', 'metaManual', 'direccion', 'municipioSol', 'deptoSol', 'telefono', 'factorMed', 'saldoOvr', 'r1', 'r2'].forEach((k) => setV(k, ''));
-    setV('fechaSol', '06/11/2026'); ['selVisita', 'selDesv', 'selMotivo', 'selAjuste', 'selPago', 'selHayRec', 'selMenciona'].forEach((k) => { $(k).value = 'auto'; }); $('selSumasInc').value = ''; $('selRecursos').value = 'no'; $('refSel').value = ''; $('refSel').dataset.sig = '';
+    ['nombre', 'primerNombre', 'correo', 'cuenta', 'proceso', 'salida', 'solicitud', 'metaManual', 'direccion', 'municipioSol', 'deptoSol', 'telefono', 'factorMed', 'r1', 'r2'].forEach((k) => setV(k, ''));
+    setV('fechaSol', ''); ['selVisita', 'selDesv', 'selMotivo', 'selAjuste', 'selMenciona'].forEach((k) => { $(k).value = 'auto'; }); S.desvRev = {}; $('selSumasInc').value = ''; $('selRecursos').value = 'no'; $('refSel').value = ''; $('refSel').dataset.sig = '';
     if ($('autoDist')) $('autoDist').checked = true;
     S.recEd = null; Object.assign(S, { manual: {}, validated: {}, nit: false, recl: new Set(), reclManual: false, detectados: [], edit: {}, promEdit: {}, pctAP: null, pctCT: null, discEdit: {}, discOn: true, subsSumas: '', extras: [], planKey: null, sacRev: null, actaCargada: false, hisfac: null, anacom: null, telefono: '', direccion: '', municipioSol: '', departamento: '', valorReclamado: null, anchors: [], anchorSig: '' });
+    if (S.textoRad) { S.textoRad = false; avisaTextoRad(); }
     $('genInfo').textContent = ''; renderExtras(); emiteCambios();
   }
   // true si el radicado escrito es distinto al del caso en curso (y por lo tanto se reinició todo)
@@ -1872,40 +2042,25 @@ import { createWordEditor } from '../../services/word-editor';
     if (cambio) { resetCasoNuevo(); toast('Radicado nuevo: se reinició el caso. Cargue el R_HISFAC y el R_ANACOM de esta cuenta.'); }
     S.radCaso = nr; if (cambio) refresh(); return cambio;
   }
-  function limpiar() {
-    if (!confirm('¿Empezar un caso nuevo?\n\nSe limpian los datos, el R_HISFAC, el R_ANACOM, el acta y los párrafos adicionales. El SAC y la firma cargados en Recursos se conservan.')) return;
-    Object.keys(zoneEl).filter((id) => id !== 'sac').forEach((id) => clearZone(id, true));
-    S.dups = []; S.dupRad = '';
-    ['radicado', 'nombre', 'primerNombre', 'correo', 'cuenta', 'proceso', 'salida', 'fechaSalida', 'solicitud', 'metaManual', 'direccion', 'municipioSol', 'deptoSol', 'telefono', 'factorMed', 'saldoOvr'].forEach((k) => setV(k, ''));
-    setV('fechaSol', '06/11/2026'); ['selVisita', 'selDesv', 'selMotivo', 'selAjuste', 'selPago', 'selHayRec', 'selMenciona'].forEach((k) => { $(k).value = 'auto'; }); $('selSumasInc').value = ''; $('selRecursos').value = 'no'; $('refSel').value = ''; $('refSel').dataset.sig = '';
-    S.recEd = null; Object.assign(S, { manual: {}, validated: {}, nit: false, recl: new Set(), reclManual: false, detectados: [], edit: {}, promEdit: {}, pctAP: null, pctCT: null, discEdit: {}, discOn: true, subsSumas: '', extras: [], planKey: null, sacRev: null, actaCargada: false });
-    S.radCaso = ''; S.recEd = null; S.sacRow = null; S.sacRev = null; S.valorReclamado = null; S.sacState = (S.sacIndex && S.sacIndex.size) ? 'loaded' : 'none';
-    actualizaSacInfo();
-    $('genInfo').textContent = ''; renderExtras(); refresh(); emiteCambios();
-    try { window.parent.postMessage({ type: 'ad:reclamo:focus-radicado' }, location.origin); } catch (e) { /* sin padre */ }
-  }
   function tab(id) { document.querySelectorAll('#dTabs button').forEach((b) => b.classList.toggle('on', b.dataset.dtab === id)); document.querySelectorAll('.dPane').forEach((x) => x.classList.toggle('on', x.id === id)); }
   function go(p) {
     const el = p && $(p);
     if (el && el.classList.contains('dPane')) { $('drawer').open = true; tab(p); $('drawer').scrollIntoView({ behavior: 'smooth', block: 'start' }); } else window.scrollTo({ top: 0, behavior: 'smooth' });
   }
-  const LS_TEMA = 'essa_pqrs_tema';
-  function aplicaTema(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem(LS_TEMA, t); } catch (e) { /* ok */ } }
 
   /* ---------- arranque ---------- */
   async function init() {
     document.querySelectorAll('[data-ic]').forEach((e) => { e.innerHTML = ic(e.dataset.ic); });
     buildZones(); renderExtras(); initTemas(); initRecEd(); initEditorPlantilla();
-    $('btnTema').addEventListener('click', () => aplicaTema(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+    editor(); initSugerir(); initGuia();
     document.addEventListener('click', (e) => {
+      const sd = e.target.closest('.seg[data-segd] button'); if (sd) { S.desvRev = S.desvRev || {}; S.desvRev[sd.parentNode.dataset.segd] = sd.dataset.sv; refresh(); return; }
       const sg = e.target.closest('.seg[data-seg] button'); if (sg) { $(sg.parentNode.dataset.seg).value = sg.dataset.sv; refresh(); return; }
       const dt = e.target.closest('#dTabs button'); if (dt) { tab(dt.dataset.dtab); return; }
       const ms = e.target.closest('#metaSeg button'); if (ms) { document.querySelectorAll('#metaSeg button').forEach((b) => b.classList.toggle('on', b === ms)); document.querySelectorAll('.msPane').forEach((x) => x.classList.toggle('on', x.id === ms.dataset.ms)); return; }
       const op = e.target.closest('[data-open]'); if (op) { go(op.dataset.open); return; }
       const xd = e.target.closest('[data-xdel]'); if (xd) { const it = S.extras.find((x) => x.id === xd.dataset.xdel); const vacio = !it || !String(it.text || '').trim(); (vacio ? Promise.resolve(true) : confirmar('¿Quitar este párrafo?', 'El párrafo se eliminará definitivamente de esta respuesta: «' + String(it.text).trim().slice(0, 120) + (String(it.text).trim().length > 120 ? '…' : '') + '».', 'Eliminar párrafo')).then((ok) => { if (!ok) return; S.extras = S.extras.filter((x) => x.id !== xd.dataset.xdel); renderExtras(); refresh(); }); return; }
       const xv = e.target.closest('[data-xver]'); if (xv) { const it = S.extras.find((x) => x.id === xv.dataset.xver); if (it) abrirTema({ titulo: it.titulo || 'Tema', paras: it.paras, extraId: it.id }); return; }
-      const sd = e.target.closest('[data-sdel]'); if (sd) { const a = snips(); const i = +sd.dataset.sdel; const it = a[i]; if (!it) return; confirmar('¿Eliminar el texto guardado «' + it.name + '»?', 'Se borrará definitivamente de sus textos guardados y no se podrá recuperar.', 'Eliminar definitivamente').then((ok) => { if (!ok) return; a.splice(i, 1); saveSnips(a); renderSnips(); toast('Texto guardado eliminado', 'ok'); }); return; }
-      const xs = e.target.closest('[data-xsave]'); if (xs) { const it = S.extras.find((x) => x.id === xs.dataset.xsave); if (it && it.text.trim()) { const name = prompt('Nombre para guardar este texto:', it.text.trim().slice(0, 40)); if (name) { const a = snips(); a.push({ name, text: it.text }); saveSnips(a); renderSnips(); toast('Texto guardado', 'ok'); } } return; }
       const act = e.target.closest('[data-act]'); if (act) {
         if (act.dataset.act === 'copiarResumen') copiarResumen();
         if (act.dataset.act === 'copiarDisc') copiarDisc();
@@ -1936,14 +2091,6 @@ import { createWordEditor } from '../../services/word-editor';
       if (t.id === 'municipioSol' || t.id === 'deptoSol') t.value = Core.lugarCorrecto(t.value);
       refresh();
     });
-    $('btnRedetect').addEventListener('click', () => { autoDetect(true); refresh(); toast(S.recl.size ? 'Facturas reclamadas detectadas: ' + S.recl.size : 'No se detectaron facturas en el texto', S.recl.size ? 'ok' : 'err'); });
-    $('btnAddExtra').addEventListener('click', () => addExtra('', 'decision'));
-    $('snipSel').addEventListener('change', (e) => { const i = e.target.value; if (i !== '') { const s = snips()[+i]; if (s) addExtra(s.text, 'decision'); e.target.value = ''; } });
-    $('btnBuscar').addEventListener('click', () => { revisaRadicadoNuevo(); const r = searchSac(); if (r === true) { toast('Datos del SAC cargados', 'ok'); refresh(); } else if (r === false) toast('Radicado no encontrado en el SAC', 'err'); else toast('No hay SAC en Recursos: cárgalo en Recursos o completa los datos a mano', 'err'); });
-    $('radicado').addEventListener('input', pintaPend);
-    $('radicado').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnBuscar').click(); });
-    $('radicado').addEventListener('change', () => { revisaRadicadoNuevo(); if (S.sacIndex && S.sacIndex.size) { searchSac(); refresh(); } else refresh(); });
-    $('btnGen').addEventListener('click', generar); $('btnClear').addEventListener('click', limpiar);
     $('tplSel').addEventListener('change', (e) => { selectTemplate(e.target.value); });
     /* formato de la respuesta */
     document.querySelectorAll('#fmtSeg button').forEach((b) => b.addEventListener('click', () => { S.formato = b.dataset.fmt; try { localStorage.setItem('essa_pqrs_fmt', S.formato); } catch (e) { /* ok */ } pintaFmt(); refresh(); }));
@@ -1985,6 +2132,6 @@ import { createWordEditor } from '../../services/word-editor';
     document.documentElement.classList.add('rc-listo');
     try { if (window.parent !== window) window.parent.postMessage({ type: 'ad:reclamo:ready' }, location.origin); } catch (e) { /* sin padre */ }
   }
-  window.__app = { S, compute, refresh, handleFile, searchSac, generar, selectTemplate, loadTemplateList, addExtra, autoDetect, go, revisaRadicadoNuevo, resetCasoNuevo, limpiar, abrirEditorPlantilla, abrirCreador, cerrarCreador, eliminarPlantilla, renombrarPlantilla, restaurarPlantilla };
+  window.__app = { S, compute, refresh, handleFile, searchSac, generar, selectTemplate, loadTemplateList, addExtra, autoDetect, go, revisaRadicadoNuevo, resetCasoNuevo, abrirEditorPlantilla, abrirCreador, cerrarCreador, eliminarPlantilla, renombrarPlantilla, restaurarPlantilla };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

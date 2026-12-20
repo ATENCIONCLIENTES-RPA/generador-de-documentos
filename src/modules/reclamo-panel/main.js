@@ -1,6 +1,8 @@
 // Reclamo · panel del generador PQRS dentro de Generación documental.
 import '../shared/module-embedded.css';
+import '../../styles/fonts.css';
 import './styles/app.css';
+import './styles/guide.css';
 import '../../styles/word-viewer.css';
 import '../shared/module-bridge';
 import './app.js';

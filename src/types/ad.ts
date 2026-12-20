@@ -20,6 +20,6 @@ export interface AsistenteDocumentalApi {
   readonly backup: DataRepositoryApi;
   readonly registerMaintenance: (fn: () => Promise<unknown> | unknown) => void;
   readonly runMaintenance: () => Promise<unknown>; readonly reloadModule: (id: ModuleId) => boolean; readonly names: PersonNameApi | null;
-  readonly libs: Readonly<Record<'JSZip' | 'PizZip' | 'docxtemplater' | 'easyTemplateX' | 'docx' | 'docxRenderer' | 'mammoth', unknown>>;
+  readonly libs: Readonly<Record<'JSZip', unknown>>;
   readonly version: string;
 }

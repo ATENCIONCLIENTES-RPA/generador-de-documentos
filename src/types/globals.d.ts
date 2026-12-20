@@ -5,8 +5,7 @@ declare global {
   interface Window {
     AsistenteDocumental?: AsistenteDocumentalApi; AD?: AsistenteDocumentalApi | null;
     DocStore?: DocStoreApi; DataRepository?: DataRepositoryApi; BackupStore?: DataRepositoryApi; PersonName?: PersonNameApi; XLSXLite?: unknown;
-    JSZip?: unknown; PizZip?: unknown; docxtemplater?: unknown; Docxtemplater?: unknown; easyTemplateX?: unknown; EasyTemplateX?: unknown;
-    docx?: unknown; docxRenderer?: unknown; mammoth?: unknown; ADDocxLocal?: unknown;
+    JSZip?: unknown;
     __AD_ON_NAVIGATE?: (params: unknown, ctl: TaskController) => unknown;
   }
 }

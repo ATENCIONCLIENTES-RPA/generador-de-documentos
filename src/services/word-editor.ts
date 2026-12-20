@@ -126,10 +126,59 @@ function fijaJc(doc, wp, al) {
   const desp = ['textDirection', 'textAlignment', 'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle', 'rPr', 'sectPr', 'pPrChange'];
   const ref = Array.prototype.find.call(pp.childNodes, (x) => desp.includes(x.localName)) || null; pp.insertBefore(jc, ref);
 }
+
+/* v60 · Conservar las ediciones cuando cambian los parámetros (modo «fusion»).
+   En lugar de una foto de las páginas, se guardan las ediciones párrafo por párrafo (cambios, párrafos nuevos y
+   párrafos borrados) junto con el texto original de cada uno. Al volver a dibujar se alinea la secuencia anterior
+   con la nueva (igualdad exacta o parecido alto) y se reaplica cada edición en su párrafo. Si el párrafo editado
+   también cambió con los nuevos datos, se intenta pasar ese cambio al texto editado; si no se puede, se conserva
+   la edición y el párrafo queda marcado para revisión. */
+const parecido = (a, b) => {
+  if (a === b) return 1; if (!a || !b) return 0;
+  let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  let j = 0; while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return (i + j) / Math.max(a.length, b.length);
+};
+/* alineación de dos secuencias de textos (LCS con coincidencia exacta = 3 y parecida = 1) → mapa índice viejo → {j, exacto} */
+function alineaSeq(viejo, nuevo) {
+  const n = viejo.length, m = nuevo.length; const sc = (a, b) => (a === b ? 3 : (a && b && parecido(a, b) >= 0.55 ? 1 : 0));
+  const D = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) { const s = sc(viejo[i], nuevo[j]); D[i][j] = Math.max(D[i + 1][j], D[i][j + 1], s ? s + D[i + 1][j + 1] : 0); }
+  const map = {}; let i = 0, j = 0;
+  while (i < n && j < m) { const s = sc(viejo[i], nuevo[j]); if (s && D[i][j] === s + D[i + 1][j + 1]) { map[i] = { j, exacto: s === 3 }; i++; j++; } else if (D[i + 1][j] >= D[i][j + 1]) i++; else j++; }
+  return map;
+}
+/* textos con un mapa de posiciones (espacios colapsados como en norm) */
+function mapaTexto(el) {
+  const pos = []; let t = '', esp = true;
+  const w = (n) => { for (let c = n.firstChild; c; c = c.nextSibling) { if (c.nodeType === 3) { const v = c.nodeValue; for (let k = 0; k < v.length; k++) { const ch = v[k] === '\u00a0' ? ' ' : v[k]; if (/\s/.test(ch)) { if (esp) continue; esp = true; t += ' '; pos.push([c, k]); } else { esp = false; t += ch; pos.push([c, k]); } } } else if (c.nodeType === 1 && !(c.classList && c.classList.contains('wvNum'))) w(c); } };
+  w(el); if (t.endsWith(' ')) { t = t.slice(0, -1); pos.pop(); } return { t, pos };
+}
+/* pasa al HTML editado el cambio que hubo entre el texto original anterior y el nuevo; null si no se puede */
+function fusiona(htmlEd, oldT, newT) {
+  if (oldT === newT) return htmlEd;
+  let a = 0; while (a < oldT.length && a < newT.length && oldT[a] === newT[a]) a++;
+  let b = 0; while (b < oldT.length - a && b < newT.length - a && oldT[oldT.length - 1 - b] === newT[newT.length - 1 - b]) b++;
+  const oMid = oldT.slice(a, oldT.length - b), nMid = newT.slice(a, newT.length - b);
+  const ctxL = oldT.slice(Math.max(0, a - 25), a), ctxR = oldT.slice(oldT.length - b, oldT.length - b + 25);
+  const box = document.createElement('div'); box.innerHTML = htmlEd; const M = mapaTexto(box);
+  const pat = ctxL + oMid + ctxR; if (!pat) return null;
+  const at = M.t.indexOf(pat); if (at < 0 || M.t.indexOf(pat, at + 1) >= 0) return null;
+  const ini = at + ctxL.length, fin = ini + oMid.length; const r = document.createRange();
+  if (oMid.length) { const s0 = M.pos[ini], s1 = M.pos[fin - 1]; if (!s0 || !s1) return null; r.setStart(s0[0], s0[1]); r.setEnd(s1[0], s1[1] + 1); r.deleteContents(); }
+  else { const p0 = M.pos[ini - 1]; if (p0) { r.setStart(p0[0], p0[1] + 1); } else { const p1 = M.pos[ini]; if (!p1) return null; r.setStart(p1[0], p1[1]); } r.collapse(true); }
+  if (nMid) r.insertNode(document.createTextNode(nMid));
+  return box.innerHTML;
+}
+let cssNuevo = false;
+function estiloNuevo() { if (cssNuevo) return; cssNuevo = true; const st = document.createElement('style'); st.textContent = '.wvEd .wvNuevo{background:rgba(22,100,176,.14);box-shadow:-3px 0 0 #1664B0;transition:background 1.2s ease,box-shadow 1.2s ease}.wvEd .wvNuevo.wvFin{background:transparent;box-shadow:none}'; document.head.appendChild(st); }
+let cssConf = false;
+function estiloConflicto() { if (cssConf) return; cssConf = true; const st = document.createElement('style'); st.textContent = '.wvEd .wvConf{outline:2px dashed #E0A100;outline-offset:2px;border-radius:2px}'; document.head.appendChild(st); }
 export function createWordEditor(opts) {
   const tbHost = opts.toolbarHost; const onChange = opts.onChange || (() => {});
   let host = null, scope = '', guardado = null;
   let sucio = false, snap = null, origHtml = new Map(), origTxt = new Map(), firma = '', nCambios = 0, tSnap = 0;
+  const fusion = !!opts.fusion; let seq = [], ops = null, nConf = 0;
   const tb = document.createElement('div'); tb.className = 'wvTb'; tb.setAttribute('role', 'toolbar'); tb.setAttribute('aria-label', 'Formato del texto de la respuesta');
   tb.innerHTML = '<select class="wvTbFont" title="Fuente" aria-label="Fuente">' + FUENTES.map((f) => '<option' + (f === 'Arial' ? ' selected' : '') + ' style="font-family:\'' + f + '\'">' + f + '</option>').join('') + '</select>' +
     '<select class="wvTbSize" title="Tamaño de letra" aria-label="Tamaño de letra"><option value="" selected>Tamaño</option>' + TAMANOS.map((z) => '<option value="' + z + '">' + String(z).replace('.', ',') + '</option>').join('') + '</select>' +
@@ -159,7 +208,43 @@ export function createWordEditor(opts) {
     return n;
   }
   const cuentaAl = () => (host ? host.querySelectorAll('[data-al]').length : 0);
-  function guarda() { if (!host) return; snap = { firma, pags: Array.prototype.map.call(host.querySelectorAll('.wvBd'), (bd) => bd.innerHTML) }; nCambios = cuenta() + cuentaAl(); sucio = nCambios > 0; onChange(nCambios); }
+  /* v60 · ediciones por párrafo respecto a la secuencia del último dibujo (modo fusion) */
+  function capturaOps() {
+    const idx = new Map(); seq.forEach((x, i) => idx.set(x.k, i));
+    const o = { edits: {}, ins: {}, del: [] }; const vistos = new Set(); let ult = -1;
+    const edit = (p, k) => { const i = idx.get(k); if (i === undefined) return; const al = p.dataset.al || ''; if (p.innerHTML !== origHtml.get(k) || al) o.edits[i] = { html: p.innerHTML, al }; };
+    bloquesDe(host).forEach((el) => {
+      if (el.tagName === 'TABLE') { el.querySelectorAll('p[data-wp]').forEach((p) => { const k = p.dataset.wp; vistos.add(k); if (!p.hasAttribute('data-wp-lock')) edit(p, k); if (idx.has(k)) ult = idx.get(k); }); return; }
+      const k = el.dataset ? el.dataset.wp : undefined;
+      if (k === undefined || vistos.has(k)) { (o.ins[ult] = o.ins[ult] || []).push({ tag: /^(P|DIV)$/.test(el.tagName) ? el.tagName : 'P', style: el.getAttribute('style') || '', html: el.innerHTML, al: el.dataset ? el.dataset.al || '' : '' }); return; }
+      vistos.add(k); if (!el.hasAttribute('data-wp-lock')) edit(el, k); if (idx.has(k)) ult = idx.get(k);
+    });
+    seq.forEach((x, i) => { if (!vistos.has(x.k)) o.del.push(i); });
+    return { seq: seq.map((x) => x.t), o };
+  }
+  function guarda() { if (!host) return; snap = { firma, pags: Array.prototype.map.call(host.querySelectorAll('.wvBd'), (bd) => bd.innerHTML) }; nCambios = cuenta() + cuentaAl(); sucio = nCambios > 0; if (fusion) ops = sucio ? capturaOps() : null; onChange(nCambios); }
+  /* reaplica las ediciones guardadas sobre el documento recién dibujado; devuelve {perdidas, conflictos} */
+  function reaplica(h) {
+    const viejo = ops; if (!viejo) return { perdidas: 0, conflictos: 0 };
+    const els = new Map(); h.querySelectorAll('[data-wp]').forEach((p) => { if (!els.has(p.dataset.wp)) els.set(p.dataset.wp, p); });
+    const map = alineaSeq(viejo.seq, seq.map((x) => x.t)); let perdidas = 0, conflictos = 0;
+    const elDe = (i) => { const m = map[i]; return m ? els.get(seq[m.j].k) : null; };
+    const topDe = (p) => { let e = p; while (e && e.parentElement && !e.parentElement.classList.contains('wvBd')) e = e.parentElement; return e; };
+    Object.keys(viejo.o.edits).forEach((i) => {
+      const e = viejo.o.edits[i]; const p = elDe(+i); if (!p) { perdidas++; return; }
+      const m = map[+i];
+      if (m.exacto) p.innerHTML = e.html;
+      else { const f = fusiona(e.html, viejo.seq[+i], seq[m.j].t); if (f !== null) p.innerHTML = f; else { p.innerHTML = e.html; p.classList.add('wvConf'); p.title = 'Este párrafo también cambió con los nuevos datos. Se conservó su edición: revíselo.'; conflictos++; } }
+      if (e.al) { p.style.textAlign = e.al; p.dataset.al = e.al; }
+    });
+    Object.keys(viejo.o.ins).map(Number).sort((a, b) => a - b).forEach((i) => {
+      let ref = null; for (let x = i; x >= 0 && !ref; x--) ref = elDe(x);
+      let ancla = ref ? topDe(ref) : null; const bd = ancla ? ancla.parentElement : h.querySelector('.wvBd'); if (!bd) { perdidas += viejo.o.ins[i].length; return; }
+      viejo.o.ins[i].forEach((x) => { const n = document.createElement(x.tag); if (x.style) n.setAttribute('style', x.style); n.innerHTML = x.html; if (x.al) { n.style.textAlign = x.al; n.dataset.al = x.al; } bd.insertBefore(n, ancla ? ancla.nextSibling : bd.firstChild); ancla = n; });
+    });
+    viejo.o.del.forEach((i) => { const p = elDe(i); if (p && p.parentElement && p.parentElement.classList.contains('wvBd')) p.remove(); });
+    return { perdidas, conflictos };
+  }
   function marca() { sucio = true; clearTimeout(tSnap); tSnap = setTimeout(guarda, 250); if (!nCambios) { nCambios = 1; onChange(1); } }
   function exec(cmd, val) { const p = restaura(); if (!p) return; document.execCommand('styleWithCSS', false, true); document.execCommand(cmd, false, val); marca(); }
   function bloquesSel(p) {
@@ -227,11 +312,16 @@ export function createWordEditor(opts) {
     /* Se llama después de dibujar. Si el documento es el mismo (mismos párrafos y textos), se restauran las ediciones. */
     afterRender(h, key) {
       engancha(h);
-      if (key !== undefined && key !== scope) { scope = key; sucio = false; snap = null; nCambios = 0; onChange(0); }
+      if (key !== undefined && key !== scope) { scope = key; sucio = false; snap = null; ops = null; nCambios = 0; onChange(0); }
       origHtml = new Map(); origTxt = new Map(); const rep = {};
       h.querySelectorAll('[data-wp]').forEach((p) => { const k = p.dataset.wp; rep[k] = (rep[k] || 0) + 1; if (!origHtml.has(k)) { origHtml.set(k, p.innerHTML); origTxt.set(k, textoVisible(p)); } });
       Object.keys(rep).forEach((k) => { if (rep[k] > 1) h.querySelectorAll('[data-wp="' + k + '"]').forEach((p) => p.setAttribute('data-wp-lock', '')); });
-      firma = firmaDe(h); let perdidas = 0;
+      firma = firmaDe(h); let perdidas = 0; nConf = 0;
+      if (fusion) {
+        seq = []; const vis = new Set(); h.querySelectorAll('[data-wp]').forEach((p) => { const k = p.dataset.wp; if (vis.has(k) || p.hasAttribute('data-wp-lock')) return; vis.add(k); seq.push({ k, t: origTxt.get(k) }); });
+        if (sucio && ops) { estiloConflicto(); const r = reaplica(h); perdidas = r.perdidas; nConf = r.conflictos; prepara(h); guarda(); return perdidas; }
+        prepara(h); onChange(nCambios); return 0;
+      }
       if (sucio && snap) {
         const bds = h.querySelectorAll('.wvBd');
         if (snap.firma === firma && bds.length === snap.pags.length) bds.forEach((bd, i) => { bd.innerHTML = snap.pags[i]; });
@@ -241,9 +331,61 @@ export function createWordEditor(opts) {
     },
     /* Solo cuenta como «escribiendo» si esta ventana tiene el foco. */
     isFocused() { return !!(host && document.hasFocus() && document.activeElement && host.contains(document.activeElement) && document.activeElement.isContentEditable); },
+    /* v64 · ¿hay un cursor guardado dentro del documento? (se guarda al hacer clic o escribir en la vista) */
+    tieneCursor() { return !!(host && guardado && host.contains(guardado.startContainer) && guardado.startContainer.isConnected); },
+    /* v64 · inserta bloques de texto (párrafos nuevos) donde está el cursor.
+       items: [{ html, al }] (HTML ya con el formato de cada fragmento; al = left|center|right|justify opcional).
+       - Cursor al inicio de un párrafo: se inserta antes; al final o en un renglón vacío: después; en medio del texto: el párrafo se parte en dos.
+       - En tablas, imágenes o párrafos protegidos se inserta después de ese bloque.
+       - Se deja un renglón en blanco entre el nuevo texto y los párrafos vecinos, como en el resto de la respuesta.
+       Devuelve { ok, motivo }. */
+    insertaBloques(items) {
+      if (!host || !items || !items.length) return { ok: false, motivo: 'vacio' };
+      if (!this.tieneCursor()) return { ok: false, motivo: 'sin-cursor' };
+      const r = guardado; const sc = r.startContainer; const el0 = sc.nodeType === 1 ? sc : sc.parentElement; const bd = el0 && el0.closest('.wvBd');
+      if (!bd) return { ok: false, motivo: 'sin-cursor' };
+      let blk = null;
+      if (sc === bd) blk = bd.childNodes[r.startOffset] || null;
+      else { blk = sc; while (blk && blk.parentNode !== bd) blk = blk.parentNode; }
+      const esTexto = (n) => n && n.nodeType === 1 && n.tagName === 'P' && !n.hasAttribute('data-wp-lock') && !n.querySelector('img');
+      const vacio = (n) => n && n.nodeType === 1 && n.tagName === 'P' && !textoVisible(n) && !n.querySelector('img');
+      let antes = null;
+      if (!blk) antes = null;
+      else if (esTexto(blk)) {
+        const tramo = (ini) => { const rg = document.createRange(); rg.selectNodeContents(blk); if (ini) rg.setEnd(sc, r.startOffset); else rg.setStart(sc, r.startOffset); const d = document.createElement('div'); d.appendChild(rg.cloneContents()); d.querySelectorAll('.wvNum').forEach((x) => x.remove()); return norm(d.textContent); };
+        const t1 = tramo(true), t2 = tramo(false);
+        if (!t1 && !t2) antes = blk.nextSibling;
+        else if (!t1) antes = blk;
+        else if (!t2) antes = blk.nextSibling;
+        else {   // en medio del texto: el párrafo se parte en dos y lo nuevo queda entre ambos
+          const rg = document.createRange(); rg.selectNodeContents(blk); rg.setStart(sc, r.startOffset);
+          const cola = blk.cloneNode(false); cola.removeAttribute('data-wp'); cola.removeAttribute('data-wp-lock'); cola.appendChild(rg.extractContents());
+          blk.parentNode.insertBefore(cola, blk.nextSibling); antes = cola;
+        }
+      } else antes = blk.nextSibling;
+      // párrafo modelo para heredar el estilo de la vista (fuente, interlineado, márgenes)
+      const cand = [blk, antes && antes.previousSibling, antes].concat(Array.prototype.slice.call(bd.children));
+      const modelo = cand.find((n) => esTexto(n) && textoVisible(n).length > 40) || cand.find((n) => esTexto(n) && textoVisible(n));
+      const estBase = ((modelo && modelo.getAttribute('style')) || '').split(';').filter((x) => x.trim() && !/^\s*(text-align|padding-left|text-indent|margin-left)\s*:/i.test(x)).join(';');
+      const crea = (html, al) => { const n = document.createElement('p'); if (estBase) n.setAttribute('style', estBase); n.innerHTML = html; if (al) { n.style.textAlign = al; n.dataset.al = al; } return n; };
+      const nodos = items.map((x) => crea(x.html, x.al));
+      const prev = antes ? antes.previousSibling : bd.lastChild;
+      if (prev && !vacio(prev)) nodos.unshift(crea('&nbsp;'));
+      if (antes && !vacio(antes)) nodos.push(crea('&nbsp;'));
+      nodos.forEach((n) => bd.insertBefore(n, antes));
+      const nuevos = nodos.filter((n) => textoVisible(n));
+      estiloNuevo(); nuevos.forEach((n) => n.classList.add('wvNuevo'));
+      setTimeout(() => nuevos.forEach((n) => n.classList.add('wvFin')), 1800); setTimeout(() => nuevos.forEach((n) => { n.classList.remove('wvNuevo', 'wvFin'); if (!n.getAttribute('class')) n.removeAttribute('class'); }), 3200);
+      // el cursor queda al final del último párrafo insertado
+      const ult = nuevos[nuevos.length - 1]; if (ult) { try { bd.focus({ preventScroll: true }); const rg = document.createRange(); rg.selectNodeContents(ult); rg.collapse(false); const se = getSelection(); se.removeAllRanges(); se.addRange(rg); } catch (e) { /* sin foco */ } }
+      if (nuevos[0] && nuevos[0].scrollIntoView) nuevos[0].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      marca();
+      return { ok: true, n: nuevos.length };
+    },
     hasEdits() { if (sucio) { clearTimeout(tSnap); guarda(); } return sucio; },
     count() { return nCambios; },
-    clear() { sucio = false; snap = null; nCambios = 0; onChange(0); },
+    conflicts() { return nConf; },
+    clear() { sucio = false; snap = null; ops = null; nCambios = 0; onChange(0); },
     /* Escribe el documento editado en el Word generado. Devuelve el mismo tipo que recibe (Blob o Uint8Array). */
     async apply(input) {
       if (!sucio || !host) return input;

@@ -57,8 +57,7 @@ export async function startShell(): Promise<void> {
   const api: AsistenteDocumentalApi = Object.freeze({
     store, navigate: runner.navigate, theme, data: dataRepository, backup: dataRepository, registerMaintenance, runMaintenance,
     reloadModule: (id: ModuleId) => host.reload(id), names: window.PersonName || null,
-    libs: Object.freeze({ JSZip: window.JSZip, PizZip: window.PizZip || null, docxtemplater: window.docxtemplater || window.Docxtemplater || null,
-      easyTemplateX: window.easyTemplateX || null, docx: window.docx || null, docxRenderer: window.docxRenderer || null, mammoth: window.mammoth || null }),
+    libs: Object.freeze({ JSZip: window.JSZip }),
     version: APP_VERSION
   });
   window.AsistenteDocumental = api;

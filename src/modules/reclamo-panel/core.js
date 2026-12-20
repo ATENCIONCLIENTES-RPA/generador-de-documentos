@@ -594,7 +594,7 @@ const Core = (function () {
     A.recl = recl; A.ultimaReclamada = recl[0] || ref || null;
     // el saldo pendiente es el valor de la última factura reclamada (no el saldo actual de la cuenta, que puede incluir facturas posteriores)
     A.saldoFactura = A.ultimaReclamada && A.ultimaReclamada.factura && A.ultimaReclamada.factura.total !== null && A.ultimaReclamada.factura.total !== undefined ? A.ultimaReclamada.factura.total : null;
-    A.saldoBase = (S.saldoOvr !== null && S.saldoOvr !== undefined && S.saldoOvr !== '' && isFinite(S.saldoOvr)) ? +S.saldoOvr : (A.saldoFactura !== null ? A.saldoFactura : (A.cliente.saldoActual !== undefined ? A.cliente.saldoActual : null));
+    A.saldoBase = A.saldoFactura !== null ? A.saldoFactura : (A.cliente.saldoActual !== undefined ? A.cliente.saldoActual : null);   // v62 · el saldo manual se retiró: el saldo sale del R_HISFAC
     // cobro(s) CREG facturados en esa misma factura: no hacen parte de las sumas no objeto de reclamo ni de los valores en reclamación
     A.cregFactura = A.ultimaReclamada && A.ultimaReclamada.factura && A.ultimaReclamada.factura.conceptos
       ? A.ultimaReclamada.factura.conceptos.filter((k) => /CREG/i.test(k.nombre)).reduce((t, k) => t + (+k.valor || 0) + ((A.recl || []).length > 1 ? Math.max(0, +k.saldoAnterior || 0) : 0), 0) : 0;   // con varias facturas reclamadas también sale el CREG que viene en saldo anterior
@@ -1774,12 +1774,14 @@ const Core = (function () {
     return [...out.entries()].map(([periodo, motivos]) => ({ periodo, motivos, enHistorico: disponibles.includes(periodo) })).sort((a, b) => a.periodo.localeCompare(b.periodo));
   }
   function calcularSumas(o) {
+    // v60 · cada mes reclamado se compara con su propio promedio (5 meses anteriores a ese mes); o.promedio queda como respaldo
     const detalle = o.meses.map((m) => {
-      const r = Object.assign({}, m, { aplica: m.consumo > o.promedio });
+      const pr = m.promedio !== undefined ? m.promedio : o.promedio;
+      const r = Object.assign({}, m, { promedio: pr, aplica: pr !== null && pr !== undefined && m.consumo > pr });
       if (!r.aplica) return Object.assign(r, { vConsumo: 0, vSubsidio: 0, vAlumbrado: 0, vContribucion: 0, subtotal: 0 });
-      const dif = (m.consumo - o.promedio) * m.tarifa;
+      const dif = (m.consumo - pr) * m.tarifa;
       r.vConsumo = dif;
-      r.vSubsidio = (Math.min(m.consumo, o.subsistencia) - Math.min(o.promedio, o.subsistencia)) * m.tarifa * (m.pctSubsidio || 0);
+      r.vSubsidio = (Math.min(m.consumo, o.subsistencia) - Math.min(pr, o.subsistencia)) * m.tarifa * (m.pctSubsidio || 0);
       r.vAlumbrado = dif * (m.pctAlumbrado || 0); r.vContribucion = dif * (m.pctContribucion || 0);
       r.subtotal = r.vConsumo - r.vSubsidio + r.vAlumbrado + r.vContribucion; return r;
     });
@@ -1840,23 +1842,35 @@ const Core = (function () {
     const Z = { activo: sel.length > 0, sel, supuesta };
     if (!sel.length) return Z;
     const meses = sel.map((p) => { const r = por[p]; const e = st.edit && st.edit[p]; return { periodo: p, factura: r.numero, consumo: e !== undefined && e !== null && e !== '' ? +e : (r.consumo === null ? 0 : r.consumo), tarifa: r.tarifa || 0, pctSubsidio: r.pctSubsidio, pctAlumbrado: r.pctAlumbrado, pctContribucion: r.pctContribucion }; });
-    const base = sel[0];
     const anaPor = {}; (A.anacomRows || []).forEach((r) => { const m = String(r.fecha).split('/'); const p = m[2] + '-' + m[1]; if (!(p in anaPor)) anaPor[p] = r; });
-    const prom = [1, 2, 3, 4, 5].map((n) => {
-      const p = restarMes(base, n); const pe = st.promEdit || {};
+    const pe = st.promEdit || {};
+    const consumoMes = (p) => {
       if (p in pe && pe[p] !== '' && pe[p] !== null) return { periodo: p, consumo: +pe[p], fuente: 'Editado manualmente' };
       const fa = por[p]; const la = anaPor[p]; const ed = st.edit && st.edit[p];
       if (fa && fa.consumo !== null && fa.consumo !== undefined) return { periodo: p, consumo: ed !== undefined && ed !== '' ? +ed : fa.consumo, fuente: 'R_HISFAC', obs: la && la.tipo === 'CPI' ? 'Facturado por promedio' : '' };
+      // mes con dos facturas (cambio de medidor): se suman los consumos de «AAAA-MM-1» y «AAAA-MM-2»
+      const dos = Object.keys(por).filter((k) => k.length > 7 && k.slice(0, 7) === p && por[k].consumo !== null && por[k].consumo !== undefined);
+      if (dos.length) return { periodo: p, consumo: dos.reduce((a, k) => a + (st.edit && st.edit[k] !== undefined && st.edit[k] !== '' ? +st.edit[k] : por[k].consumo), 0), fuente: 'R_HISFAC · ' + dos.length + ' facturas del mes', obs: la && la.tipo === 'CPI' ? 'Facturado por promedio' : '' };
       if (la) return { periodo: p, consumo: la.consumo, fuente: 'R_ANACOM · ' + (TIPO_TXT[la.tipo] || ''), obs: la.tipo === 'CPI' ? 'Facturado por promedio' : '' };
       return { periodo: p, consumo: null, fuente: 'No encontrado' };
-    });
-    const con = prom.filter((m) => m.consumo !== null);
-    Z.promMeses = prom; Z.faltan = prom.length - con.length; Z.promedio = con.length ? con.reduce((a, m) => a + m.consumo, 0) / con.length : null;
+    };
+    // v60 · un solo promedio para todos los periodos reclamados: los 5 meses inmediatamente anteriores al periodo
+    //       reclamado más antiguo (ej.: reclaman ago, sep, oct y nov → promedio de mar, abr, may, jun y jul)
+    { const base = sel.map((x) => x.slice(0, 7)).sort()[0];
+      const ms = [1, 2, 3, 4, 5].map((n) => consumoMes(restarMes(base, n)));
+      const con = ms.filter((m) => m.consumo !== null);
+      Z.promBase = base; Z.promPor = [{ periodo: base, meses: ms, faltan: ms.length - con.length, promedio: con.length ? con.reduce((a, m) => a + m.consumo, 0) / con.length : null, incluyeReclamados: [] }]; }
+    meses.forEach((m) => { m.promedio = Z.promPor[0].promedio; });
+    const uni = {}; Z.promPor.forEach((g) => g.meses.forEach((m) => { uni[m.periodo] = m; }));
+    Z.promMeses = Object.keys(uni).sort((a, b) => b.localeCompare(a)).map((k) => uni[k]);
+    Z.faltan = Z.promMeses.filter((m) => m.consumo === null).length;
+    Z.sinProm = Z.promPor.filter((g) => g.promedio === null).map((g) => g.periodo);
+    Z.promedio = Z.promPor[0].promedio;
     if (Z.promedio === null) { Z.activo = false; return Z; }
     Z.subs = A.subsistencia || 173; Z.subsFuente = A.subsFuente;
     Z.saldoBruto = A.saldoBase !== null && A.saldoBase !== undefined ? A.saldoBase : 0; Z.cregExcl = A.cregFactura > 0 ? A.cregFactura : 0;
     Z.saldo = Math.max(0, Z.saldoBruto - Z.cregExcl); Z.saldoFactura = A.saldoFactura; Z.saldoCuenta = A.cliente.saldoActual;
-    Z.meses = meses; Z.r = calcularSumas({ meses, promedio: Z.promedio, subsistencia: Z.subs, saldo: Z.saldo });
+    Z.meses = meses; Z.r = calcularSumas({ meses, promedio: null, subsistencia: Z.subs, saldo: Z.saldo });
     const vig = res[0] || { pctAlumbrado: 0, pctContribucion: 0, periodo: null };
     Z.vig = vig; Z.pAP = st.pctAP !== null && st.pctAP !== undefined ? st.pctAP : vig.pctAlumbrado; Z.pCT = st.pctCT !== null && st.pctCT !== undefined ? st.pctCT : vig.pctContribucion;
     Z.hayDisc = Z.r.entregaFactura && Z.r.noObjeto > 0; Z.disc = Z.hayDisc ? discriminarFactura(Z.r.noObjeto, A.ultimaReclamada && A.ultimaReclamada.factura, st.discEdit) : null;
@@ -1878,24 +1892,39 @@ const Core = (function () {
     SIN_FACTURA: 'No se adjunta factura con sumas no objeto de reclamo teniendo en cuenta los pagos realizados, quedando en reclamación [TOTAL_RECLAMACION] discriminados de la siguiente manera:',
     SIN_FACTURA_B: 'No se adjunta factura con los valores que no hacen parte del reclamo teniendo en cuenta los pagos realizados a la fecha, quedando en reclamación [TOTAL_RECLAMACION], correspondientes a la diferencia entre el consumo reclamado y el promedio de consumo registrado por el predio, discriminados de la siguiente manera:',
     SIN_FACTURA_A: 'No se adjunta factura con los valores que no hacen parte del reclamo teniendo en cuenta los pagos realizados a la fecha, quedando en reclamación [TOTAL_RECLAMACION], correspondientes a la diferencia entre el consumo reclamado y el promedio de consumo registrado por el predio.',
+    A_DESV: 'Para el periodo reclamado, el incremento fue registrado como desviación significativa, por lo cual, en cumplimiento del Art. 149 de la Ley 142 de 1994 ESSA a través de personal idóneo realizó visita técnica al predio el día [FECHA_VISITA] mediante acta No. [NUMERO_ACTA], encontrando [OBSERVACION_REVISION_DESVIACION].',
     MEDIDOR_OK: 'se confirmó en buen estado y en correcto funcionamiento',
     NOTIF_CORREO: 'Finalmente, se procede a notificar al señor(a) [NOMBRE_SOLICITANTE] al correo [CORREO_SOLICITANTE], de conformidad con el artículo 56 de la Ley 1437 de 2011.',
     FRASE_DESV: ', la cual se registró como desviación significativa para este periodo,',
-    C3: 'En atención a lo manifestado en su solicitud sobre una posible desviación significativa del consumo, le aclaramos que, de acuerdo con el análisis anterior, en [PERIODOS_SIN_DESVIACION] no se presentó una desviación significativa; por esta razón, no se consideró necesaria la realización de una visita técnica al predio.'
+    C3: 'En atención a lo manifestado sobre una posible desviación significativa del consumo, ESSA en cumplimiento del Art. 149 de la Ley 142 de 1994 realizó el respectivo análisis de los periodos reclamados; sin embargo, le aclaramos que, de acuerdo con lo verificado en [PERIODOS_SIN_DESVIACION] no se presentó una desviación significativa y por esta razón, no se consideró necesaria la realización de una visita técnica al predio.'
   };
   const ESCENARIOS = {
-    A: 'Con visita (acta cargada)', B1: 'Desviación sin visita · desviaciones en periodos anteriores', B2: 'Desviación sin visita · lectura tomada y secuencia',
-    C: 'Sin desviación · el usuario la menciona: se confirma que no hubo desviación ni se requirió visita', N: 'Sin desviación · el usuario no la menciona: sin párrafo de desviación', PEND: 'Pendiente de definir'
+    A: 'Desviación significativa · con revisión previa', B: 'Desviación significativa · sin revisión previa',
+    C: 'Sin desviación · el usuario la menciona: se aclara que no se presentó', N: 'Sin desviación · el usuario no la menciona: sin párrafo de desviación',
+    P: 'Periodo facturado por promedio individual y siguiente por lectura tomada', PEND: 'Pendiente de definir'
   };
+  /* v66 · periodo («aaaa-mm») de un periodo analizado y texto del párrafo «sin revisión previa» */
+  function perDesv(it) { const f = it.claim && it.claim.factura; if (f && f.periodo) return f.periodo; const d = parseDMY(it.claim && it.claim.fecha); return d ? d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') : ''; }
+  function textoSinRevision(pers) {
+    const m = mesesTexto(pers); const uno = new Set(pers.map((x) => String(x).slice(0, 7))).size === 1;
+    return (uno ? 'Para la factura de ' : 'Para las facturas de ') + m + ', el incremento fue registrado como desviación significativa. No obstante, conforme al criterio previsto en el parágrafo 7 de la cláusula 40 del Contrato de Condiciones Uniformes, no se realizó visita por desviación significativa, conforme a los criterios indicados en la facturación. Tampoco se programará una visita adicional, debido a que ' +
+      (uno ? 'la lectura facturada en el mes de ' + m + ' fue tomada' : 'las lecturas facturadas en los meses de ' + m + ' fueron tomadas') + ' directamente del medidor y la secuencia de lecturas permite establecer el consumo.';
+  }
   // o: {visitaSel, desvSel, motivoSel, ajusteSel, hayActa, tplPair, tplTieneAjuste, D, Z}
   function decidir(o) {
     const D = o.D || { items: [], any: false, previas: [], previasSistema: [] };
-    const visita = o.visitaSel === 'si' ? true : o.visitaSel === 'no' ? false : !!o.hayActa;
-    let desv = null; if (o.desvSel === 'si') desv = true; else if (o.desvSel === 'no') desv = false; else if (D.items.length) desv = D.any;
-    const motivo = o.motivoSel === 'anteriores' || o.motivoSel === 'lectura' ? o.motivoSel : ((D.previas && D.previas.length) || (D.previasSistema && D.previasSistema.length) ? 'anteriores' : 'lectura');
-    let esc;
+    // v66 · desviación significativa: por cada periodo con desviación se pregunta si tiene revisión previa (o.desvRev[periodo] = 'si' | 'no').
+    //       Sin respuesta, si hay acta de visita cargada se propone «sí».
+    const dr = o.desvRev || {};
+    const desvPer = D.items.filter((i) => i.desviado).map((i) => { const per = perDesv(i); const r = dr[per] === 'si' || dr[per] === 'no' ? dr[per] : (o.hayActa ? 'si' : null); return { per, resp: r, auto: !(dr[per] === 'si' || dr[per] === 'no') }; });
     const mencion = o.mencionSel === 'si' ? true : o.mencionSel === 'no' ? false : !!o.mencionAuto;
-    if (visita) esc = 'A'; else if (o.desvSel !== 'si' && o.desvSel !== 'no' && D.cpi && D.cpi.length) esc = 'P'; else if (desv === null) esc = 'PEND'; else if (desv) esc = motivo === 'anteriores' ? 'B1' : 'B2'; else esc = mencion ? 'C' : 'N';
+    let esc;
+    if (desvPer.length && !(D.cpi && D.cpi.length && !o.hayActa)) esc = desvPer.some((x) => x.resp === null) ? 'PEND' : desvPer.some((x) => x.resp === 'si') ? 'A' : 'B';
+    else if (D.cpi && D.cpi.length) esc = 'P';
+    else if (!D.items.length) esc = 'PEND';
+    else esc = mencion ? 'C' : 'N';
+    const visita = !!o.hayActa || desvPer.some((x) => x.resp === 'si');
+    const desv = D.items.length ? desvPer.length > 0 : null; const motivo = 'lectura';
     let ajuste = o.ajusteSel; const ajusteAuto = o.tplPair || o.tplTieneAjuste ? 'procede' : 'no';
     if (!ajuste || ajuste === 'auto') ajuste = ajusteAuto;
     // si no procede ajuste: el usuario ya pagó la última factura reclamada → no se adjunta factura; si tiene mora → se adjunta
@@ -1903,20 +1932,25 @@ const Core = (function () {
     const pagoDudoso = pagado === null && o.pagoSel !== 'si' && o.pagoSel !== 'no';
     if (o.Z && o.Z.r && !o.Z.r.entregaFactura) pagado = true;   // el total en reclamación supera el saldo: no hay sumas que entregar
     let cierre = ajuste === 'procede' ? 'procede' : ajuste === 'pendiente' ? 'pendiente' : (pagado ? 'sinFactura' : 'no');
-    return { visita, desv, motivo, mencion, esc, ajuste, ajusteAuto, cierre, pagado, pagoDudoso, sinRecursos: !!o.sinRecursos };
+    return { visita, desv, motivo, mencion, esc, desvPer, ajuste, ajusteAuto, cierre, pagado, pagoDudoso, sinRecursos: !!o.sinRecursos };
   }
   function buildPlan(dec, o) {
     o = o || {}; const p = { cregMulti: o.cregMulti || null, reconx: o.reconx || null, recCols: o.recCols || null, resumenVisita: o.resumenVisita || null, visita: null, cierre: dec.cierre, sinRecursos: !!dec.sinRecursos, sinVisita: !dec.visita, extras: (o.extras || []).filter((e) => e && String(e.text || '').trim()), formato: o.formato === 'fisico' ? 'fisico' : 'correo', fiel: !!o.fiel, insertRec: !!o.insertRec, esqueleto: !!o.esqueleto, hayRec: o.hayRec !== false, sinSumas: !!o.sinSumas, nTabla: Math.max(1, o.nTabla || 1), cregN: o.cregN || 0, factor: o.factor || null, posterior: o.posterior || null, disc: o.disc && o.disc.length ? { cols: o.disc.map((c) => ({ l: c.label, m: c.mk })) } : null, recup: o.recup || null };
-    const an = '[ANALISIS_DESVIACION]'; let ps = [];
-    if (dec.esc === 'A') ps = [an, TXT.A1, TXT.A2];
-    else if (dec.esc === 'B1') ps = [an, TXT.CONTRATO, TXT.B1];
-    else if (dec.esc === 'B2') ps = [an, TXT.CONTRATO, TXT.B2 + (o.tplPair ? 'acumulado de ambos periodos.' : 'del periodo.')];
-    else if (dec.esc === 'C') ps = [an, TXT.C3];
+    let ps = [];
+    // v66 · desviación significativa (según la respuesta «¿tiene revisión previa?» de cada periodo)
+    if (dec.desvPer && dec.desvPer.length && dec.esc !== 'P') {
+      const si = dec.desvPer.filter((x) => x.resp === 'si'), no = dec.desvPer.filter((x) => x.resp === 'no'), pe = dec.desvPer.filter((x) => x.resp === null);
+      if (si.length) ps.push(TXT.CONTRATO, TXT.A_DESV);
+      if (no.length) ps.push(textoSinRevision(no.map((x) => x.per)));
+      if (pe.length) ps.push('[DECISION_VISITA_PENDIENTE]');
+    }
+    else if (dec.esc === 'C') ps = [TXT.C3];
     else if (dec.esc === 'N') ps = [];
     else if (dec.esc === 'P') ps = ['[DESVIACION_PROMEDIO]'];
     else ps = ['[DECISION_VISITA_PENDIENTE]'];
     p.visita = { esc: dec.esc, paragraphs: ps }; p.ajusteProcede = dec.ajuste === 'procede';
-    if (o.dupRad) p.dupRad = true;   // v56 · radicados duplicados incluidos en la respuesta
+    if (o.dupRad) p.dupRad = true;
+    if (o.textoRad) p.textoRad = true;   // v62 · «RAD EN CONSTRUCCION FEC EN CONSTRUCCION» en el radicado y fecha de salida   // v56 · radicados duplicados incluidos en la respuesta
     return p;
   }
   function planKey(plan) { return JSON.stringify(plan); }
@@ -1926,7 +1960,8 @@ const Core = (function () {
     /^ESSA actualizó el Contrato de Condiciones Uniformes/, /^Para el periodo reclamado, el incremento fue registrado como desviaci[oó]n significativa/,
     /^En este caso no se present[oó] una desviaci[oó]n significativa/, /^En el presente caso no se evidenci[oó] una desviaci[oó]n significativa/,
     /^Cuando se evidenci[oó] este aumento de consumos en la toma de lectura/, /^Por otra parte, para ESSA es muy importante que nuestros usuarios tengan la tranquilidad/,
-    /^En este sentido, no se realiz[oó] visita por desviaci[oó]n significativa/, /^Teniendo en cuenta que el c[aá]lculo (?:del )?consumo se realiz[oó] mediante lectura tomada/
+    /^En este sentido, no se realiz[oó] visita por desviaci[oó]n significativa/, /^Teniendo en cuenta que el c[aá]lculo (?:del )?consumo se realiz[oó] mediante lectura tomada/,
+    /^Para (?:la factura|las facturas) de .{3,80}, el incremento fue registrado como desviaci[oó]n significativa/, /^En atenci[oó]n a lo manifestado (?:en su solicitud )?sobre una posible desviaci[oó]n significativa/
   ];
   const normT = (s) => String(s).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
   const isEl = (n, t) => n && n.nodeType === 1 && n.namespaceURI === WNS && n.localName === t;
@@ -2098,6 +2133,9 @@ const Core = (function () {
       else if (plan.sinSumas) { byTag(body, 'p').forEach((p) => textSub(p, /[;,]?\s*acreditando el pago de las sumas no objeto de reclamo/, '')); esDecir().forEach(removeWithBlank); }
       if (plan.ajusteProcede) bodyPs().filter((n) => /^Entendemos su inconformidad/.test(txt(n)) && /no es procedente/.test(txt(n))).forEach(removeWithBlank);
     }
+    // 3a-quater) v62 · texto de radicación: «[RADICADO_SALIDA] [FECHA_RAD_SALIDA]» pasa a «RAD EN CONSTRUCCION FEC EN CONSTRUCCION»
+    //   (solo la línea del radicado de salida; la fecha de la decisión del cierre no se toca)
+    if (plan.textoRad && !plan.exportar) byTag(body, 'p').forEach((p) => textSub(p, /\[RADICADO_SALIDA\]\s*\[FECHA_RAD_SALIDA\]/, 'RAD EN CONSTRUCCION FEC EN CONSTRUCCION'));
     // 3a-ter) v56 · radicados duplicados: «[RADICADO_ENTRADA] del [FECHA…]» pasa a un solo texto con todos los radicados
     //   (línea «Radicado número…», «Asunto: Respuesta al radicado No. …» y «radicada en ESSA con el número …» del correo)
     if (plan.dupRad && !plan.exportar) byTag(body, 'p').forEach((p) => textSub(p, /\[RADICADO_ENTRADA\]\s*del\s*\[(?:FECHA_RAD_ENTRADA|FECHA_SOLICITUD)\]/, '[RADICADOS_ENTRADA_TEXTO]'));
@@ -2446,7 +2484,7 @@ const Core = (function () {
     set('FRASE_DESVIACION_VISITA', TXT.FRASE_DESV, dec && dec.desv === true ? 'auto' : 'review');
     set('RESULTADO_DEL_MEDIDOR_EN_LA_VISITA', rv.resultado || TXT.MEDIDOR_OK, rv.resultado ? 'auto' : 'review');
     if (X.tipoStatic && A && A.recl) A.recl.forEach((c, i) => { const k = 'TABLA_TIPO_CALCULO_' + (i + 1); if (!V[k]) set(k, X.tipoStatic, 'review'); });
-    set('DECISION_VISITA_PENDIENTE', 'PENDIENTE: definir si hubo desviación significativa y si se realizó visita (cargue el R_HISFAC y, si hubo visita, el acta).', 'review');
+    { const pe = dec && dec.desvPer ? dec.desvPer.filter((x) => x.resp === null) : []; set('DECISION_VISITA_PENDIENTE', pe.length ? 'PENDIENTE: indique si ' + (pe.length === 1 ? 'el periodo de ' : 'los periodos de ') + mesesTexto(pe.map((x) => x.per)) + ' tiene revisión previa (se detectó desviación significativa).' : 'PENDIENTE: cargue el R_HISFAC para analizar la desviación significativa.', 'review'); }
     set('TEXTO_PENDIENTE_AJUSTE', TXT.SIN_AJUSTES, 'review');
     if (rv.atendio) set('NOMBRE_DE_QUIEN_ATENDIO_LA_VISITA', rv.atendio); if (rv.causa) set('CAUSA_MANIFESTADA_DEL_INCREMENTO', rv.causa);
     if (X.sumasOn && Z && Z.activo && Z.r) {
