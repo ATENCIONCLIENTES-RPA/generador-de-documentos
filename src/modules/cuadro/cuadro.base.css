@@ -982,4 +982,10 @@ html[data-theme="dark"] .btnIrRec{background:#1B2230;border-color:#2E4A63;color:
 /* La fecha y el plazo de hoy viven en la barra del shell (pantallas anchas); aqui solo queda el acceso a la guia. */
 @media (min-width:1500px){
   html.ad-embedded .brand2-fecha{display:none;}
+  html.ad-embedded #headerCM{display:none;}   /* v67 · sin barra: se gana espacio vertical */
+}
+/* v67 · por debajo de 1500 px (donde el shell no muestra la fecha) la barra queda reducida a una línea con la fecha y el plazo de hoy */
+@media (max-width:1499.98px){
+  html.ad-embedded .hdr2{padding:4px 24px;min-height:0;}
+  html.ad-embedded .brand2-fecha{min-width:0;}
 }

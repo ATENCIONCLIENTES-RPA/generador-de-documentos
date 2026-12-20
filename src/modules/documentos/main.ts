@@ -92,7 +92,7 @@ function renderRecords(){
   const count=document.getElementById('recordCount');if(count)count.textContent=registros.length.toLocaleString('es-CO');
   const q=searchInput.value.trim().toLocaleLowerCase('es-CO');
   if(!registros.length){
-    const msg=sacEstado==='busy'?'Procesando SAC Trámite Excel…':sacEstado==='error'?(sacError||'No fue posible leer SAC Trámite Excel.'):'Carga SAC Trámite Excel en Recursos para consultar trámites reales.';
+    const msg=sacEstado==='busy'?'Procesando SAC Trámite Excel…':sacEstado==='error'?(sacError||'No fue posible leer SAC Trámite Excel.'):'Carga SAC Trámite Excel en Cargue de datos y Perfil para consultar trámites reales.';
     recordList.innerHTML=`<div class="empty-state"><span class="es-ic">${DOC}</span><b>Sin datos disponibles</b><span>${escRec(msg)}</span></div>`;return;
   }
   const hits=[];for(let i=0;i<registros.length&&hits.length<MAX_RECORD_RESULTS;i++)if(!q||recordSearchText(registros[i]).includes(q))hits.push(i);
@@ -479,10 +479,10 @@ function formatoTitulo(v){
     psInput.disabled=sinPl; psWrap.classList.toggle('is-disabled',sinPl);
     if(!list.children.length){
       if(sinPl){ list.innerHTML=plEstado==='busy'
-          ?`<div class="empty-state pl-empty"><span class="es-ic"><i class="pl-spin"></i></span><b>Cargando plantillas…</b><span>Se están preparando las plantillas cargadas en Recursos.</span></div>`
+          ?`<div class="empty-state pl-empty"><span class="es-ic"><i class="pl-spin"></i></span><b>Cargando plantillas…</b><span>Se están preparando las plantillas cargadas en Cargue de datos y Perfil.</span></div>`
           :plEstado==='error'
-          ?`<div class="empty-state pl-empty is-err"><span class="es-ic">${DOC}</span><b>No se pudieron cargar las plantillas</b><span>${esc(plError||'Revisa la carpeta de plantillas en Recursos.')}</span><button type="button" data-ad-nav="recursos">Ir a Recursos</button></div>`
-          :`<div class="empty-state pl-empty"><span class="es-ic">${DOC}</span><b>Aún no hay plantillas</b><span>Carga tu carpeta de plantillas Word en Recursos. Sus nombres aparecerán aquí automáticamente.</span><button type="button" data-ad-nav="recursos">Ir a Recursos</button></div>`; }
+          ?`<div class="empty-state pl-empty is-err"><span class="es-ic">${DOC}</span><b>No se pudieron cargar las plantillas</b><span>${esc(plError||'Revisa la carpeta de plantillas en Cargue de datos y Perfil.')}</span><button type="button" data-ad-nav="recursos">Ir a Cargue de datos y Perfil</button></div>`
+          :`<div class="empty-state pl-empty"><span class="es-ic">${DOC}</span><b>Aún no hay plantillas</b><span>Carga tu carpeta de plantillas Word en Cargue de datos y Perfil. Sus nombres aparecerán aquí automáticamente.</span><button type="button" data-ad-nav="recursos">Ir a Cargue de datos y Perfil</button></div>`; }
       else{ list.innerHTML=`<div class="empty-state"><span class="es-ic">${ICS}</span><b>Sin coincidencias</b><span>No encontramos plantillas para “${esc(q)}”. Prueba con otra palabra.</span><button type="button" id="plReset">Limpiar búsqueda</button></div>`;
       $('#plReset').onclick=()=>{psInput.value='';psInput.dispatchEvent(new Event('input'));psInput.focus();}; } }
     $('.panel-count').textContent=list.querySelector('.plantilla-item')?(q?filtered.length:plantillas.length):0;
@@ -547,13 +547,13 @@ function formatoTitulo(v){
           </div>
           <div class="sg-item" id="sgTemplateItem">
             <span class="sg-item-icon">${templateIcon}</span>
-            <span class="sg-item-copy"><b>Plantilla de respuesta</b><span id="sgTemplateCopy">Se carga desde Módulo 1 · Recursos y aparece aquí automáticamente.</span></span>
+            <span class="sg-item-copy"><b>Plantilla de respuesta</b><span id="sgTemplateCopy">Se carga desde Módulo 1 · Cargue de datos y Perfil y aparece aquí automáticamente.</span></span>
             <span class="sg-item-status" id="sgTemplateStatus">Pendiente</span>
           </div>
         </div>
         <div class="sg-actions">
           <button type="button" class="sg-primary" id="sgPrimary"><span class="sg-btn-icon">${searchIcon}</span><span id="sgPrimaryLabel">Buscar registro</span></button>
-          <button type="button" class="sg-secondary" id="sgResources">Gestionar plantillas en Recursos ${arrowIcon}</button>
+          <button type="button" class="sg-secondary" id="sgResources">Gestionar plantillas en Cargue de datos y Perfil ${arrowIcon}</button>
           <span class="sg-hint" id="sgHint">También puedes presionar <kbd>Ctrl</kbd> + <kbd>K</kbd></span>
         </div>
       </div>
@@ -587,7 +587,7 @@ function formatoTitulo(v){
     setItem(recItem,hasRecord,!hasRecord,recStatus);setItem(tplItem,hasTemplate,hasRecord&&!hasTemplate,tplStatus);
     const d=hasRecord?recordDisplay(currentRecord):null;
     recCopy.textContent=hasRecord?(d.rad?'Rad. '+d.rad+' seleccionado':(d.proceso?'Proceso '+d.proceso+' seleccionado':'Registro seleccionado')):'Busca por radicado, cuenta, proceso o solicitante.';
-    tplCopy.textContent=hasTemplate?(meta.title||meta.fileName||'Plantilla seleccionada'):'Se carga desde Módulo 1 · Recursos y aparece aquí automáticamente.';
+    tplCopy.textContent=hasTemplate?(meta.title||meta.fileName||'Plantilla seleccionada'):'Se carga desde Módulo 1 · Cargue de datos y Perfil y aparece aquí automáticamente.';
     setStep('record',hasRecord?'done':'current');setStep('template',hasTemplate?'done':(hasRecord?'current':'pending'));setStep('generate','pending');
     guide.querySelector('[data-after="record"]').classList.toggle('done',hasRecord);
     guide.querySelector('[data-after="template"]').classList.toggle('done',hasRecord&&hasTemplate);
@@ -602,8 +602,8 @@ function formatoTitulo(v){
       primaryAction='record';primaryLabel.textContent='Buscar registro';primaryIcon.innerHTML=searchIcon;hint.hidden=false;resources.hidden=true;
     }else{
       badge.textContent='Registro listo';title.innerHTML='Elige la <span>plantilla de respuesta</span>';
-      text.textContent='El trámite ya está seleccionado. Elige una plantilla de la lista; las cargadas en Recursos aparecen aquí automáticamente.';
-      const needsResources=!plantillas.length&&plEstado!=='busy';primaryAction=needsResources?'resources':'template';primaryLabel.textContent=needsResources?'Cargar plantillas en Recursos':'Elegir plantilla';primaryIcon.innerHTML=templateIcon;hint.hidden=true;resources.hidden=needsResources;
+      text.textContent='El trámite ya está seleccionado. Elige una plantilla de la lista; las cargadas en Cargue de datos y Perfil aparecen aquí automáticamente.';
+      const needsResources=!plantillas.length&&plEstado!=='busy';primaryAction=needsResources?'resources':'template';primaryLabel.textContent=needsResources?'Cargar plantillas en Cargue de datos y Perfil':'Elegir plantilla';primaryIcon.innerHTML=templateIcon;hint.hidden=true;resources.hidden=needsResources;
     }
     gen.classList.add('locked');gen.title=!hasRecord?'Primero busca un registro':'Selecciona una plantilla para continuar';
   }
@@ -651,7 +651,7 @@ function formatoTitulo(v){
   const bienvenida=tourSteps.find(t=>t.sel==='.brand');if(bienvenida)bienvenida.sel='.app-header';
   let lastRows=null;
   const soloDig=v=>String(v==null?'':v).replace(/\D/g,'');
-  const MSG_SIN_SAC='SAC Trámite no tiene registros cargados. Cárgalo en Recursos e inténtalo de nuevo.';
+  const MSG_SIN_SAC='SAC Trámite no tiene registros cargados. Cárgalo en Cargue de datos y Perfil e inténtalo de nuevo.';
   const nf=n=>Number(n).toLocaleString('es-CO');
   let navSeq=0,filasWaiter=null;
   function esperaFilas(ms){return new Promise(res=>{filasWaiter={res,timer:setTimeout(()=>{filasWaiter=null;res(false);},ms)};});}
@@ -1134,7 +1134,7 @@ function formatoTitulo(v){
   function invalidateGenerated(auto=true){generationSeq++;generationKey='';generationStats=null;generatedBlob=null;generatedName='';generatedFromId=null;lastRenderKey='';clearTimeout(autoTimer);if(bg&&document.documentElement.dataset.genMode!=='reclamo'){bg.disabled=true;bg.classList.add('locked');}if(auto){mode='generated';autoTimer=setTimeout(()=>renderDocument('generated',true),120);}}
   async function prepareGenerated(force,onProgress){
     const meta=selectedMeta(),blob=selectedBlob();
-    if(!meta||!blob){emptyState('Sin plantilla seleccionada','Selecciona una plantilla','Carga o selecciona una plantilla Word desde Recursos.');return null;}
+    if(!meta||!blob){emptyState('Sin plantilla seleccionada','Selecciona una plantilla','Carga o selecciona una plantilla Word desde Cargue de datos y Perfil.');return null;}
     if(!activeRecord){emptyState('Sin datos disponibles','Selecciona un trámite','El documento generado necesita un trámite real de SAC Trámite Excel.');return null;}
     const data=replacementData(),key=currentGenerationKey(meta,data);
     if(!force&&generatedBlob&&generatedFromId===meta.id&&generationKey===key)return generatedBlob;
@@ -1172,12 +1172,12 @@ function formatoTitulo(v){
   async function renderDocument(kind,force){
     if(window.__AD_SYNC_SELECTION_GUIDE)window.__AD_SYNC_SELECTION_GUIDE();
     mode='generated';const meta=selectedMeta();
-    if(!meta){stage.classList.remove('has-template');emptyState('Sin plantilla seleccionada','Selecciona una plantilla','Las plantillas cargadas en Recursos aparecerán aquí automáticamente.');return;}
+    if(!meta){stage.classList.remove('has-template');emptyState('Sin plantilla seleccionada','Selecciona una plantilla','Las plantillas cargadas en Cargue de datos y Perfil aparecerán aquí automáticamente.');return;}
     stage.classList.add('has-template');let blob,key;
     renderSeq++;if(!activeRecord){emptyState('Sin datos disponibles','Selecciona un trámite','El documento se generará automáticamente cuando selecciones un registro real.');return;}
     try{blob=await prepareGenerated(!!force);if(!blob||mode!=='generated')return;}catch(err){if(mode!=='generated')return;technicalLog('error','generate','ooxml-generator',err,selectedBlob());setState('error','Error al generar','La plantilla puede estar dañada o usar una estructura DOCX no compatible.');return;}
     key='generated:'+generationKey+':'+blob.size;
-    if(!blob||typeof blob.arrayBuffer!=='function'||!blob.size){const err=new Error('Archivo vacío o no disponible');technicalLog('error','precondition','input',err,blob);setState('error','Error al generar','El archivo está vacío o ya no está disponible. Vuelve a cargarlo en Recursos.');return;}
+    if(!blob||typeof blob.arrayBuffer!=='function'||!blob.size){const err=new Error('Archivo vacío o no disponible');technicalLog('error','precondition','input',err,blob);setState('error','Error al generar','El archivo está vacío o ya no está disponible. Vuelve a cargarlo en Cargue de datos y Perfil.');return;}
     if(!/\.docx$/i.test(meta.fileName||'')){const err=new Error('Extensión distinta de .docx');technicalLog('error','precondition','input',err,blob);setState('error','Error al generar','El archivo seleccionado no es un DOCX.');return;}
     if(!force&&lastRenderKey===key&&host.dataset.state==='ready')return;const seq=++renderSeq;await renderBlob(blob,key,seq);
   }
@@ -1693,7 +1693,7 @@ function formatoTitulo(v){
           '<ol class="tg-journey">'+
             '<li class="tg-card tg-c1"><span class="tg-node">'+I(IC.doc)+'<em>1</em></span><div><h4>Crea tu documento</h4><p>Diseña la carta en Word como siempre: membrete, tablas y texto. Guárdala como <b>.docx</b>.</p></div></li>'+
             '<li class="tg-card tg-c2"><span class="tg-node">'+I(IC.brackets)+'<em>2</em></span><div><h4>Escribe los campos</h4><p>Donde va un dato del cliente, escribe su campo: '+tok('NOMBRE_SOLICITANTE')+'</p></div></li>'+
-            '<li class="tg-card tg-c3"><span class="tg-node">'+I(IC.upload)+'<em>3</em></span><div><h4>Agrégala en Recursos</h4><p>En <b>Módulo 1 · Recursos</b>, carga el archivo o la carpeta en <b>Plantillas Word</b>.</p></div></li>'+
+            '<li class="tg-card tg-c3"><span class="tg-node">'+I(IC.upload)+'<em>3</em></span><div><h4>Agrégala en Cargue de datos y Perfil</h4><p>En <b>Módulo 1 · Cargue de datos y Perfil</b>, carga el archivo o la carpeta en <b>Plantillas Word</b>.</p></div></li>'+
             '<li class="tg-card tg-c4"><span class="tg-node">'+I(IC.spark)+'<em>✓</em></span><div><h4>Úsala aquí</h4><p>Elige la plantilla y un trámite: el documento se llena solo y lo descargas con <b>Generar documento</b>.</p></div></li>'+
           '</ol>'+
           '<div class="tg-cta"><span class="tg-cta-ic">'+I(IC.brackets)+'</span><div><b>¿Qué campos puedo escribir en mi Word?</b><span>Hay '+FIELDS.length+' campos listos para usar. Cópialos con un clic.</span></div>'+

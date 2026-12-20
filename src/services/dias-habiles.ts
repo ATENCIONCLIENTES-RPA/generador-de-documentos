@@ -1,4 +1,4 @@
-/* Días hábiles y plazos de respuesta del SAC (15 días) y correspondencia (5 días).
+/* Días hábiles y plazos de respuesta del SAC (día 10 y día 15) y correspondencia (5 días).
    El cálculo es el mismo que usa el Cuadro de Mando: cuentan solo los días de
    lunes a viernes que no sean festivos en Colombia, y el día seleccionado cuenta
    como día 1. Así, el día 15 de un radicado es la fecha en que vence su respuesta
@@ -7,6 +7,8 @@
 export interface PlazosDia {
   /** El día seleccionado cae en un día hábil. */
   readonly esHabil: boolean;
+  /** Fecha de radicación que cumple 10 días hábiles de respuesta el día seleccionado. */
+  readonly vence10: Date;
   /** Fecha de radicación cuyo día 15 de respuesta es el día seleccionado. */
   readonly vence15: Date;
   /** Fecha de radicación cuyo día 5 de correspondencia (día 20) es el día seleccionado. */
@@ -78,6 +80,7 @@ export function plazosDe(fecha: Date): PlazosDia {
   const d = new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate());
   return {
     esHabil: esDiaHabil(d),
+    vence10: restarDiasHabiles(d, 10),
     vence15: restarDiasHabiles(d, 15),
     llego20: restarDiasHabiles(d, 20),
   };

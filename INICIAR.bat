@@ -46,6 +46,10 @@ echo.
 echo  Nota: si otro equipo no puede entrar, agrega una excepcion de firewall
 echo  para "Node.js" en el puerto %PORT% (Puerto entrante TCP %PORT%).
 echo.
+echo  Copia de seguridad automatica del perfil y la firma en este equipo:
+echo    %USERPROFILE%\AsistenteDocumental\datos
+echo  (se recupera sola si el navegador borra sus datos).
+echo.
 echo  Recarga automatica al guardar cambios.
 echo  Cierra esta ventana para detener el servidor.
 echo.

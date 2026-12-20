@@ -1,4 +1,4 @@
-/* Interfaz del generador, adaptada al Asistente Documental (SAC y firma de Recursos). */
+/* Interfaz del generador, adaptada al Asistente Documental (SAC y firma de Cargue de datos y Perfil). */
 import { des, Core } from './core.js';
 import { cvSrc } from './creador.js';
 import { renderWordPages, fitWordPages } from '../../services/word-viewer';
@@ -276,7 +276,7 @@ import { createWordEditor } from '../../services/word-editor';
     });
   }
 
-  /* ---------- SAC TRÁMITE (desde Recursos) ---------- */
+  /* ---------- SAC TRÁMITE (desde Cargue de datos y Perfil) ---------- */
   const cellV = (c) => (c === undefined || c === null ? '' : (c.v !== undefined ? c.v : (c.w !== undefined ? c.w : c)));
   const textoSAC = (v) => (v === null || v === undefined ? '' : String(v).trim());
   function fechaDMY(v) {
@@ -297,7 +297,7 @@ import { createWordEditor } from '../../services/word-editor';
     rows.forEach((r) => { const k = claveRad(r && r.RADICADO_ENTRADA); if (k && !idx.has(k)) idx.set(k, r); });
     S.sacIndex = idx; S.sacCount = rows.length;
     /* Si el radicado encontrado sigue en el SAC, se refresca; si el SAC cambió o
-       se retiró de Recursos, se vuelve a «cargado» para no conservar datos viejos. */
+       se retiró de Cargue de datos y Perfil, se vuelve a «cargado» para no conservar datos viejos. */
     if (S.sacState === 'found' && S.sacRow) {
       const k = claveRad(S.sacRow.RADICADO_ENTRADA), fresh = k ? idx.get(k) : null;
       if (fresh) { S.sacRow = fresh; return; }
@@ -309,9 +309,9 @@ import { createWordEditor } from '../../services/word-editor';
   function actualizaSacInfo() {
     const info = $('sacInfo'); if (!info) return;
     if (!S.sacCount) {
-      info.innerHTML = 'No hay SAC en Recursos. <button type="button" class="link" data-ad-nav="recursos">Cárgalo en Recursos</button> y vuelve a esta pestaña.';
+      info.innerHTML = 'No hay SAC en Cargue de datos y Perfil. <button type="button" class="link" data-ad-nav="recursos">Cárgalo en Cargue de datos y Perfil</button> y vuelve a esta pestaña.';
     } else if (S.sacState !== 'found') {
-      info.textContent = S.sacCount.toLocaleString('es-CO') + ' radicados disponibles desde Recursos. Busca el radicado en la barra superior («Buscar radicado»).';
+      info.textContent = S.sacCount.toLocaleString('es-CO') + ' radicados disponibles desde Cargue de datos y Perfil. Busca el radicado en la barra superior («Buscar radicado»).';
     }
     info.className = 'status' + (S.sacState === 'found' ? ' ok' : S.sacState === 'nofound' ? ' warn' : '');
   }
@@ -332,19 +332,19 @@ import { createWordEditor } from '../../services/word-editor';
       await AD.store.reprocess('sac');
       sincronizaSAC();
     } else {
-      toast('El SAC guardado es de una versión anterior y no trae el valor reclamado. Vuelve a cargarlo en Recursos.', 'err');
+      toast('El SAC guardado es de una versión anterior y no trae el valor reclamado. Vuelve a cargarlo en Cargue de datos y Perfil.', 'err');
     }
   }
   async function cargaSacCentral(file) {
     if (!/\.xlsx$/i.test(file.name)) {
-      toast('El SAC se carga en Recursos como Libro de Excel (.xlsx). Guarda «' + file.name + '» en ese formato.', 'err');
+      toast('El SAC se carga en Cargue de datos y Perfil como Libro de Excel (.xlsx). Guarda «' + file.name + '» en ese formato.', 'err');
       return;
     }
-    if (!window.AD || !AD.store) { toast('Abre Generación documental desde el Asistente Documental para usar el SAC de Recursos.', 'err'); return; }
+    if (!window.AD || !AD.store) { toast('Abre Generación documental desde el Asistente Documental para usar el SAC cargado.', 'err'); return; }
     const r = await AD.store.load('sac', [file], { origin: 'reclamo' });
     if (!r || !r.ok) { toast('No se pudo cargar el SAC: ' + ((r && r.error) || 'revisa el archivo'), 'err'); return; }
     sincronizaSAC();
-    toast('SAC cargado en Recursos: ' + ((AD.store.getRows('sac') || []).length) + ' registros.', 'ok');
+    toast('SAC cargado en Cargue de datos y Perfil: ' + ((AD.store.getRows('sac') || []).length) + ' registros.', 'ok');
   }
   let desuscribeStore = null;
   function suscribeStore() {
@@ -363,7 +363,7 @@ import { createWordEditor } from '../../services/word-editor';
     const rad = V('radicado').replace(/\D/g, '');
     if (!rad) { $('sacInfo').textContent = 'SAC cargado. Escribe el radicado para buscarlo.'; return null; }
     const hit = S.sacIndex.get(rad);
-    if (!hit) { S.sacState = 'nofound'; S.sacRow = null; $('sacInfo').textContent = 'No se encontró el radicado ' + rad + ' en el SAC de Recursos.'; return false; }
+    if (!hit) { S.sacState = 'nofound'; S.sacRow = null; $('sacInfo').textContent = 'No se encontró el radicado ' + rad + ' en el SAC cargado.'; return false; }
     S.sacState = 'found'; S.sacRow = hit;
     const g = (k) => textoSAC(hit[k]);
     const sn = Core.splitName(g('NOMBRE_SOLICITANTE'), g('CEDULA_SOLICITANTE'));
@@ -645,7 +645,7 @@ import { createWordEditor } from '../../services/word-editor';
     }
   }
   window.addEventListener('message', recibeCreador);
-  /* ----- firma de quien responde: se toma del perfil de Recursos ----- */
+  /* ----- firma de quien responde: se toma del perfil ----- */
   let firmaUrlCache = '';
   async function sincronizaFirma() {
     const prof = (window.AD && AD.store && AD.store.getProfile()) || {};
@@ -948,10 +948,33 @@ import { createWordEditor } from '../../services/word-editor';
     w($('tplSel') && $('tplSel').closest('.field'), !S.tpl);
     w($('fmtSeg') && $('fmtSeg').closest('.field'), !S.formato);
   }
+  /* v67 · formato de respuesta sugerido según el correo del solicitante.
+     Correo válido y real → «Correo electrónico»; sin correo o con un correo de relleno (notiene@notiene.com, no@sincorreo.com…) → «Dirección física».
+     Es solo una sugerencia: ninguna opción se deshabilita y, si el gestor elige una, no se vuelve a cambiar sola en ese caso. */
+  const CORREO_TEXTOS_VACIOS = ['n/a', 'na', 'no tiene', 'notiene', 'sin correo', 'sincorreo', 'no registra', 'noregistra', 'no aplica', 'ninguno', 'ninguna', 'no', 'sin', '-', '--', '0', 'xx', 'xxx'];
+  const CORREO_RELLENOS = [/^notiene/, /^no\.?tiene/, /^notienecorreo/, /^sin\.?correo/, /^sin\.?email/, /^sin@/, /^no@/, /^no[._-]?(registra|aplica|email|mail|correo|posee)/,
+    /^noaplica/, /^n\.?a\.?@/, /^na@/, /^ninguno/, /^nn@/, /^x{2,}@/, /^a{1,3}@/, /^correo@correo/, /^correo@(example|ejemplo)/, /^prueba@/, /^test@/, /^ejemplo@/,
+    /@(notiene|sincorreo|sinemail|noaplica|noregistra|ninguno|ejemplo|example)\./, /@(no|sin)(tiene|correo|email|mail)\./];
+  const CORREO_LOCAL = /^[a-z0-9!#$%&*+\/=?^_`{|}~-]+(\.[a-z0-9!#$%&*+\/=?^_`{|}~-]+)*$/;
+  const CORREO_DOMINIO = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+  function correoReal(v) {
+    const raw = String(v || '').trim().toLowerCase(); if (!raw) return false;
+    if (CORREO_TEXTOS_VACIOS.indexOf(raw) >= 0) return false;
+    const c = raw.replace(/^mailto:/, '').replace(/[\s\u200B<>"';,]+/g, '').replace(/\.+$/, '');
+    if (CORREO_RELLENOS.some((r) => r.test(c))) return false;
+    const p = c.split('@'); if (p.length !== 2 || !p[0] || p[0].length > 64) return false;
+    return CORREO_LOCAL.test(p[0]) && CORREO_DOMINIO.test(p[1]);
+  }
+  function sugiereFormato() {
+    if (S.formatoManual || sinCasoCargado()) { if (sinCasoCargado() && !S.formatoManual) S.formatoSug = ''; return; }
+    const sug = correoReal(V('correo')) ? 'correo' : 'fisico';
+    S.formatoSug = sug; if (S.formato !== sug) S.formato = sug;
+  }
   function pintaFmt() {
     document.querySelectorAll('#fmtSeg button').forEach((b) => b.classList.toggle('on', b.dataset.fmt === S.formato));
     pintaPend();
-    $('fmtHint').textContent = !S.formato ? 'Elija si la respuesta se envía por correo electrónico o a la dirección física.' : '';
+    $('fmtHint').textContent = !S.formato ? 'Elija si la respuesta se envía por correo electrónico o a la dirección física.'
+      : (!S.formatoManual && S.formatoSug === S.formato ? (S.formato === 'correo' ? 'Sugerido: correo electrónico (se detectó un correo válido). Puede cambiarlo si lo necesita.' : 'Sugerido: dirección física (no se detectó un correo válido). Puede cambiarlo si lo necesita.') : '');
   }
   const USR = [['ARGUMENTO_DEL_USUARIO', 'Argumento del usuario', 'Lo que manifiesta el usuario (se usa en el párrafo donde se resume su argumento)'], ['SITUACION_INFORMADA_POR_EL_USUARIO', 'Situación informada por el usuario', ''], ['MOTIVO_DE_INCONFORMIDAD_DEL_USUARIO', 'Motivo de inconformidad del usuario', ''], ['PRETENSION_NO_ACREDITADA', 'Pretensión no acreditada', ''], ['LECTURA_INFORMADA_POR_EL_USUARIO', 'Lectura informada por el usuario', '']];
   const DEC = [
@@ -1764,7 +1787,7 @@ import { createWordEditor } from '../../services/word-editor';
       else if (nL >= 2 && S.planNotes && S.planNotes.indexOf('creg-multi') >= 0) add('ok', 'Análisis CREG agregado para ' + nL + ' facturas.');
     }
     if (S.planNotes && S.planNotes.indexOf('rec-sin-lugar') >= 0) add('warn', 'No se encontró el párrafo de recursos ni «Atentamente» para ubicar los valores en reclamación.');
-    if (S.sacState === 'found') add('ok', 'Radicado encontrado en el SAC.'); else if (S.sacState === 'nofound') add('warn', 'El radicado no se encontró en el SAC de Recursos.'); else if (S.sacIndex && S.sacIndex.size) add('info', 'SAC de Recursos cargado: escriba el radicado y pulse «Buscar».'); else add('info', 'No hay SAC en Recursos: complete manualmente nombre, correo, cuenta y proceso o cárgalo en Recursos.');
+    if (S.sacState === 'found') add('ok', 'Radicado encontrado en el SAC.'); else if (S.sacState === 'nofound') add('warn', 'El radicado no se encontró en el SAC cargado.'); else if (S.sacIndex && S.sacIndex.size) add('info', 'SAC cargado: escriba el radicado y pulse «Buscar».'); else add('info', 'No hay SAC en Cargue de datos y Perfil: complete manualmente nombre, correo, cuenta y proceso o cárgalo en Cargue de datos y Perfil.');
     const cu = [['SAC/manual', caso.cuenta], ['R_HISFAC', S.hisfac && S.hisfac.cliente.codigo], ['R_ANACOM', S.anacom && S.anacom.cliente.codigo]].filter((x) => x[1]);
     const dist = [...new Set(cu.map((x) => x[1]))];
     if (dist.length > 1) add('err', 'La cuenta no coincide entre fuentes: ' + cu.map((x) => x[0] + ' = ' + x[1]).join('; ') + '. Verifique que los archivos sean del mismo caso.'); else if (cu.length > 1) add('ok', 'La cuenta coincide en ' + cu.map((x) => x[0]).join(', ') + ' (' + dist[0] + ').');
@@ -1786,7 +1809,7 @@ import { createWordEditor } from '../../services/word-editor';
     if (S.sumasOn && Z && Z.activo) { if (!Z.r.entregaFactura) add('warn', 'El total en reclamación (' + fmoney(Z.r.total) + ') supera el saldo (' + fmoney(Z.saldo) + '): la calculadora indica NO SE ENTREGA FACTURA.'); if (Z.faltan) add('warn', 'Falta el consumo de ' + Z.faltan + ' mes(es) del promedio para las sumas no objeto de reclamo.'); }
     if (A && A.redis) { if (A.redis.coincide === true) add('ok', 'La diferencia de lecturas (' + Core.fmtInt(A.redis.difLecturas) + ' kWh) coincide con la suma facturada (' + Core.fmtInt(A.redis.total) + ' kWh).'); else if (A.redis.coincide === false) add('err', 'La diferencia de lecturas (' + Core.fmtInt(A.redis.difLecturas) + ' kWh) NO coincide con la suma facturada (' + Core.fmtInt(A.redis.total) + ' kWh).'); if (A.par && A.par.supuesto) add('warn', 'No se pudo confirmar cuál periodo fue por promedio (falta R_ANACOM); se asumieron las dos últimas facturas.'); }
     if (A && A.creg && A.creg.facturado !== null && A.creg.facturado !== undefined && A.creg.cobro !== null && A.creg.cobro !== undefined) { if (Math.abs(A.creg.difCobro) <= 10) add('ok', 'El cobro CREG calculado (' + fmoney(A.creg.cobro) + ') reproduce el facturado (' + fmoney(A.creg.facturado) + ').'); else add('warn', 'El cobro CREG calculado (' + fmoney(A.creg.cobro) + ') difiere del facturado (' + fmoney(A.creg.facturado) + ') en ' + fmoney(Math.abs(A.creg.difCobro)) + '.'); }
-    if (S.names && S.names.indexOf('FIRMA_DOCUMENTO') >= 0 && !S.firma) add('warn', 'La plantilla tiene el campo de la firma y no hay firma en el perfil. Cárgala en Recursos › Perfil.');
+    if (S.names && S.names.indexOf('FIRMA_DOCUMENTO') >= 0 && !S.firma) add('warn', 'La plantilla tiene el campo de la firma y no hay firma en el perfil. Cárgala en «Cargue de datos y Perfil» (botón «Configurar perfil y firma»).');
     if (A) A.warns.forEach((w) => add('warn', w));
     return out;
   }
@@ -1926,7 +1949,7 @@ import { createWordEditor } from '../../services/word-editor';
     }
   }
   function doRender() {
-    pintaPend(); pintaAna(); pintaGuia();
+    sugiereFormato(); pintaFmt(); pintaAna(); pintaGuia();
     if (!S.tpl) return; compute(); const A = S.A;
     const hay = !!S.hisfac; $('revEmpty').hidden = hay; $('revBody').hidden = !hay;
     renderRefSelect(); renderFac(); renderDesv(); renderSacRev(); renderMeta(); renderCierre(); renderDecisiones(); renderMetaAlert(); renderUsr(); renderZoneNotes(); pintaFmt(); renderPreview(); renderChecks(); if (S.extrasPend && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#extraList'))) { S.extrasPend = false; renderExtras(); }
@@ -2018,8 +2041,8 @@ import { createWordEditor } from '../../services/word-editor';
       const r = searchSac();
       refresh();
       if (r === true) toast('Datos del SAC cargados', 'ok');
-      else if (r === false) toast('Radicado no encontrado en el SAC de Recursos', 'err');
-      else if (!S.sacIndex || !S.sacIndex.size) toast('No hay SAC en Recursos: cárgalo allí para completar los datos.', 'err');
+      else if (r === false) toast('Radicado no encontrado en el SAC cargado', 'err');
+      else if (!S.sacIndex || !S.sacIndex.size) toast('No hay SAC en Cargue de datos y Perfil: cárgalo allí para completar los datos.', 'err');
       emiteCambios();
     }
   });
@@ -2031,7 +2054,7 @@ import { createWordEditor } from '../../services/word-editor';
     ['nombre', 'primerNombre', 'correo', 'cuenta', 'proceso', 'salida', 'solicitud', 'metaManual', 'direccion', 'municipioSol', 'deptoSol', 'telefono', 'factorMed', 'r1', 'r2'].forEach((k) => setV(k, ''));
     setV('fechaSol', ''); ['selVisita', 'selDesv', 'selMotivo', 'selAjuste', 'selMenciona'].forEach((k) => { $(k).value = 'auto'; }); S.desvRev = {}; $('selSumasInc').value = ''; $('selRecursos').value = 'no'; $('refSel').value = ''; $('refSel').dataset.sig = '';
     if ($('autoDist')) $('autoDist').checked = true;
-    S.recEd = null; Object.assign(S, { manual: {}, validated: {}, nit: false, recl: new Set(), reclManual: false, detectados: [], edit: {}, promEdit: {}, pctAP: null, pctCT: null, discEdit: {}, discOn: true, subsSumas: '', extras: [], planKey: null, sacRev: null, actaCargada: false, hisfac: null, anacom: null, telefono: '', direccion: '', municipioSol: '', departamento: '', valorReclamado: null, anchors: [], anchorSig: '' });
+    S.recEd = null; Object.assign(S, { manual: {}, validated: {}, nit: false, recl: new Set(), reclManual: false, detectados: [], edit: {}, promEdit: {}, pctAP: null, pctCT: null, discEdit: {}, discOn: true, subsSumas: '', extras: [], planKey: null, sacRev: null, actaCargada: false, hisfac: null, anacom: null, telefono: '', direccion: '', municipioSol: '', departamento: '', valorReclamado: null, anchors: [], anchorSig: '', formato: '', formatoManual: false, formatoSug: '' });
     if (S.textoRad) { S.textoRad = false; avisaTextoRad(); }
     $('genInfo').textContent = ''; renderExtras(); emiteCambios();
   }
@@ -2093,7 +2116,7 @@ import { createWordEditor } from '../../services/word-editor';
     });
     $('tplSel').addEventListener('change', (e) => { selectTemplate(e.target.value); });
     /* formato de la respuesta */
-    document.querySelectorAll('#fmtSeg button').forEach((b) => b.addEventListener('click', () => { S.formato = b.dataset.fmt; try { localStorage.setItem('essa_pqrs_fmt', S.formato); } catch (e) { /* ok */ } pintaFmt(); refresh(); }));
+    document.querySelectorAll('#fmtSeg button').forEach((b) => b.addEventListener('click', () => { S.formato = b.dataset.fmt; S.formatoManual = true; try { localStorage.setItem('essa_pqrs_fmt', S.formato); } catch (e) { /* ok */ } pintaFmt(); refresh(); }));
     pintaFmt();
     /* fichas: contraer / expandir cada una y todas a la vez */
     const fichas = () => Array.prototype.slice.call(document.querySelectorAll('.step'));

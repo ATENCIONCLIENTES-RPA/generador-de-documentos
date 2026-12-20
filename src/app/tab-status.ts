@@ -16,6 +16,6 @@ export function statusOf(id: ModuleId, snap: DocStoreSnapshot, cfg: DocStoreApi[
   const nTpl = mine.reduce((a, r) => a + (r.status === 'ready' && r.file && r.file.items ? r.file.items.length : 0), 0);
   if (nReady === mine.length) return { state: 'ok', text: nTpl ? nTpl + (nTpl === 1 ? ' plantilla lista' : ' plantillas listas') : 'Datos al día' };
   if (nReady) return { state: 'ok', text: 'Datos parciales' };
-  if (mine.some(r => r.status === 'error')) return { state: 'err', text: 'Revisa en Recursos' };
+  if (mine.some(r => r.status === 'error')) return { state: 'err', text: 'Revisa en Cargue de datos y Perfil' };
   return { state: 'pend', text: id === 'documentos' ? 'Sin plantillas cargadas' : 'Sin datos cargados' };
 }

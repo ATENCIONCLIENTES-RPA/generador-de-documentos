@@ -29,6 +29,7 @@ export async function startShell(): Promise<void> {
     byId('adLoaderTxt').textContent = 'Preparando ' + MODS[id].label.toLowerCase() + '…';
     loader.classList.toggle('on', !host.isLoaded(id));
     document.title = 'Asistente Documental';
+    byId('adHelp').hidden = id !== 'cuadro';   // «?» de la guía rápida: solo en el Cuadro de mando
     try { sessionStorage.setItem('ad_route', id); dataRepository.setItem('essa_last_route', id); } catch { }
     requestAnimationFrame(tabs.moveInk); tabs.scrollToTab(id);
     if (prev) { mark.classList.remove('pulse'); void mark.getBoundingClientRect(); mark.classList.add('pulse'); }

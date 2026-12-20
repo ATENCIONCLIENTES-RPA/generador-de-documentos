@@ -281,6 +281,7 @@ function renderPerfil(){
   b.className='badge '+(ok?'cfg':'pend');b.innerHTML=ok?svg(I.check,3.4)+'Configurado':'<span class="d"></span>Pendiente';
   $('#btnPerfilTxt').textContent=ok?'Editar perfil y firma':'Configurar perfil y firma';
   state.perfil=ok?p:null;refresh();
+  try{dispatchEvent(new Event('ad-perfil-render'));}catch(e){}
 }
 function sigView(value){
   const src=safeSignature(value),stage=$('#sigStage');
@@ -361,7 +362,7 @@ $('#mSave').onclick=()=>{
 
 $('#btnCancelar').onclick=async()=>{if(!store)return;await store.clear();toast('Se limpiaron los recursos cargados');};
 $('#btnActualizar').onclick=e=>{const b=e.currentTarget;b.classList.remove('spin');void b.offsetWidth;b.classList.add('spin');toast('Datos actualizados');};
-$('#btnGenerar').onclick=()=>{toast('Recursos listos. Continuando a generación documental…');if(window.AD)setTimeout(()=>AD.navigate('documentos'),450);};
+$('#btnGenerar').onclick=()=>{toast('Datos listos. Continuando a generación documental…');if(window.AD)setTimeout(()=>AD.navigate('documentos'),450);};
 
 function applyTheme(m){document.documentElement.setAttribute('data-theme',m);$('#ttKnob').innerHTML=svg(m==='dark'?I.moon:I.sun,2.2);$('#themeToggle').title=m==='dark'?'Cambiar a modo claro':'Cambiar a modo oscuro';try{localStorage.setItem('essa-theme',m);}catch(e){}}
 let th='light';try{th=localStorage.getItem('essa-theme')||'light';}catch(e){}
@@ -423,14 +424,61 @@ renderPerfil();if(store){const quitar=store.subscribe(onStore);addEventListener(
     try{ AD.theme.set(data.getItem('essa-theme')||data.getItem('essa_cm_theme')||AD.theme.get()); }catch(e){}
     AD.reloadModule('cuadro');
   }
-  chip.onclick=async()=>{
+  async function conectaCarpeta(){
     const s=data.getState();
     const r=(s.folderStatus==='permission'||s.folderStatus==='error')?await data.reconectar():await data.elegir();
     if(r&&r.cancelled) return;
     if(!r||r.ok===false) return toast((r&&r.error)||'No fue posible conectar la carpeta',true);
     if(r.applied){ refreshRecoveredState(); toast('Datos recuperados desde la carpeta externa'); }
     else toast('Carpeta conectada y copia externa actualizada');
-  };
+  }
+  chip.onclick=conectaCarpeta;
+
+  /* v67 · copia en disco (INICIAR.bat) y aviso para recuperar / proteger el perfil */
+  const disk=$('#dataDisk'),diskTxt=$('#dataDiskTxt'),diskSub=$('#dataDiskSub');
+  const banner=$('#recoverBanner'),rbIc=$('#rbIc'),rbTitle=$('#rbTitle'),rbText=$('#rbText'),rbActions=$('#rbActions');
+  let rbCerrado=false;try{rbCerrado=sessionStorage.getItem('ad_rb_cerrado')==='1';}catch(e){}
+  $('#rbClose').onclick=()=>{rbCerrado=true;try{sessionStorage.setItem('ad_rb_cerrado','1');}catch(e){}banner.hidden=true;};
+  function rbBotones(defs){
+    rbActions.innerHTML='';
+    defs.forEach(d=>{const b=document.createElement('button');b.type='button';b.textContent=d.t;if(d.pri)b.className='pri';b.onclick=d.f;rbActions.appendChild(b);});
+  }
+  function restauraDeArchivo(){ $('#bkFile').click(); }
+  function pintaProteccion(s){
+    // 1) copia en disco
+    const dOn=s.diskStatus==='active'||s.diskStatus==='error';
+    disk.hidden=!dOn;
+    if(dOn){
+      disk.dataset.st=s.diskStatus==='error'?'error':'ok';
+      diskTxt.textContent=s.diskStatus==='error'?'No se pudo guardar la copia en este equipo':'Copia en este equipo: activa';
+      diskSub.textContent=s.diskPath||'Se guarda sola en tu usuario de Windows';
+      diskSub.title=s.diskPath||'';
+    }
+    // 2) aviso
+    if(s.status!=='ready'||s.diskStatus==='checking'){banner.hidden=true;return;}
+    const perfilOk=!!state.perfil, carpeta=s.folderStatus==='connected'||s.folderStatus==='saving';
+    let kind='',ic='',tit='',txt='',btns=[];
+    if(s.diskRecovered){
+      kind='ok';ic=svg(I.check,2.6);tit='Tu perfil y tu firma se recuperaron automáticamente';
+      txt='El navegador había borrado sus datos, pero el aplicativo los restauró desde la copia guardada en este equipo.';
+    }else if(!perfilOk&&!dOn&&!carpeta&&s.folderSupported!==false){
+      kind='warn';ic=svg(I.alert,2.4);tit='¿Ya habías configurado tu perfil y no aparece?';
+      txt='Es posible que el navegador haya borrado sus datos. Si tienes una copia en una carpeta (por ejemplo en OneDrive) o un respaldo, recupéralo ahora:';
+      btns=[{t:'Restaurar desde mi carpeta',pri:true,f:conectaCarpeta},{t:'Restaurar desde un archivo de respaldo',f:restauraDeArchivo}];
+    }else if(perfilOk&&!dOn&&!carpeta&&s.folderSupported!==false){
+      kind='info';ic=svg(I.check,2.4);tit='Protege tu perfil y tu firma';
+      txt='Hoy solo están en el navegador. Conecta una carpeta (por ejemplo en OneDrive) y se guardará una copia automática: si el navegador borra sus datos, la recuperas con un clic.';
+      btns=[{t:'Elegir carpeta de respaldo',pri:true,f:conectaCarpeta}];
+    }else if(!perfilOk&&!dOn&&!carpeta){
+      kind='warn';ic=svg(I.alert,2.4);tit='¿Ya habías configurado tu perfil y no aparece?';
+      txt='Es posible que el navegador haya borrado sus datos. Si tienes un respaldo, recupéralo:';
+      btns=[{t:'Restaurar desde un archivo de respaldo',pri:true,f:restauraDeArchivo}];
+    }
+    if(!kind||(rbCerrado&&kind!=='ok')){banner.hidden=true;return;}
+    banner.dataset.kind=kind;rbIc.innerHTML=ic;rbTitle.textContent=tit;rbText.textContent=txt;rbBotones(btns);banner.hidden=false;
+  }
+  data.subscribe(pintaProteccion);
+  addEventListener('ad-perfil-render',()=>pintaProteccion(data.getState()));
   $('#bkExp').onclick=()=>{ data.exportarJSON(); toast('Respaldo preparado para descargar'); };
   $('#bkImp').onclick=()=>$('#bkFile').click();
   $('#bkFile').onchange=async e=>{

@@ -227,10 +227,13 @@ function renderPanel(){
   let h='<div class="pHead"><div class="calDueno">'+ic('lock')+'<span>'+(USUARIO.nombre?'Agenda personal de <b>'+esc(USUARIO.nombre)+'</b>':'Agenda personal · solo en este equipo')+'</span></div>'
     +'<div class="pDate"><span class="pNum grad">'+d.getDate()+'</span><div><h5>'+DIA[w]+'</h5><p>'+cap(MES[d.getMonth()])+' de '+d.getFullYear()+(rel?' · '+rel:'')+'</p></div></div>'+tag+'</div>';
   const pz=plazosDe(d),esHoy=k===hoyK(),
-    lbl15=esHoy?(pz.esHabil?'Hoy vence':'Último día hábil: venció'):'Vence',
+    lbl10=esHoy?(pz.esHabil?'Hoy cumple 10 días hábiles lo radicado el':'Último día hábil: cumplió 10 días hábiles lo radicado el'):'Cumple 10 días hábiles lo radicado el',
+    lbl15=esHoy?(pz.esHabil?'Hoy vence lo radicado el':'Último día hábil: venció lo radicado el'):'Vence lo radicado el',
     lbl20=esHoy?(pz.esHabil?'Hoy es día 5 de correspondencia para lo que llegó el':'Último día hábil: día 5 de correspondencia para lo que llegó el'):'Día 5 de correspondencia para lo que llegó el';
+  /* v67 · plazos de respuesta destacados: día 10 (alerta temprana) y día 15 (vencimiento); correspondencia en un renglón aparte */
   h+='<div class="pPlazos" aria-label="Plazos del día seleccionado">'
-    +'<div class="pPlazo pz15"><span class="pzI">'+ic('cal')+'</span><div class="pzT"><small>Día 15 · respuesta</small><p>'+lbl15+' lo radicado el <b>'+formatearFecha(pz.vence15)+'</b></p></div></div>'
+    +'<div class="pPlazo pz10"><span class="pzN" aria-hidden="true">10</span><div class="pzT"><small>Día 10 · respuesta</small><p>'+lbl10+'</p><strong>'+formatearFecha(pz.vence10)+'</strong></div></div>'
+    +'<div class="pPlazo pz15"><span class="pzN" aria-hidden="true">15</span><div class="pzT"><small>Día 15 · respuesta</small><p>'+lbl15+'</p><strong>'+formatearFecha(pz.vence15)+'</strong></div></div>'
     +'<div class="pPlazo pz20"><span class="pzI">'+ic('note')+'</span><div class="pzT"><small>Días 16 a 20 · correspondencia</small><p>'+lbl20+' <b>'+formatearFecha(pz.llego20)+'</b></p></div></div>'
     +'</div>';
   h+='<div class="pBody"><div class="pSub"><span>Eventos del día</span><span>'+ev.length+'</span></div>';

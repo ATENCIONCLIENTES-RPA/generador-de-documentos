@@ -1,8 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { adDiskStore } from './tools/ad-disk-store';
 const r = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 export default defineConfig({
   base: './',
+  plugins: [adDiskStore()],
   build: {
     target: 'es2022', outDir: 'dist', emptyOutDir: true, sourcemap: false,
     minify: 'esbuild',

@@ -794,7 +794,7 @@ function avisoPlazo(msg,err){
   if(!e.dataTransfer || ![...(e.dataTransfer.types||[])].includes('Files')) return;
   e.preventDefault();
   if(ev==='drop'){
-    muestraAviso('Los archivos se cargan una sola vez desde <b>Recursos</b>. <button type="button" class="btnIrRec" data-ad-nav="recursos">Ir a Recursos ›</button>'); }
+    muestraAviso('Los archivos se cargan una sola vez desde <b>Cargue de datos y Perfil</b>. <button type="button" class="btnIrRec" data-ad-nav="recursos">Ir a Cargue de datos y Perfil ›</button>'); }
 }));
 
 function base(){
@@ -1160,7 +1160,7 @@ function render(){
     '<span class="kIco" aria-hidden="true">'+M2I(M2P.bolt)+'</span>'+
     '<div class="kBody"><div class="kEye">Atención inmediata</div><div class="kTit">Procesos a cerrar hoy</div>'+
       '<div class="kNum"><span class="v">'+nfmt(pend)+'</span>'+
-      '<span class="kPill">'+(ALLPROC.length?('<b>'+ph.length+'</b> vencen hoy <i class="kDot"></i> '+(uSel?esc(uSel):'todo el equipo')):'Carga los archivos en Recursos')+'</span></div></div>'+
+      '<span class="kPill">'+(ALLPROC.length?('<b>'+ph.length+'</b> vencen hoy <i class="kDot"></i> '+(uSel?esc(uSel):'todo el equipo')):'Carga los archivos en Cargue de datos y Perfil')+'</span></div></div>'+
     '<span class="kGo" aria-hidden="true">Ver</span>'+
     '<div class="notaRT"><span class="nIc">'+M2I(M2P.clock)+'</span><span><b>Vencen hoy '+dFmt(HOY)+'</b> <i class="kDot"></i> <em class="kClick">Clic para ver</em></span></div>';
   k2.onclick=abrirHoy;
@@ -2262,7 +2262,7 @@ function aviso3904(x){
    v48 · DUPLICADOS CONFIGURABLES
    Las reglas base, los umbrales y las listas de inclusión/exclusión se leen de
    REGLAS_DUP (clave «essa_reglas_dup» del repositorio local). Se editan desde
-   Rutas → Duplicados → «Reglas de coincidencia» (solo administradores).
+   Rutas → Duplicados → «Reglas de coincidencia» (disponible para todos los usuarios; se guardan en cada equipo).
    ========================================================================== */
 const LS_REGLAS='essa_reglas_dup';
 const REGLAS_DEF={
@@ -2547,8 +2547,8 @@ function publicaDuplicados(){
 }
 function programaPublicaDup(){ clearTimeout(_tPubDup); _tPubDup=setTimeout(()=>{ try{ publicaDuplicados(); }catch(e){ reportaError('Duplicados para documentos',e); } },600); }
 /* ================= v48 · EDITOR DE REGLAS DE COINCIDENCIA (duplicados) =================
-   Solo para administradores: el usuario especial del filtro de responsable y las
-   huellas de HUELLAS_ADMIN_DUP (sin nombres en el código). */
+   v67 · Disponible para todos los usuarios. La función esAdminDup() (usuario especial del filtro de
+   responsable y huellas de HUELLAS_ADMIN_DUP) se conserva solo para «Administrar equipo». */
 function esAdminDup(){
   if(NOMBRE_FIRMANTE===FIRMANTE_HABILITA_RESPONSABLE) return true;
   const adm=new Set(HUELLAS_ADMIN_DUP||[]); if(!adm.size||!NOMBRE_FIRMANTE) return false;
@@ -2645,7 +2645,7 @@ function rgModal(){
 }
 function rgAviso(t,err){ const s=document.getElementById('rgMsg'); if(!s) return; s.style.color=err?'#C21F2F':'#1E7B46'; s.textContent=t; clearTimeout(rgAviso._t); rgAviso._t=setTimeout(()=>{ s.textContent=''; },3500); }
 function rgAplica(msg){ guardaReglas(); programaPublicaDup(); rgPinta(); if($('mRec').classList.contains('on')) pintaRec(); try{ render(); }catch(e){} if(msg) rgAviso(msg); }
-function abreReglasDup(){ if(!esAdminDup()) return; const m=rgModal(); RG_TAB='reglas'; RG_EDIT=null; rgPinta(); m.classList.add('on'); }
+function abreReglasDup(){ const m=rgModal(); RG_TAB='reglas'; RG_EDIT=null; rgPinta(); m.classList.add('on'); }
 function rgPinta(){
   const tabs=[['reglas','Reglas'],['listas','Incluir / excluir'],['ajustes','Ajustes generales'],['ayuda','? Ayuda']];
   $('rgTabs').innerHTML=tabs.map(([k,t])=>'<button type="button" data-rt="'+k+'" class="'+(RG_TAB===k?'on':'')+'">'+t+'</button>').join('');
@@ -3050,9 +3050,9 @@ function pintaRec(){
     return;
   }
   visibilidadTipologias();
-  { const br=document.getElementById('btnReglasDup'); if(br) br.hidden=!(SUBREC==='dup'&&esAdminDup()); }
+  { const br=document.getElementById('btnReglasDup'); if(br) br.hidden=!(SUBREC==='dup');   /* v67 · «Reglas de coincidencia» disponible para todos los usuarios (cada uno guarda las suyas en su equipo) */ }
   $('expBar').style.display = SUBREC==='exp'?'':'none';
-  if(!ALLPROC.length){ th.innerHTML=''; tb.innerHTML='<tr><td class="vacio">Carga SAC Trámite y Mercurio Trámite en Recursos.</td></tr>'; $('recInfo').textContent=''; return; }
+  if(!ALLPROC.length){ th.innerHTML=''; tb.innerHTML='<tr><td class="vacio">Carga SAC Trámite y Mercurio Trámite en Cargue de datos y Perfil.</td></tr>'; $('recInfo').textContent=''; return; }
   if(!u){ th.innerHTML=''; $('recInfo').textContent='';
     tb.innerHTML='<tr><td class="vacio">La ruta <b>'+esc(RUTAS_NOM[RUTA])+'</b> está creada pero aún no tiene usuarios. Agrégalos desde «Administrar equipo».</td></tr>'; return; }
   $('dupBar').style.display = SUBREC==='dup'?'':'none';
@@ -3194,7 +3194,7 @@ function usuarioHoyDef(estricto){
 const ORD_HOY={i:null,desc:false};
 function pintaHoy(){
   const u=$('hoyUsr').value, hoyK=clave(HOY), tb=$('tHoy').querySelector('tbody'), ver=$('hoyVer').value;
-  if(!ALLPROC.length){ tb.innerHTML='<tr><td colspan="9" class="vacio">Carga SAC Trámite y Mercurio Trámite en Recursos.</td></tr>'; return; }
+  if(!ALLPROC.length){ tb.innerHTML='<tr><td colspan="9" class="vacio">Carga SAC Trámite y Mercurio Trámite en Cargue de datos y Perfil.</td></tr>'; return; }
   const vistos=new Set();
   const ksMer=llavesMer(u);
   let L=ALLPROC.filter(x=>ksMer.has(claveR(x.d)) && x.p.fVto && clave(x.p.fVto)===hoyK && !vistos.has(x.p.numero) && vistos.add(x.p.numero));
@@ -4006,12 +4006,12 @@ const ocupada=r=>!!r&&(r.status==='loading'||r.status==='processing');
 const ICO_F={ok:'<path d="M20 6 9 17l-5-5"/>',err:'<path d="M12 7v6M12 17v.01"/>',pend:'<path d="M12 5v14M5 12h14"/>'};
 const icoF=p=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';
 function textoFuente(r){
-  if(!r) return 'Pendiente · cárgalo en Recursos';
+  if(!r) return 'Pendiente · cárgalo en Cargue de datos y Perfil';
   if(r.status==='ready') return esc(r.file?r.file.name:'Archivo')+' · '+nfmt(r.rowCount)+' registros';
   if(r.status==='processing') return 'Procesando '+esc(r.file?r.file.name:'')+'…';
   if(r.status==='loading') return 'Recibiendo '+esc(r.file?r.file.name:'')+'…';
   if(r.status==='error') return esc(r.error||'No se pudo procesar');
-  return 'Pendiente · cárgalo en Recursos';
+  return 'Pendiente · cárgalo en Cargue de datos y Perfil';
 }
 function pintaFuentes(snap){
   const cfg=((window.AD&&window.AD.store&&window.AD.store.config&&window.AD.store.config.resources)||{});
@@ -4067,32 +4067,35 @@ aplicaRutasVisibles();
 (function(){
   const ICN=GuidedTour.ICN;
   const visible=el=>!!el&&getComputedStyle(el).display!=='none'&&!!el.getClientRects().length;
+  const primeroVisible=sels=>{ for(const q of sels){ const el=document.querySelector(q); if(visible(el)) return el; } return document.querySelector('main'); };
   const anchor=sel=>()=>{ const el=document.querySelector(sel); if(visible(el))return el;
-    const sf=document.querySelector('.sinFuentes'); return visible(sf)?sf:document.querySelector('.hdr2'); };
+    return primeroVisible(['.sinFuentes','.hdr2','.filtrosBar','.gridCarga','.panelPQR']); };
+  const inicio=()=>primeroVisible(['.hdr2','.sinFuentes','.filtrosBar','.gridCarga','.panelPQR']);   /* el encabezado del módulo no se ve dentro del shell */
   const steps=[
-    {sel:'.hdr2', ic:ICN.wave,
+    {resolve:inicio, ic:ICN.wave,
      title:'¡Hola! Bienvenido 👋',
      text:'Este es el Cuadro de Mando: aquí revisas y gestionas tus PQRs en trámite. Te muestro rápidamente cómo funciona.'},
     {resolve:anchor('.sinFuentes'), ic:ICN.folder,
-     title:'Los documentos se cargan en Recursos',
-     text:'SAC Trámite y Mercurio Trámite se cargan una sola vez en el Módulo 1 (Recursos). Aquí no encontrarás ningún botón para cargarlos: en cuanto estén procesados allá, aparecen automáticamente en este tablero. No necesitas volver a seleccionarlos.'},
+     title:'Los documentos se cargan en Cargue de datos y Perfil',
+     text:'SAC Trámite y Mercurio Trámite se cargan una sola vez en el Módulo 1 (Cargue de datos y Perfil). Aquí no encontrarás ningún botón para cargarlos: en cuanto estén procesados allá, aparecen automáticamente en este tablero. No necesitas volver a seleccionarlos.'},
     {resolve:anchor('.filtrosBar'), ic:ICN.search,
      title:'Filtra lo que necesitas ver',
-     get text(){ return (RESPONSABLE_VISIBLE?'Filtra por responsable, tipo de trámite o busca por radicado, cuenta o solicitante.':'Filtra por tipo de trámite o busca por radicado, cuenta o solicitante.')+' Desde cada lista abierta puedes exportar a Excel. (Esta barra aparece apenas haya datos cargados en Recursos.)'; }},
+     get text(){ return (RESPONSABLE_VISIBLE?'Filtra por responsable, tipo de trámite o busca por radicado, cuenta o solicitante.':'Filtra por tipo de trámite o busca por radicado, cuenta o solicitante.')+' Desde cada lista abierta puedes exportar a Excel. (Esta barra aparece apenas haya datos cargados en Cargue de datos y Perfil.)'; }},
     {resolve:anchor('.gridCarga'), ic:ICN.board,
      title:'Tu bandeja de trabajo',
      text:'Aquí ves la carga por día hábil y los radicados vencidos. Haz clic en una barra o en un radicado para ver el detalle completo. (También aparece en cuanto cargues SAC y Mercurio.)'},
     {resolve:anchor('.panelPQR'), ic:ICN.list,
      title:'Rutas y seguimiento',
      text:'Desde aquí gestionas las rutas de Mercurio, tipologías, duplicados y los vencimientos próximos de cada equipo.'},
-    {resolve:anchor('.hdr2'), ic:ICN.calendar,
+    {resolve:inicio, ic:ICN.calendar,
      title:'Calendario de gestión',
      text:'Consulta los días hábiles y festivos, y agrega notas o cumpleaños del equipo para no perderte nada. El botón «Calendario» vive ahora en el encabezado de la aplicación (junto a «Modo oscuro»), disponible desde cualquier módulo.'},
-    {sel:'.btn-guide', ic:ICN.check,
+    {resolve:inicio, ic:ICN.check,
      title:'¡Listo, ya sabes lo esencial! 🎉',
-     text:'Puedes volver a ver esta guía cuando quieras dándole clic a este mismo botón.'}
+     text:'Puedes volver a ver esta guía cuando quieras con el botón «?» de la barra superior.'}
   ];
-  GuidedTour.mount(steps);
+  const tour=GuidedTour.mount(steps);
+  window.addEventListener('ad-cuadro-tool',e=>{ if(e&&e.detail&&e.detail.action==='guia'&&tour&&tour.start) tour.start(); });
 })();
 
 /* v46 · «Administrar equipo» (solo administradores). Opción A: el administrador

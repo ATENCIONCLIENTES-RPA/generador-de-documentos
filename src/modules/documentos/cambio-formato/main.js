@@ -1,7 +1,7 @@
 /* Interfaz del Cambio de formato, integrada dentro del Módulo 3.
    Conserva la lógica del convertidor original (tarjetas, validaciones, SAC, firma,
    arrastrar y soltar, generación) pero vive en un Shadow DOM y toma el SAC TRÁMITE
-   y la firma del Módulo 1 – Recursos. */
+   y la firma del Módulo 1 – Cargue de datos y Perfil. */
 import { ic } from './icons.js';
 import { $, $$, esc, setRoot } from './dom.js';
 import { CAMPOS, completaSacItem, computeObs, datosDe, faltaK, missingN, nombreSalida, obsUI, pendSalida, radsDe, stOf, warnList } from './cartas.js';
@@ -82,7 +82,7 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
     g.classList.toggle('run', run); g.classList.toggle('done', done);
     const listos = recursosListos();
     g.disabled = run || RUN || !listos;
-    g.title = listos ? '' : 'Carga el SAC TRÁMITE y la firma en el Módulo 1 – Recursos';
+    g.title = listos ? '' : 'Carga el SAC TRÁMITE y la firma en el Módulo 1 – Cargue de datos y Perfil';
     c.querySelectorAll('input[data-k]').forEach(inp => {
       const k = inp.dataset.k, falta = faltaK(it.v, k);
       inp.classList.toggle('falta', falta); inp.classList.toggle('salpend', pendSalida(k, it.v[k]));
@@ -123,7 +123,7 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
     $('nCount').textContent = ITEMS.length;
     const listos = recursosListos();
     const b = $('genTodos'); b.disabled = !ok.length || RUN || !listos;
-    b.title = listos ? '' : 'Carga el SAC TRÁMITE y la firma en el Módulo 1 – Recursos';
+    b.title = listos ? '' : 'Carga el SAC TRÁMITE y la firma en el Módulo 1 – Cargue de datos y Perfil';
     b.classList.toggle('run', RUN);
     b.querySelector('.cTx').textContent = RUN && PROG ? ('Generando ' + Math.min(PROG.d + 1, PROG.t) + ' de ' + PROG.t) : 'Generar todos';
     const bd = b.querySelector('.cBd'); bd.hidden = RUN || !ok.length; bd.textContent = ok.length;
@@ -233,7 +233,7 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
 
   async function genera(lista) {
     lista = lista.filter(it => it && !it.error); if (!lista.length || RUN) return;
-    if (!recursosListos()) { toast('Carga el SAC TRÁMITE y la firma en el Módulo 1 – Recursos', 'warn'); return; }
+    if (!recursosListos()) { toast('Carga el SAC TRÁMITE y la firma en el Módulo 1 – Cargue de datos y Perfil', 'warn'); return; }
     if (!JSZip) { toast('No se pudo cargar el compresor de documentos. Recarga la página e inténtalo de nuevo.', 'err'); return; }
     const plant = plantilla(); RUN = true; PROG = { d: 0, t: lista.length }; refreshDock(); let okN = 0, errN = 0;
     for (const it of lista) {
@@ -301,9 +301,9 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
       : SAC_ESTADO === 'ready' ? 'Sincronizado'
         : SAC_ESTADO === 'error' ? 'Error al leer' : 'Pendiente';
     $('resSacTxt').textContent = sacTxt;
-    sacPill.title = (SAC_ESTADO === 'error' ? (SAC_ERROR || 'No se pudo leer el SAC') : 'SAC TRÁMITE: ' + sacTxt) + ' · abrir Recursos';
+    sacPill.title = (SAC_ESTADO === 'error' ? (SAC_ERROR || 'No se pudo leer el SAC') : 'SAC TRÁMITE: ' + sacTxt) + ' · abrir Cargue de datos y Perfil';
     $('resFirmaTxt').textContent = firmaOk ? 'Sincronizado' : 'Pendiente';
-    firmaPill.title = 'Firma: ' + (firmaOk ? 'Sincronizada' : 'Pendiente') + ' · abrir Recursos';
+    firmaPill.title = 'Firma: ' + (firmaOk ? 'Sincronizada' : 'Pendiente') + ' · abrir Cargue de datos y Perfil';
     refreshDock();
     ITEMS.forEach(it => updateCard(it, { skipObs: true }));
   }
@@ -357,7 +357,7 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
           await cargaSacDesdeModulo();
         }
       } else if (sacState && sacState.status === 'error') {
-        /* El archivo está en Recursos pero no se pudo leer: se refleja el error y se bloquea la generación. */
+        /* El archivo está en Cargue de datos y Perfil pero no se pudo leer: se refleja el error y se bloquea la generación. */
         SAC_BLOB = null; SAC_FILE = null; olvidaSac();
         SAC_ESTADO = 'error'; SAC_ERROR = sacState.error || 'No se pudo leer el SAC TRÁMITE';
       } else if (!blob || !sacState || sacState.status === 'empty') {
@@ -388,7 +388,7 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
   let dzN = 0;
   const rutea = files => {
     const docs = files.filter(f => /\.docx$/i.test(f.name)), xl = files.filter(f => /\.xlsx$/i.test(f.name));
-    if (xl.length) toast('El SAC TRÁMITE se toma automáticamente del Módulo 1 – Recursos', 'warn');
+    if (xl.length) toast('El SAC TRÁMITE se toma automáticamente del Módulo 1 – Cargue de datos y Perfil', 'warn');
     if (docs.length) agrega(docs);
     if (!docs.length && !xl.length) toast('Solo se aceptan archivos .docx', 'warn');
   };

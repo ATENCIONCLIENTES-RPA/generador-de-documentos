@@ -29,6 +29,25 @@ const global: any = typeof window !== 'undefined' ? window : globalThis;
     catch (e) { return false; }
   }
 
+  /* v67 · copia en el disco del equipo (solo si la aplicación se abrió con INICIAR.bat: ver tools/ad-disk-store.ts) */
+  const DISK_URL = (() => { try { return new URL('__ad/datos', global.document.baseURI).href; } catch (e) { return '/__ad/datos'; } })();
+  let diskActive = false;
+  async function diskRead() {
+    try {
+      const r = await fetch(DISK_URL, { cache: 'no-store' });
+      if (r.headers.get('x-ad-store') !== '1') return { ok: false };
+      const path = r.headers.get('x-ad-path'); if (path) setState({ diskPath: decodeURIComponent(path) });
+      if (r.status === 204) return { ok: true, pkg: null };
+      if (!r.ok) return { ok: false };
+      const j = await r.json();
+      return { ok: true, pkg: j && typeof j.datos === 'object' ? j : null };
+    } catch (e) { return { ok: false }; }
+  }
+  async function diskWrite(pkg) {
+    try { const r = await fetch(DISK_URL, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pkg) }); return r.ok && r.headers.get('x-ad-store') === '1'; }
+    catch (e) { return false; }
+  }
+
   let _cachedDatos = null;
   const invalidateDatos = () => { _cachedDatos = null; };
   const rawSet = (k, v) => { invalidateDatos(); return nativeSet.call(localStorage, k, String(v)); };
@@ -42,6 +61,9 @@ const global: any = typeof window !== 'undefined' ? window : globalThis;
     _cachedDatos = o;
     return { ...o };
   }
+  /* v67 · claves que no cuentan como «datos del usuario» (se crean solas al abrir la aplicación) */
+  const SIN_VALOR = new Set([STAMP, 'essa-theme', 'essa_cm_theme', 'essa_last_route', 'essa_pqrs_fmt']);
+  const conContenido = d => Object.keys(d || {}).filter(k => isAppKey(k) && !SIN_VALOR.has(k) && d[k] != null && String(d[k]) !== '' && String(d[k]) !== 'null').length;
   function statsOf(d) {
     const keys = Object.keys(d || {}).filter(k => k !== STAMP);
     return { itemCount: keys.length, bytes: keys.reduce((n, k) => n + (k.length + String(d[k] || '').length) * 2, 0) };
@@ -68,7 +90,8 @@ const global: any = typeof window !== 'undefined' ? window : globalThis;
   const state = {
     status: 'initializing', localReady: false, persistent: false, itemCount: 0, bytes: 0,
     folderStatus: global.showDirectoryPicker ? 'none' : 'unsupported', folderSupported: !!global.showDirectoryPicker,
-    dirName: null, lastSaved: null, error: null, folderError: null, supported: !!global.indexedDB
+    dirName: null, lastSaved: null, error: null, folderError: null, supported: !!global.indexedDB,
+    diskStatus: 'checking', diskPath: null, diskSaved: null, diskRecovered: false
   };
   function snapshotState() { return Object.freeze({ ...state }); }
   function emit() { const snap = snapshotState(); listeners.forEach(fn => { try { fn(snap); } catch (e) { console.warn('[DataRepository]', e); listeners.delete(fn); } }); }
@@ -80,6 +103,7 @@ const global: any = typeof window !== 'undefined' ? window : globalThis;
     const pkg = paqueteActual();
     writeQueue = writeQueue.catch(() => false).then(async () => {
       const ok = await idbSet(DATA_KEY, pkg), s = statsOf(pkg.datos);
+      if (diskActive) { const dk = await diskWrite(pkg); setState(dk ? { diskStatus: 'active', diskSaved: Date.now() } : { diskStatus: 'error' }); }
       setState(ok
         ? { status: 'ready', localReady: true, itemCount: s.itemCount, bytes: s.bytes, error: null }
         : { status: 'error', localReady: false, itemCount: s.itemCount, bytes: s.bytes, error: 'No se pudo actualizar el repositorio local persistente.' });
@@ -149,7 +173,9 @@ const global: any = typeof window !== 'undefined' ? window : globalThis;
   async function sincronizar() {
     const filePackage = await leerArchivo(), localPackage = paqueteActual();
     const fileRevision = revisionOfPackage(filePackage), localRevision = revisionOfPackage(localPackage);
-    if (filePackage && fileRevision > localRevision) {
+    // v67 · si el navegador quedó vacío (borrado de datos del sitio) la copia externa siempre gana, aunque la marca de tiempo del navegador sea más nueva
+    const navegadorVacio = conContenido(localPackage.datos) === 0 && filePackage && conContenido(filePackage.datos) > 0;
+    if (filePackage && (fileRevision > localRevision || navegadorVacio)) {
       await aplicar(filePackage.datos, { replace: true, revision: fileRevision });
       setState({ folderStatus: 'connected', dirName: DIR.name, lastSaved: Date.now(), folderError: null });
       return { ok: true, applied: true };
@@ -240,6 +266,19 @@ const global: any = typeof window !== 'undefined' ? window : globalThis;
       if (!localRevision) marca();
       await persistLocal();
     }
+    // v67 · copia en disco: si el navegador quedó vacío (o la copia del disco es más nueva) se restaura el perfil, la firma y los demás datos
+    try {
+      const dk = await diskRead();
+      if (dk.ok) {
+        diskActive = true;
+        const locales = datos(), dPkg = dk.pkg, dRev = revisionOfPackage(dPkg);
+        const vacio = conContenido(locales) === 0 && dPkg && conContenido(dPkg.datos) > 0;
+        if (dPkg && dPkg.datos && (vacio || dRev > revisionOfData(locales))) {
+          await aplicar(dPkg.datos, { replace: true, revision: dRev || Date.now() });
+          setState({ diskStatus: 'active', diskRecovered: !!vacio });
+        } else { await persistLocal(); setState({ diskStatus: 'active' }); }
+      } else setState({ diskStatus: 'none' });
+    } catch (e) { setState({ diskStatus: 'none' }); }
     ready = true;
     updateStats({ status: 'ready', localReady: true, persistent, error: null });
 

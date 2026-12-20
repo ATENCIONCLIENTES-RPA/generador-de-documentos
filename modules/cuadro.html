@@ -14,6 +14,9 @@
   html.ad-embedded #btnCal,
   html.ad-embedded #btnRev,
   html.ad-embedded footer{display:none!important}
+  /* La guía rápida se abre con el botón «?» de la barra superior del shell: aquí no queda barra. */
+  html.ad-embedded .btn-guide{display:none!important}
+  @media (min-width:1500px){ html.ad-embedded #headerCM{display:none!important} }
 </style>
 <script>
 (function(){
@@ -111,7 +114,7 @@
       <p id="efTxt"></p>
       <div class="ef-cands" id="efCands" hidden></div>
       <ol class="ef-pasos" id="efPasos" hidden>
-        <li><span>1</span>Abre <b>Recursos</b></li><li><span>2</span>Edita el bloque <b>Firmante</b></li><li><span>3</span>Escribe tu <b>Nombre completo</b> y guarda</li>
+        <li><span>1</span>Abre <b>Cargue de datos y Perfil</b></li><li><span>2</span>Edita el bloque <b>Firmante</b></li><li><span>3</span>Escribe tu <b>Nombre completo</b> y guarda</li>
       </ol>
       <button type="button" class="sf-cta" data-ad-nav="recursos"><span>Ir al bloque Firmante</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     </div>
@@ -133,9 +136,9 @@
     <div class="sf-body">
       <span class="sf-badge" id="sfBadge"><i></i><span>Esperando datos</span></span>
       <h2 id="sfTit">El Cuadro de Mando aún no tiene información</h2>
-      <p id="sfTxt">SAC Trámite y Mercurio Trámite se cargan <b>una sola vez</b> desde Recursos. Cuando estén procesados aparecerán aquí automáticamente, sin volver a cargarlos.</p>
+      <p id="sfTxt">SAC Trámite y Mercurio Trámite se cargan <b>una sola vez</b> desde Cargue de datos y Perfil. Cuando estén procesados aparecerán aquí automáticamente, sin volver a cargarlos.</p>
       <ul class="sf-list" id="sfList"></ul>
-      <button type="button" class="sf-cta" data-ad-nav="recursos"><span>Ir a Recursos</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      <button type="button" class="sf-cta" data-ad-nav="recursos"><span>Ir a Cargue de datos y Perfil</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     </div>
   </section>
 
@@ -201,7 +204,7 @@
         
         <div class="scroll"><table id="tDias"><thead><tr>
           <th>Día</th><th>Fecha de recibo</th><th>Vence</th><th class="num">Radicados</th><th></th>
-        </tr></thead><tbody><tr><td colspan="5" class="vacio">Carga SAC Trámite y Mercurio Trámite en Recursos para ver la información.</td></tr></tbody></table></div>
+        </tr></thead><tbody><tr><td colspan="5" class="vacio">Carga SAC Trámite y Mercurio Trámite en Cargue de datos y Perfil para ver la información.</td></tr></tbody></table></div>
       </div>
       <div class="card panelPQR-col--right">
         <div class="m2Head"><span class="m2Ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="16.5" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span><div class="m2HeadTxt"><h2 id="radTit">Radicados del día</h2>
@@ -358,7 +361,7 @@
                 <div class="dupFila">
                   <input type="search" id="dupQ" placeholder="Correo, cédula, cuenta, número de oficio, frase…">
                   <button class="btn sec mini" id="dupQLimp" type="button">Limpiar</button>
-                  <button class="btn sec mini" id="btnReglasDup" type="button" hidden title="Reglas de coincidencia (administradores)"><span class="m2i" data-m2i="gear" aria-hidden="true"></span>Reglas de coincidencia</button>
+                  <button class="btn sec mini" id="btnReglasDup" type="button" hidden title="Reglas de coincidencia"><span class="m2i" data-m2i="gear" aria-hidden="true"></span>Reglas de coincidencia</button>
                 </div>
               </div>
             </div>

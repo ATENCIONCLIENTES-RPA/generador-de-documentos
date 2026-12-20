@@ -23,7 +23,7 @@ const global: any = typeof window !== 'undefined' ? window : globalThis;
     'Refencia del Documento','Referencia del Documento','Nombre del Gestor','Nombre de la Entidad Remitente','Estado'];
 
   const MODULES = {
-    recursos:   { id: 'recursos',   index: 1, label: 'Recursos',             title: 'Configuración de recursos' },
+    recursos:   { id: 'recursos',   index: 1, label: 'Cargue de datos y Perfil',             title: 'Cargue de datos y Perfil' },
     cuadro:     { id: 'cuadro',     index: 2, label: 'Cuadro de mando',      title: 'Cuadro de mando' },
     documentos: { id: 'documentos', index: 3, label: 'Generación documental', title: 'Generación documental' }
   };

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Módulo 1: Configuración de Recursos</title>
+<title>Módulo 1: Cargue de datos y Perfil</title>
 <style>
   body{visibility:hidden}
 </style>
@@ -19,7 +19,7 @@ window.addEventListener('error',r,true);setTimeout(r,10000);})();
   <div class="brand">
     <div class="brand-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M3 12h3M18 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/><circle cx="12" cy="12" r="3.2"/></svg></div>
     <div>
-      <div class="brand-title">Módulo 1<span class="divider">·</span>Configuración de Recursos</div>
+      <div class="brand-title">Módulo 1<span class="divider">·</span>Cargue de datos y Perfil</div>
       <div class="brand-sub">Carga los insumos base y configura tu perfil para iniciar la generación documental</div>
     </div>
   </div>
@@ -32,12 +32,33 @@ window.addEventListener('error',r,true);setTimeout(r,10000);})();
   <button id="storageWarnClose" aria-label="Cerrar aviso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 </div>
 
+<div class="recover-banner" id="recoverBanner" data-kind="info" role="status" hidden>
+  <span class="rb-ic" id="rbIc" aria-hidden="true"></span>
+  <div class="rb-body">
+    <b id="rbTitle"></b>
+    <p id="rbText"></p>
+    <div class="rb-actions" id="rbActions"></div>
+    <details class="rb-why">
+      <summary>¿Por qué se pierde el perfil y cómo evitarlo?</summary>
+      <div class="rb-whyTxt">
+        <p>El perfil, la firma y las notas se guardan en los <b>datos del sitio</b> del navegador. Algunos navegadores o políticas del equipo los borran al cerrar o cada día (opción «Borrar cookies y datos de sitios al salir»).</p>
+        <ol>
+          <li><b>Copia en una carpeta (recomendado, 1 vez):</b> en la tarjeta «Carpeta de datos» pulsa <i>Elegir carpeta externa</i> y escoge una carpeta de OneDrive. Desde ahí cada cambio se guarda solo y, si el navegador borra todo, con un clic se restaura.</li>
+          <li><b>Abrir con INICIAR.bat:</b> además de la carpeta, el aplicativo guarda una copia en tu usuario de Windows y recupera el perfil solo, sin ningún clic.</li>
+          <li><b>Configuración del navegador:</b> en <i>Configuración › Cookies y permisos del sitio</i> desactiva el borrado al salir o agrega este sitio a la lista de sitios que pueden guardar datos. Si lo impone la empresa, pide a TI que lo exceptúe.</li>
+        </ol>
+      </div>
+    </details>
+  </div>
+  <button type="button" class="rb-x" id="rbClose" aria-label="Cerrar aviso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+</div>
+
 <main class="main">
   <div class="sec-head">
     <div>
       <div class="sec-title">
         <span class="s-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/><path d="M6 9V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4"/><path d="M9 13h6M9 7h6"/></svg></span>
-        <h2>Recursos de trabajo</h2>
+        <h2>Cargue de datos y Perfil</h2>
       </div>
       <div class="sec-sub">Carga cada archivo <b>una sola vez</b>: queda procesado y disponible para todos los módulos del Asistente.</div>
     </div>
@@ -139,6 +160,7 @@ window.addEventListener('error',r,true);setTimeout(r,10000);})();
           <div class="data-metric"><span>Datos protegidos</span><b id="dataCount">—</b></div>
           <div class="data-metric"><span>Última copia</span><b id="dataLastSave">Aún no conectada</b></div>
         </div>
+        <div class="data-disk" id="dataDisk" hidden><span class="dd-dot" aria-hidden="true"></span><span class="dd-txt"><b id="dataDiskTxt"></b><small id="dataDiskSub"></small></span></div>
         <button type="button" class="data-connect" id="backupChip" aria-describedby="backupSub">
           <span id="dataConnectIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v6M9 14l3 3 3-3"/></svg></span>
           <span id="dataConnectText">Elegir carpeta externa</span>
@@ -149,7 +171,7 @@ window.addEventListener('error',r,true);setTimeout(r,10000);})();
           <button type="button" class="data-action" id="bkMant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M4.9 4.9 7 7M17 17l2.1 2.1M3 12h3M18 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/><circle cx="12" cy="12" r="3"/></svg>Mantenimiento</button>
           <input type="file" id="bkFile" accept=".json,application/json" hidden>
         </div>
-        <div class="rc-note"><i class="i">i</i><span>Las notas y observaciones del Módulo 2 se guardan automáticamente en IndexedDB; la carpeta externa añade una copia recuperable.</span></div>
+        <div class="rc-note"><i class="i">i</i><span>Las notas, el perfil y la firma se guardan automáticamente en el navegador; la carpeta externa (y la copia en disco al abrir con INICIAR.bat) los protege si el navegador borra sus datos.</span></div>
       </div>
     </section>
   </div>

@@ -269,7 +269,19 @@ html[data-theme="dark"] #mCal .tagHab{background:#173226;color:#7FD3A2;border-co
 #mCal .pPlazo{display:flex;align-items:flex-start;gap:10px;min-width:0}
 #mCal .pzI{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none}
 #mCal .pzI svg{width:15px;height:15px}
-#mCal .pz15 .pzI{background:var(--c-blue-t);color:var(--c-blue)}
+/* v67 · tarjetas destacadas de día 10 y día 15 */
+#mCal .pz10,#mCal .pz15{align-items:center;gap:12px;padding:10px 12px;border-radius:14px;border:1px solid var(--pz-bd);background:var(--pz-bg);box-shadow:0 4px 14px -8px var(--pz-sh);position:relative;overflow:hidden}
+#mCal .pz10::before,#mCal .pz15::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--pz-fg)}
+#mCal .pz10{--pz-fg:#D97706;--pz-bg:linear-gradient(135deg,#FFF7E6 0%,#FFFFFF 85%);--pz-bd:#F7D9A4;--pz-sh:rgba(217,119,6,.45);--pz-tx:#9A4A06}
+#mCal .pz15{--pz-fg:#C8102E;--pz-bg:linear-gradient(135deg,#FDEEF0 0%,#FFFFFF 85%);--pz-bd:#F3C1C8;--pz-sh:rgba(200,16,46,.45);--pz-tx:#A01119}
+html[data-theme="dark"] #mCal .pz10{--pz-fg:#FBBF24;--pz-bg:linear-gradient(135deg,#3A2A0C 0%,#1B2230 85%);--pz-bd:#6B4E15;--pz-sh:rgba(0,0,0,.6);--pz-tx:#FCD34D}
+html[data-theme="dark"] #mCal .pz15{--pz-fg:#FF6B76;--pz-bg:linear-gradient(135deg,#3A1B22 0%,#1B2230 85%);--pz-bd:#6A2C36;--pz-sh:rgba(0,0,0,.6);--pz-tx:#FF9AA2}
+#mCal .pzN{flex:none;width:44px;height:44px;margin-left:4px;border-radius:12px;display:grid;place-items:center;font-size:21px;font-weight:800;letter-spacing:-.5px;color:#fff;background:var(--pz-fg);box-shadow:0 4px 10px -4px var(--pz-sh)}
+html[data-theme="dark"] #mCal .pzN{color:#11151D}
+#mCal .pz10 .pzT small,#mCal .pz15 .pzT small{font-size:10.5px;color:var(--pz-tx);margin-bottom:2px}
+#mCal .pz10 .pzT p,#mCal .pz15 .pzT p{font-size:12px;color:var(--c-tx2);margin:0}
+#mCal .pz10 .pzT strong,#mCal .pz15 .pzT strong{display:block;margin-top:1px;font-size:16px;font-weight:800;line-height:1.2;color:var(--pz-tx);letter-spacing:-.2px}
+#mCal .pz20{padding:2px 2px 0}
 #mCal .pz20 .pzI{background:var(--c-red-t);color:var(--c-red)}
 #mCal .pzT{flex:1;min-width:0}
 #mCal .pzT small{display:block;margin-bottom:1px;font-size:9.5px;font-weight:800;letter-spacing:.55px;text-transform:uppercase;color:var(--c-tx3)}
@@ -493,6 +505,11 @@ html[data-theme="dark"] body{background:#0E141E}
 #mCal .pzI svg{width:13px;height:13px}
 #mCal .pzT small{font-size:8.5px;letter-spacing:.4px}
 #mCal .pzT p{font-size:11px;line-height:1.3}
+#mCal .pz10,#mCal .pz15{padding:7px 9px;gap:9px;border-radius:12px}
+#mCal .pzN{width:36px;height:36px;font-size:17px;border-radius:10px}
+#mCal .pz10 .pzT strong,#mCal .pz15 .pzT strong{font-size:14px}
+#mCal .pz10 .pzT p,#mCal .pz15 .pzT p{font-size:11px}
+#mCal .pz10 .pzT small,#mCal .pz15 .pzT small{font-size:9.5px}
 #mCal .pSub{font-size:10px;margin:0 0 5px}
 #mCal .pList{gap:5px;margin-bottom:8px;max-height:180px;overflow:auto}
 #mCal .pList li{gap:8px;padding:6px 6px 6px 9px;border-radius:9px}

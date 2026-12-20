@@ -2,7 +2,7 @@ import type { ModuleHost } from './module-host';
 import { byId } from '../utils/dom';
 import { formatearFecha, plazosDe } from '../services/dias-habiles';
 
-type ToolAction = 'mat' | 'ciiu' | 'cal' | 'rev';
+type ToolAction = 'mat' | 'ciiu' | 'cal' | 'rev' | 'guia';
 interface ToolDeps { host: ModuleHost; go: (id: 'cuadro') => void }
 
 /* Consultas: páginas independientes que se abren en una pestaña/ventana nueva.
@@ -50,6 +50,7 @@ export function bindModuleTools({ host, go }: ToolDeps): void {
     });
   };
   bind('adMat', 'mat'); bind('adCiiu', 'ciiu'); bind('adCal', 'cal'); bind('adRev', 'rev');
+  byId('adHelp').addEventListener('click', () => dispara('guia'));
   function pintarFecha(): void {
     const d = new Date();
     byId('adCalMes').textContent = d.toLocaleDateString('es-CO', { month: 'short' }).replace('.', '').toUpperCase();
