@@ -217,11 +217,28 @@ const Core = (function () {
     its.sort((a, b) => (Math.abs(b.y - a.y) > 3 ? b.y - a.y : a.x - b.x));
     const lines = []; let cur = null;
     for (const it of its) { if (!cur || Math.abs(cur.y - it.y) > 3) { cur = { y: it.y, items: [] }; lines.push(cur); } cur.items.push(it); }
+    const unir = (arr) => { let out = '', prevEnd = null; for (const it of arr) { if (prevEnd !== null && it.x - prevEnd > 1) out += ' '; out += it.s; prevEnd = it.x + it.w; } return out.replace(/\s+/g, ' ').trim(); };
+    /* v69 · R_HISFAC: la tabla de conceptos tiene las columnas Cantidad · Valor · Saldo Anterior alineadas a la derecha.
+       Cuando una casilla está vacía el texto plano pierde su posición (con dos números no se sabe si son cantidad y valor
+       o valor y saldo anterior). Aquí se ubica cada número por su columna y las casillas vacías se escriben como «-». */
+    let hdr = null;
     return lines.map((l) => {
       l.items.sort((a, b) => a.x - b.x);
-      let out = '', prevEnd = null;
-      for (const it of l.items) { if (prevEnd !== null && it.x - prevEnd > 1) out += ' '; out += it.s; prevEnd = it.x + it.w; }
-      return out.replace(/\s+/g, ' ').trim();
+      const ss = l.items.map((i) => i.s.trim());
+      const iCant = ss.indexOf('Cantidad'), iVal = ss.indexOf('Valor'), iSal = ss.findIndex((t) => /^Saldo\s+Anterior$/i.test(t)), iInd = ss.findIndex((t) => /^Ind\.?$/i.test(t));
+      if (iCant >= 0 && iVal >= 0 && iSal >= 0) { hdr = { cant: l.items[iCant].x, val: l.items[iVal].x, sal: l.items[iSal].x, ind: iInd >= 0 ? l.items[iInd].x : l.items[iSal].x + 90 }; return unir(l.items); }
+      const n = l.items.length;
+      if (hdr && n >= 4 && /^\d{1,2}\/\d{2}\/\d{4}$/.test(ss[n - 1]) && /^[A-Z]$/.test(ss[n - 2]) && /^\d{1,4}$/.test(ss[0])) {
+        const esNum = (t) => /^-?(\d{1,3}(\.\d{3})+(,\d+)?|\d+(,\d+)?)$/.test(t);
+        const slots = ['-', '-', '-']; const resto = []; let ok = true;
+        for (let k = 0; k < n - 2; k++) {
+          const it = l.items[k], t = ss[k], R = it.x + it.w;
+          if (k >= 2 && esNum(t) && R >= hdr.cant - 2 && R < hdr.ind) { const c = R < hdr.val ? 0 : R < hdr.sal ? 1 : 2; if (slots[c] !== '-') { ok = false; break; } slots[c] = t; }
+          else resto.push(it);
+        }
+        if (ok) return (unir(resto) + ' ' + slots.join(' ') + ' ' + ss[n - 2] + ' ' + ss[n - 1]).replace(/\s+/g, ' ').trim();
+      }
+      return unir(l.items);
     }).join('\n');
   }
 
@@ -275,16 +292,20 @@ const Core = (function () {
         if (prot) { nombre = prot[1]; resto = prot[2] || ''; }
         const toks = resto.split(/\s+/).filter(Boolean); const nums = [];
         const NUM = /^-?(\d{1,3}(\.\d{3})+(,\d+)?|\d+(,\d+)?)$/;
-        while (toks.length && nums.length < 3 && NUM.test(toks[toks.length - 1])) nums.unshift(toks.pop());
+        // v69 · texto con casillas por columna (Cantidad · Valor · Saldo anterior; «-» = casilla vacía): ver pageTextFromItems
+        let slots = null;
+        if (toks.length >= 3 && toks.slice(-3).every((t) => t === '-' || NUM.test(t)) && toks.slice(-3).indexOf('-') >= 0) slots = toks.splice(-3);
+        if (!slots) while (toks.length && nums.length < 3 && NUM.test(toks[toks.length - 1])) nums.unshift(toks.pop());
         nombre = (nombre ? nombre + (toks.length ? ' ' + toks.join(' ') : '') : toks.join(' ')).trim();
-        if (!nombre || !nums.length) return;
-        // columnas: Cantidad · Valor · Saldo Anterior. Con 2 números depende de si el concepto lleva cantidad
+        if (!nombre || !(slots ? slots.some((t) => t !== '-') : nums.length)) return;
+        // columnas: Cantidad · Valor · Saldo Anterior. Con 2 números (texto sin columnas) depende de si el concepto lleva cantidad
         const llevaCant = /CONSUMO|CONTRIBUCION ACTIVA|COBRO ADICI|SOBRETASA|SUBSIDIO|COMUN|AJUS|REACTIVA|ALUM/i.test(nombre) && !/INTERES|MORA|CUOTA/i.test(nombre);
         let cant = null, val = null, saldo = null;
-        if (nums.length === 3) { cant = nums[0]; val = nums[1]; saldo = nums[2]; }
+        if (slots) { cant = slots[0] === '-' ? null : slots[0]; val = slots[1] === '-' ? null : slots[1]; saldo = slots[2] === '-' ? null : slots[2]; }
+        else if (nums.length === 3) { cant = nums[0]; val = nums[1]; saldo = nums[2]; }
         else if (nums.length === 2) { if (llevaCant) { cant = nums[0]; val = nums[1]; } else { val = nums[0]; saldo = nums[1]; } }
         else val = nums[0];
-        f.conceptos.push({ codigo: k[1], nombre, cantidad: cant !== null ? Math.trunc(kwhHis(cant)) : null, valor: moneyToInt(val), saldoAnterior: saldo !== null ? moneyToInt(saldo) : null, ind: k[3] });
+        f.conceptos.push({ codigo: k[1], nombre, cantidad: cant !== null ? Math.trunc(kwhHis(cant)) : null, valor: val !== null ? moneyToInt(val) : null, saldoAnterior: saldo !== null ? moneyToInt(saldo) : null, ind: k[3] });
       });
       if (!f.numero) return;
       // un mismo periodo puede venir en varios bloques con el MISMO número de factura: se unifican sus conceptos
@@ -1511,7 +1532,7 @@ const Core = (function () {
   function parseRecuperacion(textRaw) {
     const text = String(textRaw || '').replace(/\u00a0/g, ' '); const lines = text.split(/\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
     const one = text.replace(/\s+/g, ' ');
-    const out = { fecha: '', clausula: '', metodo: '', acta: '', fechaVisita: '', cuenta: '', proceso: '', col: 'subsidio', filas: [], totales: null, total: null, avisos: [] };
+    const out = { fecha: '', clausula: '', metodo: '', acta: '', fechaVisita: '', cuenta: '', proceso: '', obs: '', atendio: '', col: 'subsidio', filas: [], totales: null, total: null, avisos: [] };
     let m = one.match(/Bucaramanga,?\s+(\d{1,2})\s+de\s+([A-Za-zÁÉÍÓÚáéíóú]+)\s+(?:de|del)\s+(\d{4})/i);
     if (m && MES_IDX[sinTildes(m[2]).toUpperCase()]) out.fecha = String(+m[1]).padStart(2, '0') + '/' + String(MES_IDX[sinTildes(m[2]).toUpperCase()]).padStart(2, '0') + '/' + m[3];
     m = one.match(/tipificada\s+en\s+la\s+cl[aá]usula\s+(\d{2})/i) || one.match(/cl[aá]usula\s+(4[34])\b/i); if (m) out.clausula = m[1];
@@ -1522,10 +1543,16 @@ const Core = (function () {
     m = one.match(/mediante\s+acta\s+(?:No\.?\s*)?(\d+)/i) || one.match(/Acta\s+de\s+revisi[oó]n\s+(\d+)/i); if (m) out.acta = m[1];
     m = one.match(/visita\s+t[eé]cnica\s+realizada\s+el\s+(\d{1,2})\s+de\s+([A-Za-zÁÉÍÓÚáéíóú]+)\s+(?:de|del)\s+(\d{4})/i);
     if (m && MES_IDX[sinTildes(m[2]).toUpperCase()]) out.fechaVisita = String(+m[1]).padStart(2, '0') + '/' + String(MES_IDX[sinTildes(m[2]).toUpperCase()]).padStart(2, '0') + '/' + m[3];
+    // v69 · lo encontrado en la visita (párrafo de la anomalía) y quién atendió
+    m = one.match(/se\s+evidenci[oó]\s+la\s+siguiente\s+anomal[ií]a\.?\s*(.+?)\s+La\s+revisi[oó]n\s+en\s+terreno\s+fue\s+atendida\s+por\s+(.+?)(?:\s+identificad[oa]|\.\s)/i);
+    if (m) { out.obs = m[1].replace(/\*+/g, '').replace(/[,;]?\s*\b(?:cel(?:ular)?|tel(?:[eé]fono)?)\.?\s*:?\s*\d[\d\s-]{6,}\d/gi, '').replace(/\s+/g, ' ').trim(); out.atendio = m[2].replace(/\s+/g, ' ').trim(); }
     // detalle: desde «DETALLE DE LA RECUPERACIÓN» hasta «TOTAL RECUPERACIÓN»
     let i0 = lines.findIndex((l) => /DETALLE\s+DE\s+LA\s+RECUPERACI/i.test(l)); if (i0 < 0) i0 = 0;
     let i1 = lines.findIndex((l, k) => k > i0 && /TOTAL\s+RECUPERACI/i.test(l)); if (i1 < 0) i1 = lines.length;
     const NUM = /^-?\$?\s?\d[\d.]*(,\d+)?$/;
+    // v69 · el texto leído por OCR puede traer los números sin separador de miles o con ruido: se dejan en el formato de la comunicación
+    const nMiles = (x) => { x = String(x || '').trim(); if (!x) return ''; const neg = /^-/.test(x); const d = x.replace(/^-/, ''); if (/^\d+$/.test(d) && d.length > 3) return (neg ? '-' : '') + fmtInt(+d); return x; };
+    const nKwh = (x) => String(x || '').replace(/^(\d{1,3})\.(\d{3})$/, '$1$2');
     const toks = (s) => s.split(' ').map((x) => x.replace(/^\$/, '')).filter((x) => NUM.test(x));
     const head = [];
     for (let k = i0 + 1; k < i1; k++) {
@@ -1534,13 +1561,13 @@ const Core = (function () {
       if (mm && MES_IDX[sinTildes(mm[1]).toUpperCase()]) {
         const n = toks(mm[3]); if (n.length < 3) { out.avisos.push('Fila no reconocida en el detalle: «' + l + '».'); continue; }
         const mesTxt = sinTildes(mm[1]).toLowerCase(); const nombre = MESES[MES_IDX[sinTildes(mm[1]).toUpperCase()] - 1];
-        out.filas.push({ mes: nombre.charAt(0).toUpperCase() + nombre.slice(1) + ' de ' + mm[2], periodo: mm[2] + '-' + String(MES_IDX[mesTxt.toUpperCase()]).padStart(2, '0'), kwh: n[0], tarifa: n[1], valor: n[2], ajuste: n[3] || '' });
+        out.filas.push({ mes: nombre.charAt(0).toUpperCase() + nombre.slice(1) + ' de ' + mm[2], periodo: mm[2] + '-' + String(MES_IDX[mesTxt.toUpperCase()]).padStart(2, '0'), kwh: nKwh(n[0]), tarifa: n[1], valor: nMiles(n[2]), ajuste: nMiles(n[3] || '') });
         continue;
       }
-      if (/^TOTAL\b/i.test(l) && !/RECUPERACI/i.test(l)) { const n = toks(l.replace(/^TOTAL/i, '')); out.totales = { kwh: n[0] || '', valor: n[1] || '', ajuste: n[2] || '' }; continue; }
+      if (/^TOTAL\b/i.test(l) && !/RECUPERACI/i.test(l)) { const n = toks(l.replace(/^TOTAL/i, '')); out.totales = { kwh: nKwh(n[0] || ''), valor: nMiles(n[1] || ''), ajuste: nMiles(n[2] || '') }; continue; }
       if (!out.filas.length) head.push(l);
     }
-    if (/contribuci/i.test(head.join(' ')) && !/subsidio/i.test(head.join(' '))) out.col = 'contribucion';
+    if (/contribu/i.test(head.join(' ')) && !/subsid/i.test(head.join(' '))) out.col = 'contribucion';
     m = (lines[i1] || '').match(/TOTAL\s+RECUPERACI[OÓ]N\s*:?\s*\$?\s*(-?[\d.]+(?:,\d+)?)/i) || one.match(/TOTAL\s+RECUPERACI[OÓ]N\s*:?\s*\$?\s*(-?[\d.]+(?:,\d+)?)/i);
     if (m) out.total = moneyToInt(m[1]);
     // totales calculados si la comunicación no los trae; verificación del total
@@ -1557,13 +1584,63 @@ const Core = (function () {
   const RECUP_FILA = ['MES_RECUPERADO', 'CONSUMO_RECUPERADO_KWH', 'TARIFA_RECUPERACION', 'VALOR_CONSUMO_RECUPERADO', 'SUBSIDIO_RECUPERADO'];
   const RECUP_TOTAL = { CONSUMO_RECUPERADO_KWH: 'CONSUMO_TOTAL_RECUPERADO_KWH', VALOR_CONSUMO_RECUPERADO: 'VALOR_TOTAL_CONSUMO_RECUPERADO', SUBSIDIO_RECUPERADO: 'TOTAL_SUBSIDIO_RECUPERADO' };
   const RECUP_MARCAS = /^(MES_RECUPERADO|CONSUMO_RECUPERADO_KWH|TARIFA_RECUPERACION|VALOR_CONSUMO_RECUPERADO|SUBSIDIO_RECUPERADO|TOTAL_RECUPERACION|FECHA_COMUNICACION_RECUPERACION|METODO_DE_CALCULO|CONSUMO_TOTAL_RECUPERADO_KWH|VALOR_TOTAL_CONSUMO_RECUPERADO|TOTAL_SUBSIDIO_RECUPERADO|CLAUSULA_RECUPERACION)(_\d+)?$/;
-  function valoresRecuperacion(R) {
+  /* v69 · «ENERGÍA RECUPERADA» en el R_HISFAC (código 202) y su ajuste de contribución («RECUPERACION CONTRIB») o subsidio.
+     Devuelve las facturas donde se COBRÓ (valor > 0): en las siguientes el concepto solo viaja como saldo anterior. */
+  const RE_REC_ENERGIA = /ENERGIA\s+RECUPERADA|CONSUMOS?\s+DEJAD[OA]S?\s+DE\s+FACTURAR|RECUPERACION\s+(?:DE\s+)?(?:ENERGIA|CONSUMOS?)\b(?!\s*(?:CONTRIB|SUBSID))/;
+  const RE_REC_AJUSTE = /^RECUPERACION\s+(CONTRIB|SUBSID)|^(CONTRIB|SUBSID)\w*\s+(?:DE\s+)?(?:ENERGIA\s+)?RECUPERAD/;
+  const nomHis = (k) => sinTildes(k && k.nombre).toUpperCase().replace(/\s+/g, ' ').trim();
+  function cobrosRecuperacion(his) {
+    const out = []; if (!his || !his.facturas) return out;
+    his.facturas.forEach((f) => {
+      const cs = f.conceptos || [];
+      const en = cs.filter((k) => RE_REC_ENERGIA.test(nomHis(k)) && !RE_REC_AJUSTE.test(nomHis(k)));
+      const aj = cs.filter((k) => RE_REC_AJUSTE.test(nomHis(k)));
+      const valor = en.reduce((t, k) => t + Math.max(0, +k.valor || 0), 0);
+      if (valor <= 0) return;
+      out.push({ periodo: f.periodo, numero: f.numero, kwh: en.reduce((t, k) => t + (+k.cantidad || 0), 0), valor, ajuste: aj.reduce((t, k) => t + (+k.valor || 0), 0), col: aj.some((k) => /SUBSID/.test(nomHis(k))) && !aj.some((k) => /CONTRIB/.test(nomHis(k))) ? 'subsidio' : 'contribucion' });
+    });
+    return out.sort((a, b) => (a.periodo < b.periodo ? -1 : 1));
+  }
+  const fmtTarifa4 = (v, k) => (k > 0 ? (Math.round((v / k) * 10000) / 10000).toFixed(4).replace('.', ',') : '');
+  function mesAnioDe(dmy) { const d = parseDMY(dmy); return d ? MESES[d.getUTCMonth()].charAt(0).toUpperCase() + MESES[d.getUTCMonth()].slice(1) + ' de ' + d.getUTCFullYear() : ''; }
+  const perTxt = (p) => { const m = /^(\d{4})-(\d{2})/.exec(p || ''); return m ? MESES[+m[2] - 1] + ' de ' + m[1] : (p || ''); };
+  /* Completa y verifica la comunicación con el R_HISFAC. El detalle de la comunicación (FPSAC113) viene como IMAGEN: si no se pudo leer
+     (sin OCR), se arma con el cobro del R_HISFAC y el mes se toma de la visita (queda resaltado para confirmarlo). */
+  function completarRecuperacion(R0, his) {
+    if (!R0) return R0;
+    const R = Object.assign({}, R0, { filas: (R0.filas || []).map((f) => Object.assign({}, f)), avisos: (R0.avisos || []).slice() });
+    const cob = cobrosRecuperacion(his); R.cobros = cob;
+    if (!his) return R;
+    if (!cob.length) { if (!R.avisos.some((a) => /ENERG[IÍ]A RECUPERADA/.test(a))) R.avisos.push('No se encontró en el R_HISFAC el concepto ENERGÍA RECUPERADA con valor facturado.'); return R; }
+    const sV = cob.reduce((t, c) => t + c.valor, 0), sA = cob.reduce((t, c) => t + c.ajuste, 0), sK = cob.reduce((t, c) => t + c.kwh, 0);
+    if (!R.filas.length) {
+      const mesVisita = mesAnioDe(R.fechaVisita);
+      cob.forEach((c) => { const m = /^(\d{4})-(\d{2})/.exec(c.periodo || ''); R.filas.push({ mes: (cob.length === 1 && mesVisita) ? mesVisita : (m ? MESES[+m[2] - 1].charAt(0).toUpperCase() + MESES[+m[2] - 1].slice(1) + ' de ' + m[1] : ''), periodo: c.periodo, kwh: String(c.kwh || ''), tarifa: fmtTarifa4(c.valor, c.kwh), valor: fmtInt(c.valor), ajuste: c.ajuste ? fmtInt(c.ajuste) : '', hisfac: true }); });
+      R.col = cob[0].col; R.totales = { kwh: String(sK || ''), valor: fmtInt(sV), ajuste: sA ? fmtInt(sA) : '' }; R.total = sV + sA; R.origenDetalle = 'hisfac';
+      R.avisos = R.avisos.filter((a) => !/suma del detalle/i.test(a));
+      R.avisos.push('El detalle de la comunicación es una imagen y no se pudo leer: se armó con el concepto ENERGÍA RECUPERADA del R_HISFAC (factura ' + (cob.map((c) => perTxt(c.periodo)).join(', ')) + '). Confirme el mes recuperado' + (cob.length === 1 && mesVisita ? ' (se tomó de la fecha de la visita: ' + mesVisita + ')' : '') + '.');
+    } else {
+      const num = (x) => { const n = moneyToInt(String(x || '').replace(/,\d+$/, '')); return n === null ? 0 : n; };
+      const dV = R.filas.reduce((t, f) => t + num(f.valor), 0), dA = R.filas.reduce((t, f) => t + num(f.ajuste), 0);
+      if (Math.abs(dV - sV) > 2 || Math.abs(dA - sA) > 2) R.avisos.push('Lo leído en la comunicación (' + fmtMoney(dV + dA) + ') no coincide con lo facturado en el R_HISFAC como ENERGÍA RECUPERADA (' + fmtMoney(sV + sA) + '). Verifique los valores.');
+      R.origenDetalle = R.origenDetalle || 'comunicacion';
+    }
+    return R;
+  }
+  function valoresRecuperacion(R, opt) {
     const V = {}; if (!R) return V; const set = (k, v) => { if (v !== undefined && v !== null && v !== '') V[k] = { text: String(v), status: 'auto' }; };
     set('FECHA_COMUNICACION_RECUPERACION', R.fecha ? longDate(R.fecha) : ''); set('METODO_DE_CALCULO', R.metodo); set('CLAUSULA_RECUPERACION', R.clausula);
     R.filas.forEach((f, i) => { const n = i + 1; set('MES_RECUPERADO_' + n, f.mes); set('CONSUMO_RECUPERADO_KWH_' + n, f.kwh); set('TARIFA_RECUPERACION_' + n, f.tarifa); set('VALOR_CONSUMO_RECUPERADO_' + n, f.valor); set('SUBSIDIO_RECUPERADO_' + n, f.ajuste); });
     if (R.filas[0]) { const f = R.filas[0]; set('MES_RECUPERADO', f.mes); set('CONSUMO_RECUPERADO_KWH', f.kwh); set('TARIFA_RECUPERACION', f.tarifa); set('VALOR_CONSUMO_RECUPERADO', f.valor); set('SUBSIDIO_RECUPERADO', f.ajuste); }
     if (R.totales) { set('CONSUMO_TOTAL_RECUPERADO_KWH', R.totales.kwh); set('VALOR_TOTAL_CONSUMO_RECUPERADO', R.totales.valor); set('TOTAL_SUBSIDIO_RECUPERADO', R.totales.ajuste); }
     if (R.total !== null && R.total !== undefined) set('TOTAL_RECUPERACION', fmtMoney(R.total));
+    // v69 · datos de la visita que trae la comunicación (si se cargó el acta, esos datos salen del acta)
+    if (!(opt && opt.conActa)) {
+      if (R.fechaVisita) V.FECHA_VISITA = { text: longDate(R.fechaVisita), status: 'auto' };
+      if (R.acta) V.NUMERO_ACTA = { text: R.acta, status: 'auto' };
+      if (R.obs) V.OBSERVACION_DE_LO_ENCONTRADO_EN_LA_VISITA = { text: R.obs.replace(/[.\s]+$/, ''), status: 'review' };
+    }
+    if (R.origenDetalle === 'hisfac') { Object.keys(V).forEach((k) => { if (/^MES_RECUPERADO(_\d+)?$/.test(k)) V[k].status = 'review'; }); }
     return V;
   }
 
@@ -1888,6 +1965,8 @@ const Core = (function () {
     A2: 'Por otra parte, para ESSA es muy importante que nuestros usuarios tengan la tranquilidad y claridad en los cobros realizados a través de la factura; por tanto, teniendo en cuenta que ESSA pudo determinar la causa del aumento de la factura del mes de [MES_FACTURA] de [ANIO] se procede a cobrar los [CONSUMO_KWH] kWh registrados en el equipo de medida el cual en la visita [RESULTADO_DEL_MEDIDOR_EN_LA_VISITA], concluyendo que estos consumos sí fueron realizados en el inmueble.',
     C2: 'Teniendo en cuenta que el cálculo del consumo se realizó mediante lectura tomada directamente del medidor, no se consideró necesario realizar una visita técnica al predio. En este sentido, ESSA, de manera atenta, le sugiere contratar, a su costo, los servicios de un electricista particular idóneo para que revise sus acometidas y determine si existe algún daño o anomalía que esté incidiendo en los consumos registrados, lo anterior teniendo en cuenta lo manifestado en las cláusulas 72 y 73 del Contrato de Condiciones Uniformes, las cuales estipulan que las acometidas y redes internas son propiedad y responsabilidad del usuario.',
     SIN_AJUSTES: 'Teniendo en cuenta los ajustes realizados no se dejan valores en reclamación ni se realiza entrega de factura con sumas no objeto de reclamo.',
+    // v68 · alto consumo: los consumos reclamados no superan el promedio de los 5 meses anteriores → no hay valores en reclamación ni sumas no objeto de reclamo
+    SIN_VALORES: 'No se adjunta factura con sumas que no son objeto de reclamo ni se dejan valores en reclamación, teniendo en cuenta que los consumos reclamados son inferiores al promedio de consumo registrado por el predio.',
     CON_FACTURA: 'Se adjunta factura con las sumas que no son objeto de reclamo por [SUMAS_NO_OBJETO_DE_RECLAMO], quedando en reclamación [TOTAL_RECLAMACION] discriminados de la siguiente manera:',
     SIN_FACTURA: 'No se adjunta factura con sumas no objeto de reclamo teniendo en cuenta los pagos realizados, quedando en reclamación [TOTAL_RECLAMACION] discriminados de la siguiente manera:',
     SIN_FACTURA_B: 'No se adjunta factura con los valores que no hacen parte del reclamo teniendo en cuenta los pagos realizados a la fecha, quedando en reclamación [TOTAL_RECLAMACION], correspondientes a la diferencia entre el consumo reclamado y el promedio de consumo registrado por el predio, discriminados de la siguiente manera:',
@@ -1948,7 +2027,7 @@ const Core = (function () {
     else if (dec.esc === 'N') ps = [];
     else if (dec.esc === 'P') ps = ['[DESVIACION_PROMEDIO]'];
     else ps = ['[DECISION_VISITA_PENDIENTE]'];
-    p.visita = { esc: dec.esc, paragraphs: ps }; p.ajusteProcede = dec.ajuste === 'procede';
+    p.visita = { esc: dec.esc, paragraphs: ps }; p.ajusteProcede = dec.ajuste === 'procede'; p.sinValores = !!o.sinValores;
     if (o.dupRad) p.dupRad = true;
     if (o.textoRad) p.textoRad = true;   // v62 · «RAD EN CONSTRUCCION FEC EN CONSTRUCCION» en el radicado y fecha de salida   // v56 · radicados duplicados incluidos en la respuesta
     return p;
@@ -2048,6 +2127,7 @@ const Core = (function () {
           const tb = doc.importNode(parseXml('<w:body xmlns:w="' + WNS + '">' + REC_INS.tbl + '</w:body>').documentElement.firstChild, true); ph.parentNode.insertBefore(tb, ph);
           ph.parentNode.removeChild(ph);
         } else if (plan.cierre === 'procede' && !plan.sinRecursos && modelP) { const p1 = makePara(modelP, TXT.SIN_AJUSTES); ph.parentNode.insertBefore(p1, ph); ins.push(p1); ph.parentNode.removeChild(ph); }
+        else if (plan.sinValores && !plan.sinRecursos && modelP) { const p1 = makePara(modelP, TXT.SIN_VALORES); ph.parentNode.insertBefore(p1, ph); ins.push(p1); ph.parentNode.removeChild(ph); }
         else if (!plan.exportar) removeWithBlank(ph);
       }
     }
@@ -2069,7 +2149,12 @@ const Core = (function () {
       t.parentNode.insertBefore(p, t); t.parentNode.insertBefore(makeBlank(bl, p), t);
     };
     const nuevoAntes = (ref, model, texto) => { const np = makePara(model, texto); ref.parentNode.insertBefore(np, ref); ins.push(np); ref.parentNode.insertBefore(makeBlank(blankAfter(model), model), ref); return np; };
-    if (plan.cierre === 'procede') {
+    if (plan.sinValores && !plan.sinRecursos && plan.cierre !== 'procede') {
+      // v68 · alto consumo sin valores en reclamación: se coloca la observación en lugar del párrafo/cuadro de sumas y valores en reclamación
+      if (pSin) removeWithBlank(pSin);
+      if (pSumas) { setText(pSumas, TXT.SIN_VALORES); tabs.forEach(dropTable); }
+      else if (tabs.length && modelP) { nuevoAntes(tabs[0], modelP, TXT.SIN_VALORES); tabs.forEach(dropTable); }
+    } else if (plan.cierre === 'procede') {
       // procede ajuste: este párrafo reemplaza el cuadro de valores en reclamación y el párrafo de encima
       if (pSin) setText(pSin, TXT.SIN_AJUSTES);
       else { const ref = pSumas || tabs[0]; const model = pSumas || modelP; if (ref && model) nuevoAntes(ref, model, TXT.SIN_AJUSTES); }
@@ -2609,7 +2694,7 @@ const Core = (function () {
     evalVisita, textoVisita, parseDMY, fmtDMY, normDMY, addDays, diffDays, longDate, dayMonth, mesDeFecha, anioDeFecha, mesDePeriodo,
     pageTextFromItems, parseHisfac, kwhHis, parseAnacom, parseAnacomFilas, buildCycles, claseInfo, cregCobro, tarifaDe, metaImplicita, metaMediana, metaReferencia, median, concept, lectura, tieneAjustes,
     analyze, buildAutoValues, resolve, formatManual, kindOf,
-    esRecuperacion, parseRecuperacion, valoresRecuperacion, RECUP_MARCAS, SUBS_SUMAS, SUBS_DESV, SUBS_MUN, SUBS_EXTRA, subsTabla, subsMunicipio, analizarDesviacion, analizarDesviaciones, textoAnalisis, restarMes, periodoTexto, resumenFactura, esAreasComunes, netearComun, detectarPeriodos, calcularSumas, discriminarSumas, discriminarFactura, discColumnas, sumasCaso,
+    esRecuperacion, parseRecuperacion, completarRecuperacion, cobrosRecuperacion, valoresRecuperacion, RECUP_MARCAS, SUBS_SUMAS, SUBS_DESV, SUBS_MUN, SUBS_EXTRA, subsTabla, subsMunicipio, analizarDesviacion, analizarDesviaciones, textoAnalisis, restarMes, periodoTexto, resumenFactura, esAreasComunes, netearComun, detectarPeriodos, calcularSumas, discriminarSumas, discriminarFactura, discColumnas, sumasCaso,
     TXT, ESCENARIOS, decidir, buildPlan, planKey, applyPlan, radicadosTexto, previewPlanParagraphs, setBase, ensamblarXml, addPlanValues, V_DESV, mesesTexto, facturasTexto, textoPosterior, textoFactor, FISICO,
     listMarkers, maxIndex, usesPairFamily, applyMarkers, plainReplace, previewParagraphs, analyzeTemplate, generateDocx, parseCreg, parseRevision,
     parseRevisiones, analizarReconexion, valoresReconexion, notaVisita, esReconexionConc

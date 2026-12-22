@@ -127,6 +127,7 @@ let plEstado='empty', plError='';
 let asignada=null,filtered=[];
 const pl=document.getElementById('plantillaList');
 const CHECK=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m20 6-11 11-5-5"/></svg>`;
+const PEN_PL=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4 5 5L9 20H4v-5L15 4Z"/><path d="m13 6 5 5"/></svg>`;
 const STAR_PL=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z"/></svg>`;
 const escPl=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 /* v62 · lista de plantillas con desplazamiento: favoritas (★) y usadas recientemente arriba */
@@ -142,6 +143,7 @@ function itemPl(i){const t=plantillas[i],fav=plFavs.includes(t.id);return `
     <div class="plantilla-item ${t.id===asignada?'active':''}" data-i="${i}" data-id="${escPl(t.id)}" data-file="${escPl(t.fileName)}">
       <span class="pl-icon">${DOC}</span>
       <span class="pl-text"><span class="pl-name">${escPl(t.title)}</span></span>
+      <button type="button" class="pl-edit" aria-label="Editar esta plantilla en el Creador de plantillas" title="Editar esta plantilla en el Creador de plantillas">${PEN_PL}</button>
       <button type="button" class="pl-star${fav?' on':''}" aria-pressed="${fav}" aria-label="${fav?'Quitar de favoritas':'Marcar como favorita'}" title="${fav?'Quitar de favoritas':'Marcar como favorita'}">${STAR_PL}</button>
       <span class="check-circ">${CHECK}</span>
     </div>`;}
@@ -163,6 +165,8 @@ renderPl();
 let _plSearchDeb=0;
 document.getElementById('plantillaSearch').addEventListener('input',()=>{clearTimeout(_plSearchDeb);_plSearchDeb=setTimeout(()=>{filtrarPl();renderPl();pl.scrollTop=0;},100);});
 pl.addEventListener('click',e=>{
+  const ed=(e.target as HTMLElement).closest('.pl-edit');
+  if(ed){e.stopImmediatePropagation();const eid=(ed.closest('.plantilla-item') as HTMLElement).dataset.id;if((window as any).__AD_CREADOR_PET)(window as any).__AD_CREADOR_PET(eid);return;}
   const st=(e.target as HTMLElement).closest('.pl-star');
   if(st){e.stopImmediatePropagation();const id=(st.closest('.plantilla-item') as HTMLElement).dataset.id;
     plFavs=plFavs.includes(id)?plFavs.filter(x=>x!==id):[id,...plFavs];guardaPl(LS_PL_FAV,plFavs);
@@ -1603,6 +1607,76 @@ function formatoTitulo(v){
     if(t.closest('#revBarBtn')){e.preventDefault();e.stopImmediatePropagation();postToPanel({type:'ad:reclamo:rev-toggle'});return;}
     if(t.closest('#btnCreaPl')){e.preventDefault();e.stopImmediatePropagation();ensureReclamoFrame();postToPanel({type:'ad:reclamo:crea'});}
   },true);
+  /* ===== v69 · «Creador de plantillas» también en Peticiones =====
+     Es el mismo creador de Reclamos, abierto en modo «Peticiones»: usa SOLO los campos que Peticiones ya sabe llenar
+     (no se crean marcadores nuevos), lee las plantillas actuales (incluidos los campos con otra sintaxis) y guarda en la lista de plantillas. */
+  const PET_ALIAS_KEYS=['DISTINTIVO','NOMBRE','NOMBRE_COMPLETO','NOMBRE_SOLICITANTE','NOMBRE_SUSCRIPTOR','PRIMER_NOMBRE','TIPO_PERSONA_DETECTADO','RADICADO_ENTRADA','RADICADO_SALIDA','FECHA_SOLICITUD','FECHA_RAD_SALIDA','FECHA_RADICADO_SALIDA','NUMERO_CUENTA','NUMERO_PROCESO','DIRECCION_SOLICITANTE','DIRECCION_NOTIFICACION','DEPARTAMENTO','DEPARTAMENTO_SOLICITANTE','MUNICIPIO','MUNICIPIO_SOLICITANTE','CORREO_SOLICITANTE','TELEFONO_SOLICITANTE','NOMBRE_FIRMANTE','FIRMA_DOCUMENTO'];
+  function petCatalogo(){
+    const set=new Set<string>(PET_ALIAS_KEYS);
+    descs.forEach((d:any)=>d.tokens.forEach((k:string)=>set.add(k)));
+    CREG_MAP.forEach((x:any)=>set.add(x[1]));
+    (CAMPOS_RADICACION as readonly string[]).forEach(k=>set.add(k));
+    set.add('RADICADOS_DUPLICADOS');
+    try{const rows=(window.AD&&AD.store&&AD.store.getRows?AD.store.getRows('sac'):null)||[];const r0=rows[0];if(r0)Object.keys(r0).forEach(k=>{const nk=normKey(k);if(nk)set.add(nk);});}catch(e){/* sin SAC */}
+    const kinds:Record<string,string>={FIRMA_DOCUMENTO:'firma'};
+    descs.forEach((d:any)=>d.tokens.forEach((k:string)=>{kinds[k]='manual';}));
+    return {markers:[...set].filter(Boolean).sort(),kinds,alias:{FECHA_RAD_ENTRADA:'FECHA_SOLICITUD'} as Record<string,string>};
+  }
+  (window as any).__AD_PET_MARCADORES=()=>petCatalogo().markers;
+  let cvUrlCache:string|null=null,cvWrap:HTMLElement|null=null,cvFrame:HTMLIFrameElement|null=null,cvEdit:string|null=null;
+  async function cvPetUrl(){
+    if(cvUrlCache)return cvUrlCache;
+    const mod:any=await import('../reclamo-panel/creador.js');const src=await mod.cvSrc();
+    const b=atob(String(src||'').trim()),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i)^35^((i*131)&255);
+    cvUrlCache=URL.createObjectURL(new Blob([u],{type:'text/html;charset=utf-8'}));return cvUrlCache;
+  }
+  const plNombre=(t:any)=>String(t.title||t.fileName||'').replace(/\.docx$/i,'');
+  async function cvAbrePet(editId?:string){
+    if(cvWrap)return;
+    cvEdit=typeof editId==='string'&&editId?editId:null;
+    const w=document.createElement('div');w.className='cv-pet-wrap';w.id='cvPetWrap';
+    const fr=document.createElement('iframe');fr.title='Creador de plantillas · Peticiones';fr.src=await cvPetUrl();
+    w.appendChild(fr);document.body.appendChild(w);document.body.classList.add('cv-pet-on');cvWrap=w;cvFrame=fr;
+  }
+  function cvCierraPet(){if(cvWrap)cvWrap.remove();cvWrap=null;cvFrame=null;cvEdit=null;document.body.classList.remove('cv-pet-on');}
+  (window as any).__AD_CREADOR_PET=cvAbrePet;
+  window.addEventListener('click',e=>{
+    if(genMode==='reclamo')return;
+    const t=e.target as HTMLElement|null;
+    if(t&&t.closest('#btnCreaPl')){e.preventDefault();e.stopImmediatePropagation();void cvAbrePet();}
+  },true);
+  const tplDeMeta=(id:string)=>{try{return (AD.store.getTemplates()||[]).find((t:any)=>t.id===id)||null;}catch(e){return null;}};
+  window.addEventListener('message',async(e:MessageEvent)=>{
+    if(!cvFrame||e.source!==cvFrame.contentWindow)return;
+    const d:any=e.data||{};if(!d.type)return;
+    const resp=(m:any)=>{try{cvFrame&&cvFrame.contentWindow&&cvFrame.contentWindow.postMessage(m,'*');}catch(x){/* cerrado */}};
+    if(d.type==='cv-ready'){
+      const cat=petCatalogo(),lista=(AD.store.getTemplates()||[]).map((t:any)=>({id:t.id,name:plNombre(t)}));
+      const init:any={type:'cv-init',mode:'peticiones',markers:cat.markers,kinds:cat.kinds,alias:cat.alias,templates:lista,bases:[],theme:document.documentElement.getAttribute('data-theme')||'light'};
+      const meta=cvEdit?tplDeMeta(cvEdit):null,blob=cvEdit?AD.store.getTemplateBlob(cvEdit):null;
+      if(meta&&blob){init.bytes=new Uint8Array(await blob.arrayBuffer());init.name=plNombre(meta);init.editId=meta.id;}
+      resp(init);return;
+    }
+    if(d.type==='cv-close'){cvCierraPet();return;}
+    if(d.type==='cv-getTemplate'){
+      const meta=tplDeMeta(String(d.id)),blob=AD.store.getTemplateBlob(String(d.id));
+      if(!meta||!blob){resp({type:'cv-template',msg:'No se encontró la plantilla en Peticiones.'});return;}
+      resp({type:'cv-template',id:meta.id,name:plNombre(meta),bytes:new Uint8Array(await blob.arrayBuffer())});return;
+    }
+    if(d.type==='cv-save'){
+      try{
+        const meta=d.editId?tplDeMeta(String(d.editId)):null;
+        const base=String(d.name||'Plantilla').replace(/\.docx$/i,'').replace(/[\\/:*?"<>|]/g,'').replace(/\s+/g,' ').trim()||'Plantilla';
+        const fileName=meta?meta.fileName:base+'.docx';
+        const file=new File([d.bytes],fileName,{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',lastModified:Date.now()});
+        const r:any=await AD.store.addTemplates([file]);
+        if(r&&r.ok===false){resp({type:'cv-error',msg:String(r.error||'No se pudo guardar la plantilla en Peticiones.')});return;}
+        resp({type:'cv-saved',id:String(fileName).trim().toLowerCase(),name:plNombre({title:fileName.replace(/\.docx$/i,'')}),fileId:d.fileId});
+      }catch(err:any){resp({type:'cv-error',msg:'No se pudo guardar la plantilla en Peticiones: '+(err&&err.message?err.message:err)});}
+    }
+  });
+  /* el botón avisa qué hace según la pestaña */
+  (()=>{const b=document.getElementById('btnCreaPl');if(!b)return;const t=()=>{b.title=document.documentElement.dataset.genMode==='reclamo'?'Convertir una respuesta en Word en plantilla de reclamo, o crear una nueva':'Crear o editar plantillas de Peticiones con los mismos campos que ya usa Peticiones';};t();new MutationObserver(t).observe(document.documentElement,{attributes:true,attributeFilter:['data-gen-mode']});})();
   /* Arranque de Reclamos: el panel se prepara en segundo plano (al pasar el puntero por «Reclamos»
      o cuando el equipo queda libre) para que al abrirlo ya esté listo. */
   const btnRc=document.querySelector<HTMLButtonElement>('.modo-gen [data-modo="reclamo"]');

@@ -298,7 +298,7 @@
     </div>
   </div>
   <div class="modal" id="mRes" role="dialog" aria-modal="true">
-  <div class="mbox" style="max-width:1150px">
+  <div class="mbox resBox" style="max-width:1150px">
     <div class="mhead">
       <div><div class="mhTit"><span class="mhIco" data-m2i="bars" aria-hidden="true"></span><div><h3>Resumen general</h3><p id="resSub"></p></div></div></div>
       <div style="display:flex;gap:8px;align-items:center">
@@ -306,11 +306,11 @@
         <button class="cerrar" id="resCerrar">&times;</button>
       </div>
     </div>
-    <div class="mbody"><div class="resCols" style="grid-template-columns:1fr">
-      <div><h4>PQRS recibidas por día</h4><div class="resScroll"><table id="tResDia"><thead><tr>
-        <th>Día</th><th>Recibo</th><th>Vence</th><th class="num">PQRS</th></tr></thead><tbody></tbody></table></div></div>
-      <div><h4>PQRS por usuario responsable</h4><div class="resScroll"><table id="tResUsr"><thead></thead><tbody></tbody></table></div></div>
-    </div></div>
+    <div class="mbody resV71">
+      <div class="resKpis" id="resKpis"></div>
+      <div class="resScroll"><table id="tResUsr" class="resMatriz"><thead></thead><tbody></tbody></table></div>
+      <p class="resNota" id="resNota"></p>
+    </div>
   </div>
 </div>
 <div class="modal" id="mConf" role="dialog" aria-modal="true">

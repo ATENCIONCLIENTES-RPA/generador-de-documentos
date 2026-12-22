@@ -1,6 +1,7 @@
-// @ts-nocheck — lógica del calendario v40 trasladada desde calendario.html (mismo diseño y comportamiento).
+// @ts-nocheck — v71 · Calendario especializado en la gestión de PQRS: hoja continua por meses, conteo de días hábiles, seguimiento de radicados y notas (clic derecho).
 import './calendario.css';
-import { formatearFecha, plazosDe } from '../../services/dias-habiles';
+import { plazosDe } from '../../services/dias-habiles';
+import * as SG from '../../services/seguimiento';
 
 /* ==========================================================================
    Puente con el Asistente Documental
@@ -37,7 +38,7 @@ if(INTEGRADO){
 
 (function(){
 'use strict';
-/* ===================== Íconos (trazo minimalista) ===================== */
+/* ===================== Íconos ===================== */
 const P={
   chevL:'<path d="M15 18l-6-6 6-6"/>',chevR:'<path d="M9 18l6-6-6-6"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="M18 6L6 18M6 6l12 12"/>',check:'<path d="M20 6L9 17l-5-5"/>',
@@ -45,51 +46,36 @@ const P={
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   pen:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   note:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
-  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
   alert:'<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5v.01"/>',
-  cake:'<path d="M4 21h16v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2z"/><path d="M4 16c2 1.5 4 1.5 6 0s4-1.5 6 0 3 1 4 0M12 11V7M12 4.5v.01"/>',
   lock:'<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>',
   flag:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
-  tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8" r="1.3"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>'
+  tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8" r="1.3"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+  pin:'<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  copy:'<rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>',
+  eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'
 };
 const ic=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(P[n]||'')+'</svg>';
 document.querySelectorAll('#mCal [data-i]').forEach(e=>{e.insertAdjacentHTML('afterbegin',ic(e.dataset.i))});
 
-/* ===================== Tipos de evento ===================== */
-const TIPOS={
-  nota:{lb:'Nota',i:'note'},
-  reunion:{lb:'Reunión',i:'users'},
-  vence:{lb:'Vencimiento',i:'alert'},
-  cumple:{lb:'Cumpleaños',i:'cake'}
-};
+/* ===================== Persistencia (repositorio local, por firmante) ===================== */
+const REPO2={getItem:k=>repoGet(k),setItem:(k,v)=>{repoSet(k,v);return true}};
+const DUENO=USUARIO.nombre||'';
+const cargaNotas=()=>SG.cargar(REPO2,SG.NOTAS_KEY,DUENO).map(e=>Object.assign({},e,{tipo:'nota'}));
+const cargaSegs=()=>SG.cargar(REPO2,SG.SEG_KEY,DUENO);
+const persist=()=>{try{SG.guardar(REPO2,SG.NOTAS_KEY,DUENO,S.notas);SG.avisaCambio()}catch(e){toast('No fue posible guardar en este equipo')}};
 
-/* ===================== Persistencia =====================
-   Usa el repositorio local del Asistente Documental (el mismo de los demás
-   módulos, vía AD.data/AD.backup) y, si no está disponible, localStorage.
-   Cada usuario (firmante configurado en Recursos) tiene su propia agenda. */
-const CalStore={
-  key:'essa_calendario_v2',
-  dueno:USUARIO.clave||'__sin_perfil',
-  leeTodo(){try{const v=JSON.parse(repoGet(this.key)||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch(e){return {}}},
-  load(){const t=this.leeTodo(),a=t[this.dueno];return Array.isArray(a)?a:[]},
-  save(l){try{const t=this.leeTodo();t[this.dueno]=l;repoSet(this.key,JSON.stringify(t))}catch(e){toast('No fue posible guardar la agenda')}}
-};
-/* ===================== Utilidades de fecha ===================== */
+/* ===================== Fechas ===================== */
+const {K,D,addK,hoyK,okK,fCorta,fLarga,diaEn,enesimo,fase}=SG;
 const pad=n=>String(n).padStart(2,'0');
-const K=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-const D=k=>{const[a,m,d]=k.split('-').map(Number);return new Date(a,m-1,d)};
 const add=(d,n)=>{const r=new Date(d);r.setDate(r.getDate()+n);return r};
-const lunes=d=>{const r=new Date(d.getFullYear(),d.getMonth(),d.getDate());return add(r,-((r.getDay()+6)%7))};
-const hoyK=()=>K(new Date());
 const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const DIA=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
-const DC=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
-const hm=t=>{if(!t)return null;const[h,m]=t.split(':').map(Number);return h*60+m};
-const fmtH=t=>{if(!t)return'';const[h,m]=t.split(':').map(Number);const ap=h>=12?'p. m.':'a. m.';return((h%12)||12)+':'+pad(m)+' '+ap};
-
-/* Festivos de Colombia (Ley 51 de 1983 · traslado a lunes) */
+const MI=d=>d.getFullYear()*12+d.getMonth();
+const MIk=k=>MI(D(k));
+const mesDe=i=>new Date(Math.floor(i/12),i%12,1);
 const fesCache={};
 function festivos(y){
   if(fesCache[y])return fesCache[y];
@@ -108,311 +94,377 @@ function festivos(y){
   return fesCache[y]=r;
 }
 const fes=k=>festivos(+k.slice(0,4))[k]||null;
+const habil=k=>diaEn(k,k)===1;
+const relTxt=k=>{const n=Math.round((D(k)-D(hoyK()))/864e5);if(n===0)return'hoy';if(n===1)return'mañana';if(n===-1)return'ayer';return n>0?'en '+n+' días':'hace '+(-n)+' días'};
+function textoRad(rad,desde,al){
+  const r=SG.infoRad(desde,al),quien=rad?'El radicado '+rad:'La PQR';
+  if(r.n<=0)return quien+' recibido el '+fLarga(desde)+' aún no inicia su conteo al '+fLarga(al)+'; su respuesta vencería el '+fLarga(r.d15)+'.';
+  let t=quien+' recibido el '+fLarga(desde)+' se encuentra al '+fLarga(al)+' en el día hábil '+r.n+' de 15';
+  if(r.n<15)t+='; le quedan '+r.restan+(r.restan===1?' día hábil':' días hábiles')+' y su respuesta vence el '+fLarga(r.d15)+'.';
+  else if(r.n===15)t+='; su respuesta vence ese mismo día.';
+  else if(r.n<=20)t+='; la respuesta venció el '+fLarga(r.d15)+' y está en el día '+(r.n-15)+' de 5 de correspondencia (hasta el '+fLarga(r.d20)+').';
+  else t+='; la respuesta venció el '+fLarga(r.d15)+' y el término de correspondencia terminó el '+fLarga(r.d20)+'.';
+  return t;
+}
 
 /* ===================== Estado ===================== */
 const $=id=>document.getElementById(id);
-const S={view:'mes',sel:hoyK(),eventos:CalStore.load(),filtro:new Set(Object.keys(TIPOS)),qTipo:'nota',edit:null};
-const persist=()=>CalStore.save(S.eventos);
-const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-/* Migración única desde el calendario anterior del Cuadro (clave «essa_calendario»):
-   notas → eventos tipo «Nota»; cumpleaños (MM-DD) → «Cumpleaños» que se repite cada año.
-   No borra nada del calendario anterior. */
+const hoy0=MI(new Date());
+const S={sel:hoyK(),notas:cargaNotas(),segs:cargaSegs(),cnt:null,r0:hoy0-12,r1:hoy0+6,edit:null,popCnt:false,visto:new Set(),segEdit:null};
+const uid=SG.uid;
+const notasDe=k=>S.notas.filter(e=>e.fecha===k).sort((a,b)=>String(a.titulo).localeCompare(String(b.titulo)));
+function mapaConteo(){
+  if(!S.cnt)return null;
+  const m={},tope=Math.max(20,Math.min(60,diaEn(S.cnt.desde,hoyK())));let n=0;
+  for(let k=S.cnt.desde,g=0;g<500;g++,k=addK(k,1)){if(habil(k)){n++;m[k]=n}else m[k]=0;if(n>=tope)break}
+  return m;
+}
+function segEn(k){const o={d15:[],d20:[]};S.segs.forEach(s=>{const r=SG.infoRad(s.desde);if(r.d15===k)o.d15.push(s);if(r.d20===k)o.d20.push(s)});return o}
 function migrarCalendarioAnterior(){
-  const marca='essa_calendario_v2_mig:'+CalStore.dueno;
+  const marca='essa_calendario_v2_mig:'+(USUARIO.clave||'__sin_perfil');
   try{if(repoGet(marca))return}catch(e){return}
   let viejo=null;try{viejo=JSON.parse(repoGet('essa_calendario')||'null')}catch(e){}
-  const b=viejo&&viejo.u&&viejo.u[CalStore.dueno];
-  let n=0;
-  if(b){
-    Object.entries(b.notas||{}).forEach(([k,L])=>(L||[]).forEach(t=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||!t)return;
-      S.eventos.push({id:uid(),creado:Date.now(),titulo:String(t),fecha:k,tipo:'nota',ini:null,fin:null,desc:'',mig:1});n++}));
-    const y=new Date().getFullYear();
-    Object.entries(b.cumple||{}).forEach(([md,L])=>(L||[]).forEach(t=>{if(!/^\d{2}-\d{2}$/.test(md)||!t)return;
-      S.eventos.push({id:uid(),creado:Date.now(),titulo:String(t),fecha:(y-1)+'-'+md,tipo:'cumple',anual:true,ini:null,fin:null,desc:'',mig:1});n++}));
-    if(n){persist();render()}
-  }
+  const b=viejo&&viejo.u&&viejo.u[USUARIO.clave||'__sin_perfil'];let n=0;
+  if(b){Object.entries(b.notas||{}).forEach(([k,L])=>(L||[]).forEach(t=>{if(!okK(k)||!t)return;
+      S.notas.push({id:uid(),creado:Date.now(),titulo:String(t),fecha:k,tipo:'nota',desc:'',mig:1});n++}));
+    if(n){persist();render()}}
   try{repoSet(marca,'1')}catch(e){}
-  if(n)setTimeout(()=>toast(n+' nota(s) y cumpleaños traídos del calendario anterior'),400);
 }
-const orden=(a,b)=>(a.ini?1:0)-(b.ini?1:0)||(hm(a.ini)||0)-(hm(b.ini)||0)||a.titulo.localeCompare(b.titulo);
-/* Los cumpleaños se repiten cada año (como en el calendario anterior del Cuadro). */
-const ocurre=(e,k)=>e.fecha===k||(e.tipo==='cumple'&&e.anual!==false&&k>e.fecha&&e.fecha.slice(5)===k.slice(5));
-const delDia=k=>S.eventos.filter(e=>ocurre(e,k)&&S.filtro.has(e.tipo)).sort(orden);
-/* Ocurrencias entre dos fechas (incluidas): [{e,k}] */
-function enRango(a,b,todos){const out=[];for(let d=D(a);K(d)<=b;d=add(d,1)){const k=K(d);
-  S.eventos.forEach(e=>{if(ocurre(e,k)&&(todos||S.filtro.has(e.tipo)))out.push({e,k})})}return out}
 
-/* ===================== Render principal ===================== */
-function render(anim){
-  renderBar();
-  const g=$('calGrid');
-  g.className='';g.removeAttribute('style');
-  if(S.view==='mes')renderMes(g);else if(S.view==='semana')renderSemana(g);else renderDia(g);
-  if(anim){void g.offsetWidth;g.classList.add('anim-'+anim)}
-  renderPanel();renderMini();renderProx();renderLeyenda();renderStats();
+/* ===================== Render ===================== */
+function render(){renderGrid();renderBar();renderPanel();renderCalc();renderSeg();renderLeyenda();renderStats();renderAlerta();S.popCnt=false}
+function celda(k,cm,hk){
+  const d=D(k),w=d.getDay(),fe=fes(k),nt=notasDe(k),c=['calD'];
+  if(w===6)c.push('sab');if(w===0)c.push('dom');if(fe)c.push('fes');if(k===hk)c.push('hoy');if(k===S.sel)c.push('sel');
+  let badge='';
+  if(cm&&k in cm){const n=cm[k];
+    if(n>0){const f=fase(n);c.push('cz','cz-'+f.c);badge='<span class="cdN'+(S.popCnt?' pop':'')+'" style="--d:'+Math.min(n,30)*22+'ms" title="Día hábil '+n+'">'+n+'</span>'}
+    else c.push('cz','cz-nh');
+    if(k===S.cnt.desde)c.push('cz-ini');}
+  const sg=segEn(k);
+  const segTxt=(sg.d15.length?'<span class="sgV" title="Vence: '+esc(sg.d15.map(s=>s.rad||fLarga(s.desde)).join(', '))+'">'+ic('alert')+'<span>'+sg.d15.length+' vence'+(sg.d15.length>1?'n':'')+'</span></span>':'');
+  return '<div class="'+c.join(' ')+'" role="button" tabindex="'+(k===S.sel?0:-1)+'" data-k="'+k+'" aria-label="'+DIA[w]+' '+d.getDate()+' de '+MES[d.getMonth()]+(fe?', festivo '+fe:'')+(cm&&cm[k]>0?', día hábil '+cm[k]:'')+(nt.length?', '+nt.length+' nota(s)':'')+'">'
+    +'<div class="top"><span class="n">'+d.getDate()+'</span>'+(nt.length>1?'<span class="cnt">'+nt.length+'</span>':'')+badge+'</div>'
+    +(k===(S.cnt&&S.cnt.desde)?'<span class="llego">'+ic('pin')+'Llegó'+(S.cnt.rad?' · '+esc(S.cnt.rad):'')+'</span>':'')
+    +(fe?'<span class="fesN" title="'+esc(fe)+'">'+ic('flag')+'<span>'+esc(fe)+'</span></span>':'')
+    +segTxt
+    +nt.slice(0,1).map(e=>'<span class="it t-nota'+(e.segId?' seg':'')+'" data-id="'+e.id+'" title="'+esc(e.titulo)+'"><span>'+esc(e.titulo)+'</span></span>').join('')
+    +(nt.length>1?'<span class="more">+'+(nt.length-1)+' nota'+(nt.length>2?'s':'')+'</span>':'')
+    +'</div>';
+}
+function renderGrid(){
+  const g=$('calGrid'),hk=hoyK(),cm=mapaConteo();let h='';
+  for(let i=S.r0;i<=S.r1;i++){
+    const f=mesDe(i),y=f.getFullYear(),m=f.getMonth(),dim=new Date(y,m+1,0).getDate(),lead=(f.getDay()+6)%7,id=y+'-'+pad(m+1);
+    let nh=0,nf=0,nn=0;for(let dd=1;dd<=dim;dd++){const k=id+'-'+pad(dd);if(habil(k))nh++;if(fes(k))nf++;nn+=notasDe(k).length}
+    const cls=['mBox'];if(i===hoy0)cls.push('mHoy');if(S.visto.has(id))cls.push('vis');if(S.sel.slice(0,7)===id)cls.push('mSel');
+    h+='<section class="'+cls.join(' ')+'" data-m="'+id+'" aria-label="'+MES[m]+' de '+y+'"><header class="mBoxH"><b>'+cap(MES[m])+'</b><span class="yy">'+y+'</span>'
+      +'<span class="mMeta"><span>'+nh+' hábiles</span>'+(nf?'<span class="mf">'+nf+' festivo'+(nf>1?'s':'')+'</span>':'')+(nn?'<span class="mn">'+nn+' nota'+(nn>1?'s':'')+'</span>':'')+'</span></header><div class="mBoxG">';
+    for(let x=0;x<lead;x++)h+='<div class="calE" aria-hidden="true"></div>';
+    for(let dd=1;dd<=dim;dd++)h+=celda(id+'-'+pad(dd),cm,hk);
+    h+='</div></section>';
+  }
+  g.innerHTML=h;observa();
+}
+let IO=null;
+function observa(){
+  if(!('IntersectionObserver' in window)){document.querySelectorAll('#calGrid .mBox').forEach(b=>b.classList.add('vis'));return}
+  if(!IO)IO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('vis');S.visto.add(e.target.dataset.m);IO.unobserve(e.target)}}),{root:$('calBody'),rootMargin:'80px'});
+  document.querySelectorAll('#calGrid .mBox:not(.vis)').forEach(b=>IO.observe(b));
+}
+function mesVisible(){
+  const b=$('calBody'),v0=b.scrollTop+28,v1=b.scrollTop+b.clientHeight;let best=null,bh=-1;
+  for(const x of document.querySelectorAll('#calGrid .mBox')){const t=x.offsetTop,h=Math.min(v1,t+x.offsetHeight)-Math.max(v0,t);if(h>bh){bh=h;best=x}if(t>v1)break}
+  return (best||document.querySelector('#calGrid .mBox')).dataset.m;
 }
 function renderBar(){
-  const d=D(S.sel);let t;
-  if(S.view==='mes')t=MES[d.getMonth()]+' <span>'+d.getFullYear()+'</span>';
-  else if(S.view==='semana'){const a=lunes(d),b=add(a,6);
-    t=a.getMonth()===b.getMonth()?a.getDate()+' – '+b.getDate()+' de '+MES[b.getMonth()]+' <span>'+b.getFullYear()+'</span>'
-      :a.getDate()+' '+MES[a.getMonth()].slice(0,3)+'. – '+b.getDate()+' '+MES[b.getMonth()].slice(0,3)+'. <span>'+b.getFullYear()+'</span>'}
-  else t=DIA[d.getDay()]+' '+d.getDate()+' <span>de '+MES[d.getMonth()]+'</span>';
-  $('calMes').innerHTML=cap(t);
-  const lb={mes:['Mes anterior','Mes siguiente'],semana:['Semana anterior','Semana siguiente'],dia:['Día anterior','Día siguiente']}[S.view];
-  $('calPrev').setAttribute('aria-label',lb[0]);$('calNext').setAttribute('aria-label',lb[1]);
-  document.querySelectorAll('#mCal .seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.view));
-  moverThumb();
-}
-function moverThumb(){
-  const b=document.querySelector('#mCal .seg button[aria-pressed="true"]'),t=document.querySelector('#mCal .seg .thumb');
-  if(b&&t){t.style.left=b.offsetLeft+'px';t.style.width=b.offsetWidth+'px'}
-}
-function chip(e){return '<span class="it t-'+e.tipo+'" title="'+esc(e.titulo)+'">'+(e.ini?'<time>'+e.ini+'</time>':'')+'<span>'+esc(e.titulo)+'</span></span>'}
-
-function renderMes(g){
-  const s=D(S.sel),f=new Date(s.getFullYear(),s.getMonth(),1),ini=lunes(f),
-    dim=new Date(s.getFullYear(),s.getMonth()+1,0).getDate(),filas=Math.ceil((((f.getDay()+6)%7)+dim)/7),hk=hoyK();
-  let h=DC.map((d,i)=>'<div class="calH'+(i===6?' dom':'')+'" aria-hidden="true">'+d+'</div>').join('');
-  for(let i=0;i<filas*7;i++){
-    const d=add(ini,i),k=K(d),w=d.getDay(),fe=fes(k),ev=delDia(k),c=['calD'];
-    if(d.getMonth()!==s.getMonth())c.push('otro');if(w===6)c.push('sab');if(w===0)c.push('dom');if(fe)c.push('fes');
-    if(k===hk)c.push('hoy');if(k===S.sel)c.push('sel');
-    const vis=fe?1:2;
-    h+='<div class="'+c.join(' ')+'" role="button" tabindex="'+(k===S.sel?0:-1)+'" data-k="'+k+'" aria-label="'+DIA[w]+' '+d.getDate()+' de '+MES[d.getMonth()]+(fe?', festivo '+fe:'')+(ev.length?', '+ev.length+' evento(s)':'')+'">'
-      +'<div class="top"><span class="n">'+d.getDate()+'</span>'+(ev.length>vis?'<span class="cnt">'+ev.length+'</span>':'')+'</div>'
-      +(fe?'<span class="fesN" title="'+esc(fe)+'">'+ic('flag')+'<span>'+esc(fe)+'</span></span>':'')
-      +ev.slice(0,vis).map(chip).join('')
-      +(ev.length>vis?'<span class="more">+'+(ev.length-vis)+' más</span>':'')
-      +'<span class="dots">'+ev.slice(0,4).map(e=>'<i class="t-'+e.tipo+'"></i>').join('')+'</span></div>';
-  }
-  g.innerHTML=h;
-}
-function renderSemana(g){
-  g.style.display='block';
-  const a=lunes(D(S.sel)),hk=hoyK();let h='<div class="wk">';
-  for(let i=0;i<7;i++){
-    const d=add(a,i),k=K(d),fe=fes(k),ev=delDia(k),c=['wkC'];
-    if(k===hk)c.push('hoy');if(k===S.sel)c.push('sel');if(fe)c.push('fes');if(d.getDay()===0)c.push('dom');
-    h+='<div class="'+c.join(' ')+'" data-k="'+k+'"><div class="wkH"><small>'+DC[i]+'</small><b>'+d.getDate()+'</b>'+(fe?'<em>'+esc(fe)+'</em>':'')+'</div><div class="wkB">'
-      +(ev.length?ev.map(e=>'<div class="ev t-'+e.tipo+'" data-id="'+e.id+'"><time>'+(e.ini?fmtH(e.ini):'Todo el día')+'</time><b>'+esc(e.titulo)+'</b></div>').join('')
-      :'<div class="libre">'+ic('plus')+'Sin eventos</div>')+'</div></div>';
-  }
-  g.innerHTML=h+'</div>';
-}
-const H0=6,H1=21,HP=40;
-function renderDia(g){
-  g.style.display='block';
-  const k=S.sel,ev=delDia(k),todo=ev.filter(e=>!e.ini),hor=ev.filter(e=>e.ini);
-  let h='<div class="dy"><div class="dyAll"><small>Todo el día</small>'+(fes(k)?'<span class="it t-vence">'+ic('flag')+'<span>'+esc(fes(k))+'</span></span>':'')
-    +(todo.length?todo.map(e=>chip(e).replace('<span class="it','<span data-id="'+e.id+'" class="it')).join(''):(fes(k)?'':'<span style="font-size:12px;color:var(--c-tx3)">Sin eventos de día completo</span>'))+'</div>';
-  h+='<div class="dyHrs">';for(let x=H0;x<H1;x++)h+='<div>'+((x%12)||12)+(x<12?' a. m.':' p. m.')+'</div>';h+='</div><div class="dyCol">';
-  for(let x=H0;x<H1;x++)h+='<div class="dySlot" data-h="'+pad(x)+':00"></div>';
-  // Distribución en columnas si hay solapamientos
-  const it=hor.map(e=>{const s=Math.max(hm(e.ini),H0*60),f=Math.max(Math.min(hm(e.fin||e.ini)||s+60,H1*60),s+30);return{e,s,f}}).sort((a,b)=>a.s-b.s);
-  const cols=[];it.forEach(o=>{let c=cols.findIndex(f=>f<=o.s);if(c<0){c=cols.length;cols.push(0)}cols[c]=o.f;o.c=c});
-  const nc=Math.max(cols.length,1);
-  it.forEach(o=>{const top=(o.s-H0*60)/60*HP,ht=Math.max((o.f-o.s)/60*HP-4,26),w=100/nc;
-    h+='<div class="dyEv t-'+o.e.tipo+'" data-id="'+o.e.id+'" style="top:'+(top+2)+'px;height:'+ht+'px;left:calc('+(w*o.c)+'% + 8px);right:auto;width:calc('+w+'% - 12px)"><time>'+fmtH(o.e.ini)+(o.e.fin?' – '+fmtH(o.e.fin):'')+'</time><br><b>'+esc(o.e.titulo)+'</b></div>'});
-  if(k===hoyK()){const n=new Date(),m=n.getHours()*60+n.getMinutes();if(m>=H0*60&&m<=H1*60)h+='<div class="now" style="top:'+((m-H0*60)/60*HP)+'px"></div>'}
-  g.innerHTML=h+'</div></div>';
-  const col=g.querySelector('.dyCol');if(col&&col.scrollIntoView){/* sin desplazamiento forzado */}
+  const id=mesVisible(),[y,m]=id.split('-').map(Number);
+  $('calMes').innerHTML=cap(MES[m-1])+' <span>'+y+'</span>';$('calIr').value=id;
+  const cb=$('cntBar');
+  if(S.cnt){const r=SG.infoRad(S.cnt.desde);cb.hidden=false;
+    cb.innerHTML='<span class="cbI cz-'+r.fase+'">'+(r.n||'—')+'</span><span class="cbT"><b>'+(S.cnt.rad?esc(S.cnt.rad):'Conteo desde '+fCorta(S.cnt.desde))+'</b><small>'+(r.n?'Hoy: día '+r.n+' · '+esc(r.texto):esc(r.texto))+'</small></span>'
+      +'<button type="button" class="icoBtn" id="cbIr" title="Ir a la fecha de llegada" aria-label="Ir a la fecha de llegada">'+ic('eye')+'</button>'
+      +'<button type="button" class="icoBtn del" id="cbX" title="Quitar el conteo del calendario" aria-label="Quitar el conteo">'+ic('x')+'</button>';}
+  else{cb.hidden=true;cb.innerHTML=''}
 }
 
 /* ===================== Panel del día ===================== */
 function renderPanel(){
-  const d=D(S.sel),k=S.sel,w=d.getDay(),fe=fes(k),ev=delDia(k);
-  const tag=fe?'<span class="tag tagFes">'+ic('flag')+'Festivo · '+esc(fe)+'</span>':w===0?'<span class="tag tagDom">Domingo</span>':w===6?'<span class="tag tagSab">Sábado</span>':'<span class="tag tagHab">Día hábil</span>';
+  const d=D(S.sel),k=S.sel,w=d.getDay(),fe=fes(k),hk=hoyK();
+  const tag=fe?'<span class="tag tagFes">'+ic('flag')+'Festivo · '+esc(fe)+'</span>':w===0?'<span class="tag tagDom">Domingo · no hábil</span>':w===6?'<span class="tag tagSab">Sábado · no hábil</span>':'<span class="tag tagHab">Día hábil</span>';
   const rel=relTxt(k);
-  let h='<div class="pHead"><div class="calDueno">'+ic('lock')+'<span>'+(USUARIO.nombre?'Agenda personal de <b>'+esc(USUARIO.nombre)+'</b>':'Agenda personal · solo en este equipo')+'</span></div>'
+  let h='<div class="pHead"><div class="calDueno">'+ic('lock')+'<span>'+(USUARIO.nombre?'Agenda de <b>'+esc(USUARIO.nombre)+'</b>':'Agenda personal · solo en este equipo')+'</span></div>'
     +'<div class="pDate"><span class="pNum grad">'+d.getDate()+'</span><div><h5>'+DIA[w]+'</h5><p>'+cap(MES[d.getMonth()])+' de '+d.getFullYear()+(rel?' · '+rel:'')+'</p></div></div>'+tag+'</div>';
-  const pz=plazosDe(d),esHoy=k===hoyK(),
-    lbl10=esHoy?(pz.esHabil?'Hoy cumple 10 días hábiles lo radicado el':'Último día hábil: cumplió 10 días hábiles lo radicado el'):'Cumple 10 días hábiles lo radicado el',
-    lbl15=esHoy?(pz.esHabil?'Hoy vence lo radicado el':'Último día hábil: venció lo radicado el'):'Vence lo radicado el',
-    lbl20=esHoy?(pz.esHabil?'Hoy es día 5 de correspondencia para lo que llegó el':'Último día hábil: día 5 de correspondencia para lo que llegó el'):'Día 5 de correspondencia para lo que llegó el';
-  /* v67 · plazos de respuesta destacados: día 10 (alerta temprana) y día 15 (vencimiento); correspondencia en un renglón aparte */
-  h+='<div class="pPlazos" aria-label="Plazos del día seleccionado">'
-    +'<div class="pPlazo pz10"><span class="pzN" aria-hidden="true">10</span><div class="pzT"><small>Día 10 · respuesta</small><p>'+lbl10+'</p><strong>'+formatearFecha(pz.vence10)+'</strong></div></div>'
-    +'<div class="pPlazo pz15"><span class="pzN" aria-hidden="true">15</span><div class="pzT"><small>Día 15 · respuesta</small><p>'+lbl15+'</p><strong>'+formatearFecha(pz.vence15)+'</strong></div></div>'
-    +'<div class="pPlazo pz20"><span class="pzI">'+ic('note')+'</span><div class="pzT"><small>Días 16 a 20 · correspondencia</small><p>'+lbl20+' <b>'+formatearFecha(pz.llego20)+'</b></p></div></div>'
-    +'</div>';
-  h+='<div class="pBody"><div class="pSub"><span>Eventos del día</span><span>'+ev.length+'</span></div>';
-  h+=ev.length?'<ul class="pList">'+ev.map(e=>'<li class="t-'+e.tipo+'"><span class="eI">'+ic(TIPOS[e.tipo].i)+'</span><div class="eT" data-id="'+e.id+'" tabindex="0" role="button" aria-label="Editar '+esc(e.titulo)+'"><b>'+esc(e.titulo)+'</b><span>'+TIPOS[e.tipo].lb+' · '+(e.ini?fmtH(e.ini)+(e.fin?' – '+fmtH(e.fin):''):'Todo el día')+'</span>'+(e.desc?'<p>'+esc(e.desc)+'</p>':'')+'</div>'
-      +'<div class="eA"><button class="icoBtn" data-ed="'+e.id+'" aria-label="Editar">'+ic('pen')+'</button><button class="icoBtn del" data-del="'+e.id+'" aria-label="Eliminar">'+ic('trash')+'</button></div></li>').join('')+'</ul>'
-    :'<div class="vacio"><div class="vI">'+ic('cal')+'</div>Aún no hay eventos para este día.<br>Escribe una nota rápida abajo.</div>';
-  h+='<div class="quick"><textarea id="calTxt" placeholder="Escribe una nota, vencimiento o el nombre de quien cumple años… (Enter para guardar)"></textarea>'
-    +'<div class="qTypes">'+Object.keys(TIPOS).map(t=>'<button class="qT t-'+t+'" data-qt="'+t+'" aria-pressed="'+(S.qTipo===t)+'">'+ic(TIPOS[t].i)+TIPOS[t].lb+'</button>').join('')+'</div>'
-    +'<div class="qAct"><button class="btnP" id="qAdd"><span class="ico">'+ic('plus')+'</span>Agregar</button><button class="btnG" id="qMas">Más detalles '+ic('chevR')+'</button></div></div></div>';
+  const r=SG.infoRad(k,hk);
+  h+='<div class="pLlego cz-'+r.fase+'"><div class="plN"><b>'+(r.n||'—')+'</b><small>'+(r.n?'día hábil':'sin iniciar')+'</small></div><div class="plT"><small>Lo que llegó este día, hoy</small>'
+    +'<p>'+(r.n?'Va en el <b>día '+r.n+'</b> · '+esc(r.texto):'Su conteo aún no inicia')+'</p>'
+    +'<p class="plV">'+(r.n<=15?'Vence el <b>'+fCorta(r.d15)+'</b>'+(r.restan?' · faltan '+r.restan+' hábiles':''):'Venció el <b>'+fCorta(r.d15)+'</b> · correspondencia hasta el '+fCorta(r.d20))+'</p>'
+    +'<div class="plA"><button type="button" class="btnS sm" data-act="pintar">'+ic('eye')+'Ver conteo</button><button type="button" class="btnS sm" data-act="calc">'+ic('search')+'Calcular</button><button type="button" class="btnS sm" data-act="seguir">'+ic('pin')+'Seguir</button></div></div></div>';
+  const sg=segEn(k),filas=[].concat(sg.d15.map(s=>[s,'Vence (día 15)','d15']),sg.d20.map(s=>[s,'Fin de correspondencia','corr']));
+  if(filas.length)h+='<div class="pSeg"><div class="pSub"><span>Seguimiento con plazo este día</span><span>'+filas.length+'</span></div>'
+    +filas.map(([s,t,c])=>'<button type="button" class="pSegI cz-'+c+'" data-seg="'+s.id+'"><b>'+esc(s.rad||'Sin número')+'</b><span>'+t+' · '+esc(SG.tipoLb(s.tipo))+'</span></button>').join('')+'</div>';
+  const nn=notasDe(k).length;
+  h+='<div class="pTip">'+ic('note')+'<span>'+(nn?'<b>'+nn+' nota'+(nn>1?'s':'')+'</b> este día · ':'')+'Clic derecho sobre un día para ver y agregar notas.</span></div>';
   $('calPanel').innerHTML=h;
 }
-function relTxt(k){const n=Math.round((D(k)-D(hoyK()))/864e5);if(n===0)return'hoy';if(n===1)return'mañana';if(n===-1)return'ayer';return n>0?'en '+n+' días':'hace '+(-n)+' días'}
 
-/* ===================== Mini calendario ===================== */
-let miniRef=null;
-function renderMini(){
-  const base=miniRef||D(S.sel),f=new Date(base.getFullYear(),base.getMonth(),1),ini=lunes(f),hk=hoyK(),
-    con=new Set(enRango(K(ini),K(add(ini,41))).map(o=>o.k));
-  let h='<div class="miniH"><button data-mm="-1" aria-label="Mes anterior">'+ic('chevL')+'</button><span>'+MES[f.getMonth()]+' '+f.getFullYear()+'</span><button data-mm="1" aria-label="Mes siguiente">'+ic('chevR')+'</button></div><div class="miniG">'
-    +['L','M','M','J','V','S','D'].map(x=>'<small>'+x+'</small>').join('');
-  for(let i=0;i<42;i++){const d=add(ini,i),k=K(d),c=[];
-    if(d.getMonth()!==f.getMonth())c.push('o');if(fes(k)||d.getDay()===0)c.push('f');if(con.has(k))c.push('e');if(k===S.sel)c.push('s');if(k===hk)c.push('h');
-    h+='<button class="'+c.join(' ')+'" data-k="'+k+'" aria-label="'+d.getDate()+' de '+MES[d.getMonth()]+'">'+d.getDate()+'</button>'}
-  $('mini').innerHTML=h+'</div>';
+/* ===================== ¿En qué día va un radicado? ===================== */
+function renderCalc(){
+  const a=$('cDesde').value,b=$('cAl').value||hoyK(),o=$('cRes');
+  if(!okK(a)){o.innerHTML='<div class="cHint">'+ic('search')+'<span>Elija la fecha en que llegó el radicado, o toque un día del calendario y pulse <b>Calcular</b>.</span></div>';return}
+  const r=SG.infoRad(a,b),pct=Math.max(0,Math.min(100,r.n/20*100));
+  o.innerHTML='<div class="cBig cz-'+r.fase+'"><div class="cbN"><b>'+(r.n||'—')+'</b><small>'+(r.n?'de 15':'')+'</small></div><div class="cbS"><span class="cbE">'+esc(r.texto)+'</span>'
+      +'<span class="cbR">'+(r.n<=0?'Inicia el '+fCorta(enesimo(a,1)):r.n<15?'Faltan <b>'+r.restan+'</b> día'+(r.restan>1?'s':'')+' hábil'+(r.restan>1?'es':'')+' para el vencimiento':r.n===15?'La respuesta vence este día':'Pasaron <b>'+r.pasados+'</b> día'+(r.pasados>1?'s':'')+' hábil'+(r.pasados>1?'es':'')+' del vencimiento')+'</span></div></div>'
+    +'<div class="cTrack cz-'+r.fase+'" aria-hidden="true"><i style="width:'+pct+'%"></i><span class="m15"></span></div>'
+    +'<dl class="cDl"><div><dt>Llegó</dt><dd>'+fCorta(a)+'</dd></div><div><dt>Día 10</dt><dd>'+fCorta(r.d10)+'</dd></div><div class="v"><dt>Vence (día 15)</dt><dd>'+fCorta(r.d15)+'</dd></div><div><dt>Correspondencia</dt><dd>'+fCorta(r.d16)+' – '+fCorta(r.d20)+'</dd></div></dl>'
+    +'<div class="cAct"><button type="button" class="btnS sm" id="cVer">'+ic('eye')+'Ver en calendario</button><button type="button" class="btnS sm" id="cSeg">'+ic('pin')+'Seguir</button><button type="button" class="btnS sm" id="cCopy">'+ic('copy')+'Copiar texto</button></div>';
 }
 
-/* ===================== Próximos eventos ===================== */
-function proximos(dias){const a=hoyK(),b=K(add(new Date(),dias));
-  return enRango(a,b).map(o=>Object.assign({},o.e,{fecha:o.k})).sort((x,y)=>x.fecha.localeCompare(y.fecha)||orden(x,y))}
-function delMes(pre,todos){const a=pre+'-01',d=D(a),b=K(new Date(d.getFullYear(),d.getMonth()+1,0));return enRango(a,b,todos)}
-function renderProx(){
-  const l=proximos(30);$('upCount').textContent=l.length?l.length+' en 30 días':'';
-  $('upList').innerHTML=l.length?l.slice(0,6).map(e=>{const d=D(e.fecha),r=relTxt(e.fecha),n=Math.round((d-D(hoyK()))/864e5);
-    return '<li class="t-'+e.tipo+'" data-go="'+e.fecha+'" tabindex="0"><span class="upD"><b>'+d.getDate()+'</b><small>'+MES[d.getMonth()].slice(0,3)+'</small></span>'
-      +'<span class="upT"><b>'+esc(e.titulo)+'</b><span>'+TIPOS[e.tipo].lb+(e.ini?' · '+fmtH(e.ini):'')+'</span></span><span class="rel'+(n<=2?' hot':'')+'">'+r+'</span></li>'}).join('')
-    :'<li style="cursor:default"><div class="vacio" style="width:100%"><div class="vI">'+ic('clock')+'</div>No tienes eventos en los próximos 30 días.</div></li>';
+/* ===================== Radicados en seguimiento ===================== */
+function renderSeg(){
+  const L=S.segs.map(s=>({s,r:SG.infoRad(s.desde)})).sort((x,y)=>(y.r.n-x.r.n)||String(x.s.rad).localeCompare(String(y.s.rad)));
+  $('segCnt').textContent=L.length?L.length+' radicado'+(L.length>1?'s':''):'';
+  $('segL').innerHTML=L.length?L.map(({s,r})=>'<li class="cz-'+r.fase+(S.cnt&&S.cnt.id===s.id?' on':'')+(SG.esUrgente(s)?' urg':'')+'" data-seg="'+s.id+'" tabindex="0"><span class="sgN"><b>'+(r.n||'—')+'</b><small>día</small></span>'
+      +'<span class="sgT"><b>'+esc(s.rad||'Sin número')+'</b><span>'+esc(SG.tipoLb(s.tipo))+' · vence '+fCorta(r.d15)+'</span>'+(s.recordar?'<em>'+ic('clock')+'Recordar '+fCorta(s.recordar)+'</em>':'')+(s.nota?'<em class="nt">'+esc(s.nota)+'</em>':'')+'</span>'
+      +'<button type="button" class="icoBtn" data-sed="'+s.id+'" aria-label="Editar seguimiento">'+ic('pen')+'</button></li>').join('')
+    :'<li class="vacio sm"><div class="vI">'+ic('pin')+'</div>Pulse <b>Seguir</b> en un día del calendario o en «Radicados del día» del Cuadro de Mando.</li>';
 }
+/* ---------- modal de seguimiento ---------- */
+let segTipo='insumo',segRec='';
+function abrirSeg(pre){
+  pre=pre||{};const s=pre.id?S.segs.find(x=>x.id===pre.id):null;S.segEdit=s?s.id:null;
+  $('sTit').textContent=s?'Editar seguimiento':'Seguir radicado';
+  $('sRad').value=s?s.rad||'':pre.rad||'';$('sDesde').value=s?s.desde:pre.desde||S.sel;$('sNota').value=s?s.nota||'':'';
+  segTipo=s?s.tipo||'otro':'insumo';segRec=s?s.recordar||'':'';
+  $('sDel').hidden=!s;$('sErr').textContent='';pintaSeg();
+  $('ovSeg').classList.add('on');$('ovSeg').setAttribute('aria-hidden','false');setTimeout(()=>$(s||pre.rad?'sNota':'sRad').focus(),60);
+}
+function pintaSeg(){
+  const desde=$('sDesde').value;
+  $('sTipo').innerHTML=SG.TIPOS_SEG.map(t=>'<button type="button" data-t="'+t.id+'" aria-pressed="'+(t.id===segTipo)+'">'+esc(t.lb)+'</button>').join('');
+  const sug=okK(desde)?SG.sugerenciasRecordar(desde):[];
+  $('sRec').innerHTML='<button type="button" data-r="" aria-pressed="'+(!segRec)+'">Sin recordatorio</button>'+sug.map(x=>'<button type="button" data-r="'+x.k+'" aria-pressed="'+(x.k===segRec)+'">'+esc(x.lb)+' · '+fCorta(x.k)+'</button>').join('');
+  $('sRecF').value=segRec&&!sug.some(x=>x.k===segRec)?segRec:'';
+  if(okK(desde)){const r=SG.infoRad(desde);$('sSub').textContent='Hoy va en el día '+(r.n||'—')+' · vence el '+fLarga(r.d15)}else $('sSub').textContent='Elija la fecha de llegada';
+}
+function cerrarSeg(){$('ovSeg').classList.remove('on');$('ovSeg').setAttribute('aria-hidden','true');S.segEdit=null}
+function guardarSeg(){
+  const desde=$('sDesde').value,rad=$('sRad').value.trim();
+  if(!okK(desde)){$('sErr').textContent='Elija la fecha de llegada del radicado.';return}
+  const s=SG.guardarSeguimiento(REPO2,DUENO,{id:S.segEdit||undefined,rad,desde,tipo:segTipo,nota:$('sNota').value,recordar:segRec});
+  S.segs=cargaSegs();S.notas=cargaNotas();cerrarSeg();S.cnt={desde,rad,id:s.id};S.popCnt=true;render();verCelda(desde,true);
+  toast((rad?'Radicado '+rad:'Radicado del '+fCorta(desde))+' en seguimiento'+(s.recordar?' · recordatorio el '+fCorta(s.recordar):''));
+}
+function quitarSeg(id){
+  const s=SG.quitarSeguimiento(REPO2,DUENO,id);if(!s)return;
+  S.segs=cargaSegs();S.notas=cargaNotas();if(S.cnt&&S.cnt.id===id)S.cnt=null;render();
+  toast('Radicado retirado del seguimiento',()=>{SG.guardarSeguimiento(REPO2,DUENO,{rad:s.rad,desde:s.desde,tipo:s.tipo,nota:s.nota,recordar:s.recordar});S.segs=cargaSegs();S.notas=cargaNotas();render()});
+}
+
+/* ===================== Alerta de vencimiento (abre el calendario automáticamente) ===================== */
+function renderAlerta(){
+  const urg=S.segs.filter(s=>SG.esUrgente(s)),a=$('alertaV');
+  if(!urg.length||!ALERTA){a.hidden=true;return}
+  a.hidden=false;
+  a.innerHTML='<span class="avI">'+ic('alert')+'</span><div class="avT"><b>'+urg.length+(urg.length===1?' radicado en seguimiento vence':' radicados en seguimiento vencen')+' en 3 días hábiles o menos</b><div class="avL">'
+    +urg.map(s=>{const r=SG.infoRad(s.desde);return '<button type="button" data-seg="'+s.id+'"><b>'+esc(s.rad||fCorta(s.desde))+'</b> · día '+r.n+' · '+(r.restan?'faltan '+r.restan:'vence hoy')+'</button>'}).join('')+'</div></div>'
+    +'<button type="button" class="icoBtn" id="avX" aria-label="Ocultar aviso">'+ic('x')+'</button>';
+}
+const ALERTA_PARAM=new URLSearchParams(location.search).get('alerta')==='1';
+let ALERTA=true;
+
+/* ===================== Leyenda y estadísticas ===================== */
 function renderLeyenda(){
-  const s=D(S.sel),pre=s.getFullYear()+'-'+pad(s.getMonth()+1);
-  $('legend').innerHTML=Object.keys(TIPOS).map(t=>{const n=delMes(pre,true).filter(o=>o.e.tipo===t).length;
-    return '<button class="chipF t-'+t+'" data-f="'+t+'" aria-pressed="'+S.filtro.has(t)+'" title="Mostrar u ocultar"><i></i>'+TIPOS[t].lb+'<b>'+n+'</b></button>'}).join('');
+  const L=[['ok','Días 1–14 · hábiles'],['d15','Día 15 · vence'],['corr','Días 16–20 · correspondencia'],['venc','Más de 20 · vencido']];
+  $('legend').innerHTML=L.map(([c,t])=>'<span class="chipF cz-'+c+'"><i></i>'+t+'</span>').join('')+'<span class="chipF lgF"><i></i>Festivo</span><span class="chipF t-nota"><i></i>Nota</span>';
 }
 function renderStats(){
-  const s=D(S.sel),pre=s.getFullYear()+'-'+pad(s.getMonth()+1);
-  $('sMes').textContent=delMes(pre).length;
-  $('sSem').textContent=proximos(7).length;
-  $('sFes').textContent=Object.keys(festivos(s.getFullYear())).filter(k=>k.startsWith(pre)).length;
+  const id=mesVisible();
+  $('sSeg').textContent=S.segs.length;
+  $('sVen').textContent=S.segs.filter(s=>SG.esUrgente(s)).length;
+  $('sNot').textContent=S.notas.filter(e=>String(e.fecha).slice(0,7)===id).length;
   const h=new Date();$('hMes').textContent=MES[h.getMonth()].slice(0,3).toUpperCase();$('hDia').textContent=h.getDate();
-  const p=proximos(0).length;$('hPill').textContent=p?p+(p===1?' evento hoy':' eventos hoy'):'Agenda personal';
+  const pz=plazosDe(h);$('hPill').textContent=(pz.esHabil?'Hoy vence lo que llegó el ':'Último hábil: venció lo del ')+pz.vence15.getDate()+' '+MES[pz.vence15.getMonth()].slice(0,3)+'.';
 }
 
-/* ===================== Navegación ===================== */
-function irA(k,anim){const prev=D(S.sel);S.sel=k;miniRef=null;
-  const d=D(k);const cambio=S.view==='mes'?(d.getMonth()!==prev.getMonth()||d.getFullYear()!==prev.getFullYear()):S.view==='semana'?K(lunes(d))!==K(lunes(prev)):k!==K(prev);
-  render(cambio?(anim||(d>prev?'n':'p')):null);}
-function paso(dir){const d=D(S.sel);let n;
-  if(S.view==='mes'){n=new Date(d.getFullYear(),d.getMonth()+dir,1);const dim=new Date(n.getFullYear(),n.getMonth()+1,0).getDate();n.setDate(Math.min(d.getDate(),dim))}
-  else n=add(d,S.view==='semana'?7*dir:dir);
-  irA(K(n),dir>0?'n':'p');}
-function enfocarSel(){const c=document.querySelector('#calGrid .calD.sel');if(c)c.focus({preventScroll:true})}
+/* ===================== Navegación en la hoja continua ===================== */
+const MIN_I=hoy0-60,MAX_I=hoy0+36;
+function asegura(i){let cam=false;if(i-2<S.r0){S.r0=Math.max(MIN_I,i-3);cam=true}if(i+2>S.r1){S.r1=Math.min(MAX_I,i+3);cam=true}return cam}
+let progHasta=0;
+function desplaza(top,suave){const b=$('calBody'),dist=Math.abs(top-b.scrollTop),sv=suave&&dist<b.clientHeight*2.5;progHasta=Date.now()+(sv?900:120);
+  if(!sv){b.classList.remove('salto');void b.offsetWidth;b.classList.add('salto')}b.scrollTo({top:Math.max(0,top),behavior:sv?'smooth':'auto'})}
+function irMes(i,suave){
+  i=Math.max(MIN_I,Math.min(MAX_I,i));if(asegura(i))render();
+  const id=K(mesDe(i)).slice(0,7),box=document.querySelector('#calGrid .mBox[data-m="'+id+'"]');
+  if(box)desplaza(box.offsetTop-34,suave);
+}
+function verCelda(k,suave){
+  const i=MIk(k);if(asegura(i))render();
+  const c=document.querySelector('#calGrid .calD[data-k="'+k+'"]'),b=$('calBody');if(!c)return;
+  const box=c.closest('.mBox'),top=box.offsetTop+c.offsetTop,vis0=b.scrollTop+40,vis1=b.scrollTop+b.clientHeight;
+  if(top<vis0||top+c.offsetHeight>vis1)desplaza(top-b.clientHeight/2+c.offsetHeight/2,suave);
+}
+function irA(k,suave){S.sel=k;render();verCelda(k,suave!==false)}
+function pasoMes(dir){const [y,m]=mesVisible().split('-').map(Number);irMes(y*12+m-1+dir,true)}
+let rafS=0;
+$('calBody').addEventListener('scroll',()=>{cierraCtx();if(rafS)return;rafS=requestAnimationFrame(()=>{rafS=0;const b=$('calBody');const libre=Date.now()>progHasta;
+  if(libre&&b.scrollTop<260&&S.r0>MIN_I){const h0=b.scrollHeight,t0=b.scrollTop;S.r0=Math.max(MIN_I,S.r0-6);renderGrid();b.scrollTop=t0+(b.scrollHeight-h0)}
+  else if(libre&&b.scrollTop+b.clientHeight>b.scrollHeight-260&&S.r1<MAX_I){S.r1=Math.min(MAX_I,S.r1+6);renderGrid()}
+  renderBar();renderStats();})},{passive:true});
+function pintar(desde,rad,id){S.cnt={desde,rad:rad||'',id:id||null};S.popCnt=true;render();verCelda(desde,true)}
 
-/* ===================== Modal ===================== */
-function tSel(t){$('fTipo').innerHTML=Object.keys(TIPOS).map(x=>'<button type="button" class="t-'+x+'" data-t="'+x+'" aria-pressed="'+(x===t)+'">'+ic(TIPOS[x].i)+TIPOS[x].lb+'</button>').join('')}
+/* ===================== Menú contextual (clic derecho) ===================== */
+function abreCtx(k,x,y){
+  S.sel=k;render();
+  const nt=notasDe(k),d=D(k),m=$('ctx');
+  m.innerHTML='<div class="ctxH"><b>'+cap(DIA[d.getDay()])+' '+d.getDate()+' de '+MES[d.getMonth()]+'</b>'+(fes(k)?'<small>Festivo · '+esc(fes(k))+'</small>':'')+'</div>'
+    +'<button type="button" role="menuitem" data-c="nueva">'+ic('plus')+'<span>Nueva nota en este día</span></button>'
+    +(nt.length?'<div class="ctxS">Notas del día</div>'+nt.map(e=>'<div class="ctxN" data-id="'+e.id+'"><button type="button" role="menuitem" data-c="ed" title="Editar nota">'+ic(e.segId?'pin':'note')+'<span><b>'+esc(e.titulo)+'</b>'+(e.desc?'<small>'+esc(e.desc)+'</small>':'')+'</span></button><button type="button" class="ctxDel" data-c="del" aria-label="Eliminar nota">'+ic('trash')+'</button></div>').join(''):'')
+    +'<div class="ctxSep"></div>'
+    +'<button type="button" role="menuitem" data-c="pintar">'+ic('eye')+'<span>Ver conteo desde este día</span></button>'
+    +'<button type="button" role="menuitem" data-c="seguir">'+ic('pin')+'<span>Seguir un radicado que llegó este día</span></button>'
+    +'<button type="button" role="menuitem" data-c="calc">'+ic('search')+'<span>¿En qué día va lo de este día?</span></button>';
+  m.hidden=false;m.dataset.k=k;
+  const w=m.offsetWidth,h=m.offsetHeight;
+  m.style.left=Math.max(6,Math.min(innerWidth-w-6,x))+'px';m.style.top=Math.max(6,Math.min(innerHeight-h-6,y))+'px';
+  const p=m.querySelector('button');if(p)p.focus({preventScroll:true});
+}
+function cierraCtx(){const m=$('ctx');if(m&&!m.hidden)m.hidden=true}
+$('calGrid').addEventListener('contextmenu',e=>{const c=e.target.closest('.calD[data-k]');if(!c)return;e.preventDefault();abreCtx(c.dataset.k,e.clientX,e.clientY)});
+$('ctx').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;const k=$('ctx').dataset.k,c=b.dataset.c,n=b.closest('.ctxN');cierraCtx();
+  if(c==='nueva')abrir(null,{fecha:k});
+  else if(c==='ed'&&n)abrir(S.notas.find(x=>x.id===n.dataset.id));
+  else if(c==='del'&&n)eliminar(n.dataset.id);
+  else if(c==='pintar')pintar(k,'');
+  else if(c==='seguir')abrirSeg({desde:k});
+  else if(c==='calc')calcDesde(k);});
+$('ctx').addEventListener('keydown',e=>{const bs=[...$('ctx').querySelectorAll('button')],i=bs.indexOf(document.activeElement);
+  if(e.key==='ArrowDown'){e.preventDefault();(bs[i+1]||bs[0]).focus()}else if(e.key==='ArrowUp'){e.preventDefault();(bs[i-1]||bs[bs.length-1]).focus()}else if(e.key==='Escape'){e.stopPropagation();cierraCtx()}});
+document.addEventListener('mousedown',e=>{if(!e.target.closest('#ctx'))cierraCtx()});
+window.addEventListener('resize',cierraCtx);
+function calcDesde(k){$('cDesde').value=k;$('cAl').value=hoyK();renderCalc();$('tDia').scrollIntoView({behavior:'smooth',block:'nearest'});$('tDia').classList.remove('flash');void $('tDia').offsetWidth;$('tDia').classList.add('flash')}
+
+/* ===================== Modal de notas ===================== */
 let ultimoFoco=null;
 function abrir(ev,pre){
-  ultimoFoco=document.activeElement;S.edit=ev?ev.id:null;const e=ev||Object.assign({titulo:'',tipo:S.qTipo,fecha:S.sel,ini:null,fin:null,desc:''},pre||{});
-  $('mTit').textContent=ev?'Editar evento':'Nuevo evento';
-  const d=D(e.fecha);$('mSub').textContent=DIA[d.getDay()]+', '+d.getDate()+' de '+MES[d.getMonth()]+' de '+d.getFullYear();
-  $('fTit').value=e.titulo;$('fFec').value=e.fecha;$('fDes').value=e.desc||'';
-  const todo=ev?!e.ini:!(e.ini||e.tipo==='reunion');$('fTodo').checked=todo;$('fHrs').classList.toggle('off',todo);
-  $('fIni').value=e.ini||'08:00';$('fFin').value=e.fin||(e.ini?K0(hm(e.ini)+60):'09:00');
-  tSel(e.tipo);$('mDel').hidden=!ev;$('mErr').textContent='';$('fTit').classList.remove('err');
+  ultimoFoco=document.activeElement;S.edit=ev?ev.id:null;const e=ev||Object.assign({titulo:'',fecha:S.sel,desc:'',rad:''},pre||{});
+  $('mTit').textContent=ev?'Editar nota':'Nueva nota';
+  const d=D(e.fecha);$('mSub').textContent=cap(DIA[d.getDay()])+', '+d.getDate()+' de '+MES[d.getMonth()]+' de '+d.getFullYear();
+  $('fTit').value=e.titulo;$('fFec').value=e.fecha;$('fDes').value=e.desc||'';$('fRad').value=e.rad||'';
+  $('mDel').hidden=!ev;$('mErr').textContent='';$('fTit').classList.remove('err');
   $('ov').classList.add('on');$('ov').setAttribute('aria-hidden','false');setTimeout(()=>$('fTit').focus(),60);
 }
-const K0=m=>pad(Math.min(23,Math.floor(m/60)))+':'+pad(m%60);
 function cerrar(){$('ov').classList.remove('on');$('ov').setAttribute('aria-hidden','true');S.edit=null;if(ultimoFoco&&ultimoFoco.focus)ultimoFoco.focus({preventScroll:true})}
-function guardar(){
-  const t=$('fTit').value.trim(),f=$('fFec').value,todo=$('fTodo').checked,ini=$('fIni').value,fin=$('fFin').value,
-    tipo=($('fTipo').querySelector('[aria-pressed="true"]')||{}).dataset?.t||'nota';
-  if(!t){$('fTit').classList.add('err');$('mErr').textContent='Escribe un título para el evento.';$('fTit').focus();return}
-  if(!f){$('mErr').textContent='Selecciona una fecha válida.';return}
-  if(!todo&&(!ini||(fin&&hm(fin)<=hm(ini)))){$('mErr').textContent='La hora de fin debe ser posterior a la hora de inicio.';return}
-  const data={titulo:t,fecha:f,tipo,ini:todo?null:ini,fin:todo?null:(fin||null),desc:$('fDes').value.trim()};
-  if(S.edit){const e=S.eventos.find(x=>x.id===S.edit);Object.assign(e,data,{mod:Date.now()});toast('Evento actualizado')}
-  else{S.eventos.push(Object.assign({id:uid(),creado:Date.now()},data));toast('Evento creado')}
-  persist();S.filtro.add(tipo);cerrar();irA(f);
+function guardarNota(){
+  const t=$('fTit').value.trim(),f=$('fFec').value;
+  if(!t){$('fTit').classList.add('err');$('mErr').textContent='Escribe el texto de la nota.';$('fTit').focus();return}
+  if(!okK(f)){$('mErr').textContent='Selecciona una fecha válida.';return}
+  const data={titulo:t,fecha:f,tipo:'nota',ini:null,fin:null,rad:$('fRad').value.trim(),desc:$('fDes').value.trim()};
+  if(S.edit){const e=S.notas.find(x=>x.id===S.edit);Object.assign(e,data,{mod:Date.now()});toast('Nota actualizada')}
+  else{S.notas.push(Object.assign({id:uid(),creado:Date.now()},data));toast('Nota creada')}
+  persist();cerrar();irA(f);
 }
 let papelera=null;
 function eliminar(id){
-  const i=S.eventos.findIndex(e=>e.id===id);if(i<0)return;
-  papelera={e:S.eventos[i],i};S.eventos.splice(i,1);persist();render();
-  toast('Evento eliminado',()=>{if(papelera){S.eventos.splice(papelera.i,0,papelera.e);persist();papelera=null;render();toast('Evento restaurado')}});
+  const i=S.notas.findIndex(e=>e.id===id);if(i<0)return;
+  papelera={e:S.notas[i],i};S.notas.splice(i,1);persist();render();
+  toast('Nota eliminada',()=>{if(papelera){S.notas.splice(papelera.i,0,papelera.e);persist();papelera=null;render();toast('Nota restaurada')}});
 }
 
 /* ===================== Toast ===================== */
 let tT;
 function toast(m,undo){const t=$('toast');$('tMsg').textContent=m;const b=$('tBtn');b.hidden=!undo;b.onclick=()=>{t.classList.remove('on');undo&&undo()};
-  t.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('on'),undo?5000:2200)}
+  t.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('on'),undo?5000:2600)}
+async function copiar(txt){try{await navigator.clipboard.writeText(txt);toast('Texto copiado')}catch(e){const a=document.createElement('textarea');a.value=txt;document.body.appendChild(a);a.select();try{document.execCommand('copy');toast('Texto copiado')}catch(x){toast('No se pudo copiar')}a.remove()}}
 
 /* ===================== Eventos de interfaz ===================== */
-$('calPrev').onclick=()=>paso(-1);$('calNext').onclick=()=>paso(1);
-$('calHoy').onclick=()=>irA(hoyK(),'f');
+$('calPrev').onclick=()=>pasoMes(-1);$('calNext').onclick=()=>pasoMes(1);
+$('calHoy').onclick=()=>irA(hoyK());
+$('calIr').addEventListener('change',e=>{const v=e.target.value;if(/^\d{4}-\d{2}$/.test(v)){const[y,m]=v.split('-').map(Number);irMes(y*12+m-1,true)}});
 $('btnNuevo').onclick=()=>abrir();$('fab').onclick=()=>abrir();
-if(INTEGRADO)$('btnTema').hidden=true;   /* integrado: el tema lo manda el Cuadro de Mando */
+if(INTEGRADO)$('btnTema').hidden=true;
 $('btnTema').onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('essa.tema',r.dataset.theme)}catch(e){}};
-document.querySelector('#mCal .seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.view=b.dataset.v;render('f')});
+$('cntBar').addEventListener('click',e=>{if(e.target.closest('#cbX')){S.cnt=null;render()}else if(e.target.closest('#cbIr')&&S.cnt)verCelda(S.cnt.desde,true)});
+$('alertaV').addEventListener('click',e=>{if(e.target.closest('#avX')){ALERTA=false;renderAlerta();return}const b=e.target.closest('[data-seg]');if(b){const s=S.segs.find(x=>x.id===b.dataset.seg);if(s)pintar(s.desde,s.rad,s.id)}});
 
 $('calGrid').addEventListener('click',e=>{
-  const ev=e.target.closest('[data-id]');if(ev){const o=S.eventos.find(x=>x.id===ev.dataset.id);if(o){abrir(o);return}}
-  const sl=e.target.closest('.dySlot');if(sl){const m=hm(sl.dataset.h);abrir(null,{fecha:S.sel,ini:sl.dataset.h,fin:K0(m+60)});return}
-  const c=e.target.closest('[data-k]');if(!c)return;
-  if(e.target.closest('.libre')&&c.dataset.k===S.sel){abrir(null,{fecha:c.dataset.k});return}
-  irA(c.dataset.k);if(window.innerWidth<=1024&&S.view==='mes')$('calPanel').scrollIntoView({behavior:'smooth',block:'start'});
+  const nt=e.target.closest('.it[data-id]');if(nt){const o=S.notas.find(x=>x.id===nt.dataset.id);if(o){abrir(o);return}}
+  const c=e.target.closest('.calD[data-k]');if(!c)return;
+  S.sel=c.dataset.k;render();
+  if(window.innerWidth<=1024)$('calPanel').scrollIntoView({behavior:'smooth',block:'start'});
 });
 $('calGrid').addEventListener('dblclick',e=>{const c=e.target.closest('.calD');if(c)abrir(null,{fecha:c.dataset.k})});
-$('calGrid').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('calD')){e.preventDefault();abrir(null,{fecha:e.target.dataset.k})}});
+$('calGrid').addEventListener('keydown',e=>{if(e.target.classList.contains('calD')&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){e.preventDefault();const r=e.target.getBoundingClientRect();abreCtx(e.target.dataset.k,r.left+20,r.top+20)}
+  else if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('calD')){e.preventDefault();abrir(null,{fecha:e.target.dataset.k})}});
+$('calGrid').addEventListener('mousemove',e=>{const c=e.target.closest('.calD.cz'),t=$('tip');
+  if(!c||!S.cnt){t.hidden=true;return}const n=diaEn(S.cnt.desde,c.dataset.k),f=fase(n);
+  t.innerHTML=(c.classList.contains('cz-nh')?'<b>No hábil</b> · sigue en el día '+n:'<b>Día hábil '+n+'</b> · '+esc(f.t));t.hidden=false;
+  t.style.left=Math.min(window.innerWidth-t.offsetWidth-8,e.clientX+12)+'px';t.style.top=(e.clientY+14)+'px'});
+$('calGrid').addEventListener('mouseleave',()=>{$('tip').hidden=true});
 
 $('calPanel').addEventListener('click',e=>{
-  const qt=e.target.closest('[data-qt]');if(qt){S.qTipo=qt.dataset.qt;document.querySelectorAll('#calPanel [data-qt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.qt===S.qTipo));return}
-  const ed=e.target.closest('[data-ed]');if(ed){abrir(S.eventos.find(x=>x.id===ed.dataset.ed));return}
-  const dl=e.target.closest('[data-del]');if(dl){eliminar(dl.dataset.del);return}
-  const et=e.target.closest('.eT');if(et){abrir(S.eventos.find(x=>x.id===et.dataset.id));return}
-  if(e.target.closest('#qAdd'))rapida();
-  if(e.target.closest('#qMas'))abrir(null,{titulo:$('calTxt').value.trim(),fecha:S.sel,tipo:S.qTipo});
+  const ac=e.target.closest('[data-act]');
+  if(ac){const a=ac.dataset.act;if(a==='pintar')pintar(S.sel,'');else if(a==='calc')calcDesde(S.sel);else if(a==='seguir')abrirSeg({desde:S.sel});return}
+  const sg=e.target.closest('[data-seg]');if(sg){const s=S.segs.find(x=>x.id===sg.dataset.seg);if(s)pintar(s.desde,s.rad,s.id)}
 });
-$('calPanel').addEventListener('keydown',e=>{
-  if(e.target.id==='calTxt'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();rapida()}
-  if(e.target.classList.contains('eT')&&e.key==='Enter')abrir(S.eventos.find(x=>x.id===e.target.dataset.id));
-});
-function rapida(){const v=$('calTxt').value.trim();if(!v){$('calTxt').focus();return}
-  S.eventos.push({id:uid(),creado:Date.now(),titulo:v,fecha:S.sel,tipo:S.qTipo,ini:null,fin:null,desc:''});persist();S.filtro.add(S.qTipo);render();
-  toast(TIPOS[S.qTipo].lb+' agregada');setTimeout(()=>$('calTxt')&&$('calTxt').focus(),0)}
-
-$('mini').addEventListener('click',e=>{const m=e.target.closest('[data-mm]');
-  if(m){const b=miniRef||D(S.sel);miniRef=new Date(b.getFullYear(),b.getMonth()+Number(m.dataset.mm),1);renderMini();return}
-  const b=e.target.closest('[data-k]');if(b)irA(b.dataset.k)});
-$('upList').addEventListener('click',e=>{const l=e.target.closest('[data-go]');if(l)irA(l.dataset.go,'f')});
-$('upList').addEventListener('keydown',e=>{const l=e.target.closest('[data-go]');if(l&&e.key==='Enter')irA(l.dataset.go,'f')});
-$('legend').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;const t=b.dataset.f;
-  if(S.filtro.has(t)){if(S.filtro.size>1)S.filtro.delete(t)}else S.filtro.add(t);render()});
-
-$('fTipo').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;tSel(b.dataset.t);
-  if(!S.edit){const td=b.dataset.t!=='reunion';$('fTodo').checked=td;$('fHrs').classList.toggle('off',td)}});
-$('fTodo').onchange=e=>$('fHrs').classList.toggle('off',e.target.checked);
-$('fIni').onchange=()=>{const i=hm($('fIni').value),f=hm($('fFin').value);if(i!=null&&(f==null||f<=i))$('fFin').value=K0(Math.min(i+60,23*60+59))};
-$('fTit').oninput=()=>{$('fTit').classList.remove('err');$('mErr').textContent=''};
-$('mOk').onclick=guardar;$('mCan').onclick=cerrar;$('mX').onclick=cerrar;
+['cDesde','cAl','cRad'].forEach(id=>$(id).addEventListener('input',renderCalc));
+$('cRes').addEventListener('click',e=>{const a=$('cDesde').value,b=$('cAl').value||hoyK(),rad=$('cRad').value.trim();if(!okK(a))return;
+  if(e.target.closest('#cVer'))pintar(a,rad);
+  else if(e.target.closest('#cSeg')){const ya=S.segs.find(s=>s.desde===a&&(s.rad||'')===rad);abrirSeg(ya?{id:ya.id}:{desde:a,rad})}
+  else if(e.target.closest('#cCopy'))copiar(textoRad(rad,a,b));});
+$('segL').addEventListener('click',e=>{const d=e.target.closest('[data-sed]');if(d){abrirSeg({id:d.dataset.sed});return}
+  const l=e.target.closest('[data-seg]');if(l){const s=S.segs.find(x=>x.id===l.dataset.seg);if(s){$('cDesde').value=s.desde;$('cRad').value=s.rad||'';$('cAl').value=hoyK();renderCalc();pintar(s.desde,s.rad,s.id)}}});
+$('segL').addEventListener('keydown',e=>{if(e.key==='Enter'){const l=e.target.closest('[data-seg]');if(l)l.click()}});
+/* modal de seguimiento */
+$('sTipo').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;segTipo=b.dataset.t;pintaSeg()});
+$('sRec').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;segRec=b.dataset.r;pintaSeg()});
+$('sRecF').addEventListener('change',e=>{segRec=okK(e.target.value)?e.target.value:'';pintaSeg()});
+$('sDesde').addEventListener('change',pintaSeg);
+$('sOk').onclick=guardarSeg;$('sCan').onclick=cerrarSeg;$('sX').onclick=cerrarSeg;
+$('sDel').onclick=()=>{const id=S.segEdit;cerrarSeg();if(id)quitarSeg(id)};
+$('sForm').onsubmit=e=>{e.preventDefault();guardarSeg()};
+$('ovSeg').addEventListener('mousedown',e=>{if(e.target===$('ovSeg'))cerrarSeg()});
+/* modal de notas */
+$('mOk').onclick=guardarNota;$('mCan').onclick=cerrar;$('mX').onclick=cerrar;
 $('mDel').onclick=()=>{const id=S.edit;cerrar();eliminar(id)};
-$('mForm').onsubmit=e=>{e.preventDefault();guardar()};
+$('mForm').onsubmit=e=>{e.preventDefault();guardarNota()};
+$('fTit').oninput=()=>{$('fTit').classList.remove('err');$('mErr').textContent=''};
 $('ov').addEventListener('mousedown',e=>{if(e.target===$('ov'))cerrar()});
 
 document.addEventListener('keydown',e=>{
-  if($('ov').classList.contains('on')){
-    if(e.key==='Escape')cerrar();
-    if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))guardar();
-    if(e.key==='Tab'){const f=[...document.querySelectorAll('#ov button:not([hidden]),#ov input,#ov textarea')].filter(x=>x.offsetParent);
-      const a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}}
+  const ovOn=$('ov').classList.contains('on')?'ov':$('ovSeg').classList.contains('on')?'ovSeg':null;
+  if(ovOn){
+    if(e.key==='Escape'){ovOn==='ov'?cerrar():cerrarSeg()}
+    if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){ovOn==='ov'?guardarNota():guardarSeg()}
     return}
+  if(!$('ctx').hidden){if(e.key==='Escape')cierraCtx();return}
   if(e.key==='Escape'&&INTEGRADO){try{window.parent.postMessage({tipo:'essa-cal-cerrar'},'*')}catch(x){}return}
   const tg=e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT'||e.ctrlKey||e.metaKey||e.altKey)return;
   const mv={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];
-  if(mv!==undefined&&document.getElementById('mCal').contains(e.target)||mv!==undefined&&e.target===document.body){
-    e.preventDefault();irA(K(add(D(S.sel),S.view==='dia'&&Math.abs(mv)===7?Math.sign(mv):mv)));enfocarSel();return}
-  if(e.key==='PageUp'){e.preventDefault();paso(-1)}
-  else if(e.key==='PageDown'){e.preventDefault();paso(1)}
-  else if(e.key==='t'||e.key==='T')irA(hoyK(),'f');
+  if(mv!==undefined){e.preventDefault();irA(addK(S.sel,mv));const c=document.querySelector('#calGrid .calD.sel');if(c)c.focus({preventScroll:true});return}
+  if(e.key==='PageUp'){e.preventDefault();pasoMes(-1)}
+  else if(e.key==='PageDown'){e.preventDefault();pasoMes(1)}
+  else if(e.key==='t'||e.key==='T')irA(hoyK());
   else if(e.key==='n'||e.key==='N'){e.preventDefault();abrir()}
-  else if(e.key==='m'||e.key==='M'){S.view='mes';render('f')}
-  else if(e.key==='s'||e.key==='S'){S.view='semana';render('f')}
-  else if(e.key==='d'||e.key==='D'){S.view='dia';render('f')}
 });
-window.addEventListener('resize',moverThumb);
-window.addEventListener('storage',e=>{if(e.key===CalStore.key){S.eventos=CalStore.load();render()}});
-/* Al volver a abrir la ventana flotante se releen los eventos por si cambiaron. */
-window.addEventListener('focus',()=>{const l=CalStore.load();if(JSON.stringify(l)!==JSON.stringify(S.eventos)){S.eventos=l;render()}});
-/* Mantiene “hoy” y la línea de hora actualizados si la vista queda abierta */
-setInterval(()=>{if(!$('ov').classList.contains('on'))render()},60000);
+/* cambios hechos desde el Cuadro de Mando u otra ventana */
+const recarga=()=>{const n=cargaNotas(),s=cargaSegs();if(JSON.stringify(n)!==JSON.stringify(S.notas)||JSON.stringify(s)!==JSON.stringify(S.segs)){S.notas=n;S.segs=s;render()}};
+for(const w of [window.parent,window.top]){try{if(w&&w!==window)w.addEventListener(SG.EVENTO_CAMBIO,()=>setTimeout(recarga,30))}catch(e){}}
+window.addEventListener('focus',recarga);
+window.addEventListener('storage',recarga);
+let hoyRef=hoyK();setInterval(()=>{if(hoyK()!==hoyRef){hoyRef=hoyK();render()}},60000);
 
 if(!INTEGRADO){try{const t=localStorage.getItem('essa.tema');if(t)document.documentElement.dataset.theme=t}catch(e){}}
+$('cAl').value=hoyK();
 migrarCalendarioAnterior();
 render();
+/* v71 · Abierto por la alerta global del Asistente: muestra el aviso y pinta el radicado más próximo a vencer */
+function enfocaAlerta(){ALERTA=true;S.segs=cargaSegs();S.notas=cargaNotas();render();
+  const u=S.segs.filter(s=>SG.esUrgente(s)).sort((a,b)=>SG.diaEn(b.desde,hoyK())-SG.diaEn(a.desde,hoyK()))[0];
+  if(u)pintar(u.desde,u.rad,u.id)}
+if(ALERTA_PARAM)setTimeout(enfocaAlerta,250);
+window.addEventListener('message',e=>{const d=e.data||{};if(d.tipo==='essa-cal-alerta')enfocaAlerta();else if(d.tipo==='essa-cal-refresca')recarga()});
+requestAnimationFrame(()=>{irMes(hoy0,false);renderBar();verCelda(S.sel,false);
+  if(ALERTA_PARAM){const u=S.segs.filter(s=>SG.esUrgente(s)).sort((a,b)=>diaEn(b.desde,hoyK())-diaEn(a.desde,hoyK()))[0];if(u)pintar(u.desde,u.rad,u.id)}});
+window.__cal={S,render,irA,pintar,abreCtx,abrirSeg};
 })();

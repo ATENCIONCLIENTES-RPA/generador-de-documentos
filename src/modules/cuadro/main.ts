@@ -5,6 +5,7 @@ import '../../components/guided-tour/guided-tour.css';
 import './cuadro.base.css';
 import './cuadro.redesign.css';
 import '../shared/module-bridge';
+import * as SG from '../../services/seguimiento';
 import { GuidedTour } from '../../components/guided-tour/guided-tour';
 import { SAL_ANALISTAS, HUELLAS_RUTAS, HUELLAS_SUBRUTAS, HUELLAS_ADMIN_DUP, HUELLAS_PLAZO } from './analistas.huellas';
 
@@ -32,6 +33,10 @@ const APPDATA=(window.AD&&(AD.data||AD.backup))||null;
 const appDataGet=k=>APPDATA?APPDATA.getItem(k):localStorage.getItem(k);
 const appDataSet=(k,v)=>{ if(APPDATA){ if(!APPDATA.setItem(k,v)) throw new Error('No se pudo guardar en el repositorio local'); return true; } localStorage.setItem(k,v); return true; };
 const appDataRemove=k=>APPDATA?APPDATA.removeItem(k):localStorage.removeItem(k);
+/* v71 · seguimiento de radicados (ver bloque «Seguimiento de radicados») */
+const SG_REPO={getItem:k=>appDataGet(k),setItem:(k,v)=>appDataSet(k,v)};
+let _segCache=null, _segDe=null;
+let SEG_X=null, SEG_TIPO='insumo', SEG_REC='';
 
 const CFG = {
   diasHabiles: 15,
@@ -574,6 +579,19 @@ function gestorMercurio(raw){
 let nFueraEquipo=0, ALLPROC=[], ALLRAD=[];
 let DUP_CACHE=new Map();
 
+/* v68 · procesos de SAC creados con una fecha de solicitud distinta a la fecha de radicación en Mercurio.
+   Devuelve null si coinciden; si no, { fMer, procs:[{numero,fSol,fCre}] } para mostrar la observación en «Radicados del día». */
+function obsFechaSac(procesos,fMer){
+  if(!fMer||!procesos||!procesos.length) return null;
+  const km=clave(fMer), dif=[];
+  procesos.forEach(p=>{ const f=p.fSolP||p.fCre; if(f && clave(f)!==km) dif.push({numero:p.numero,fSol:f,fCre:p.fCre||null}); });
+  return dif.length?{fMer,procs:dif}:null;
+}
+function textoObsFechaSac(o){
+  if(!o) return '';
+  const lista=o.procs.map(p=>(p.numero?p.numero+' ':'')+'creado en SAC con fecha '+dFmt(p.fSol)+(p.fCre&&clave(p.fCre)!==clave(p.fSol)?' (registro '+dFmt(p.fCre)+')':'')).join('; ');
+  return (o.procs.length===1?'Proceso ':'Procesos ')+lista+' · Mercurio radicó el '+dFmt(o.fMer)+' (fecha usada).';
+}
 function unificar(){
   const merPorRad={};
   CRUDO.mer.forEach(r=>{
@@ -669,7 +687,11 @@ function unificar(){
       tramite: G.procesos[0]?.tramite||'Sin clasificar',
       tramites: [...new Set(G.procesos.map(p=>p.tramite))],
       tipo: G.tipo||'Sin tipo',
-      fSol: G.fSol, fVto: G.fVto,
+      /* v68 · la fecha de recibo SIEMPRE es la de Mercurio (fecha de radicación). SAC solo complementa:
+         si el proceso se creó en SAC con otra fecha se conserva como observación (fSolSac / obsFechaSac). */
+      fSol: (m&&m.fRad)?m.fRad:G.fSol, fSolSac: G.fSol, fMer: (m&&m.fRad)?m.fRad:null,
+      obsFechaSac: (m&&m.fRad)?obsFechaSac(G.procesos,m.fRad):null,
+      fVto: G.fVto,
       medio: G.medio||'Sin medio',
       respSac: G.respSac, gestor: m?m.gestor:'',
       solicitante: G.solicitante, municipio: G.municipio||'—', subestado: G.subestado,
@@ -989,6 +1011,7 @@ function lunesDe(d){ const x=new Date(d); const w=x.getDay();
 const PALETA=['#b00610','#e8480b','#f98515','#f7c600','#c9d420','#6fb52a','#1f9350'];
 const M2I=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
 const M2P={
+  pin:'<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
   doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6M9 9h2"/>',
   bolt:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',
@@ -1353,7 +1376,7 @@ function pintaRadicados(){
     RAD_ACTUAL=[];
     $('radTit').textContent='Radicados del día'; $('radSub').textContent='Selecciona un día en la tabla o en la gráfica.'; $('radSub').style.display='';
     $('tRad').querySelector('thead').innerHTML='<tr><th style="width:26px"></th><th>Radicado</th><th class="thProc">Procesos</th><th class="thDup" style="width:92px">Duplicados</th><th style="width:96px">Detalles</th>'+
-      (conPlazo?'<th class="thVto">Vencimiento</th>':'')+'<th style="width:232px"></th></tr>';
+      (conPlazo?'<th class="thVto">Vencimiento</th>':'')+'<th style="width:270px"></th></tr>';
     $('tRad').querySelector('tbody').innerHTML='<tr><td colspan="'+(6+(conPlazo?1:0))+'" class="vacio">Sin día seleccionado.</td></tr>'; return; }
   const s=multi?null:ESCALERA_EXT.find(x=>x.dia===DIA_SEL);
   const esVenc=!multi && DIA_SEL>CFG.diasHabiles;
@@ -1380,7 +1403,7 @@ function pintaRadicados(){
     '<th class="thDup" style="width:92px">Duplicados</th>'+
     '<th style="width:96px">Detalles</th>'+
     (conPlazo?'<th class="thVto">Vencimiento</th>':'')+
-    '<th style="width:232px"></th></tr>';
+    '<th style="width:270px"></th></tr>';
   const thO=document.getElementById('thRadOrden');
   if(thO) thO.onclick=()=>{ ORDEN_RAD=ORDEN_RAD==='desc'?'asc':'desc'; pintaRadicados(); };
   const nCols=6+(multi?1:0)+(conPlazo?1:0);
@@ -1404,6 +1427,7 @@ function pintaRadicados(){
         (col?' style="background:'+col+';border-color:'+col+'"':'')+' title="Marcar con color"></span></td>'+
       '<td class="clicRad" data-i="'+i+'">'+radTxtHtml(x)+
         (x.ajuste?' <span class="badge b-a sinDot" title="Fecha ajustada">'+m2i('calendar')+'</span>':'')+
+        (x.obsFechaSac?'<div class="obsFechaSac" title="'+esc(textoObsFechaSac(x.obsFechaSac))+'">'+m2i('warn')+'<span>'+esc(textoObsFechaSac(x.obsFechaSac))+'</span></div>':'')+
         (nota?'<div class="notaPrev">'+esc(nota)+'</div>':'')+'</td>'+
       '<td class="procCell">'+(x.nProc?x.procesos.map(p=>procChipHtml(p,fsProc)).join(''):'<span class="sp">Sin proceso en SAC</span>')+'</td>'+
       (multi?'<td class="clicRad'+(x.dia>CFG.diasHabiles?' vtoPas':'')+'" data-i="'+i+'">Día '+(x.dia??'—')+'</td>':'')+
@@ -1420,6 +1444,11 @@ function pintaRadicados(){
           (tieneProcesoSAC(x)?' title="Generar la respuesta de este radicado (Módulo 3)"'
                              :' aria-disabled="true" title="'+MSG_SIN_PROCESO+'"')+'>Generar</button>'+
 
+        (()=>{ const sg=segDeRad(x), r=sg?SG.infoRad(sg.desde):null, urg=sg&&SG.esUrgente(sg);
+          return '<button type="button" class="btnFila btnSeg'+(sg?' on':'')+(urg?' urg':'')+'" data-act="seg" data-i="'+i+'"'+
+            (x.fSol?'':' aria-disabled="true"')+
+            ' title="'+(!x.fSol?'Sin fecha de radicación: no se puede seguir':sg?'En seguimiento · '+esc(SG.tipoLb(sg.tipo))+' · día '+r.n+' de 15':'Agregar al calendario y darle seguimiento')+'"'+
+            ' aria-label="'+(sg?'Editar seguimiento del radicado ':'Seguir el radicado ')+esc(x.radicado)+'">'+m2i('pin')+'</button>'; })()+
         '<button class="btnFila btnNota'+(nota?' tiene':'')+'" data-act="nota" data-i="'+i+'" '+
           'title="'+(nota?'Editar observación':'Agregar observación')+'">'+m2i('edit')+
           (nota?'Nota':'Notas')+'</button>'+
@@ -1452,6 +1481,10 @@ function pintaRadicados(){
   });
   tb.querySelectorAll('[data-act="col"]').forEach(el=>el.onclick=e=>{
     e.stopPropagation(); paleta(el,regs[+el.dataset.i]);
+  });
+  tb.querySelectorAll('[data-act="seg"]').forEach(el=>el.onclick=e=>{
+    e.stopPropagation(); if(el.getAttribute('aria-disabled')==='true') return;
+    abreSegRad(regs[+el.dataset.i]);
   });
   tb.querySelectorAll('[data-act="nota"]').forEach(el=>el.onclick=e=>{
     e.stopPropagation(); editaNota(el.closest('tr'),regs[+el.dataset.i]);
@@ -1751,6 +1784,7 @@ function verDetalle(d, opener){
     fila('Radicado',radLinkHtml(d),'f-hero')+
     fila('D\u00eda','D\u00eda '+(d.dia??'\u2014'),'t1')+
     fila('F. radicaci\u00f3n',dFmt(d.fSol)+(d.ajuste?' <span class="badge b-a">\u2192 '+dFmt(d.ajuste)+'</span>':''))+
+    (d.obsFechaSac?fila('Fecha en SAC','<span class="obsFechaSac">'+m2i('warn')+'<span>'+esc(textoObsFechaSac(d.obsFechaSac))+'</span></span>','f-wide'):'')+
     fila('F. vencimiento',dFmt(d.fVto)+' <span class="badge '+bc[d.estadoV]+'">'+d.estadoV+'</span>','t1')+
     fila('N\u00famero de cuenta',(d.cuenta?esc(d.cuenta):'\u2014')+
       (d.nCuentas>1?' <span class="badge b-b">'+d.nCuentas+' cuentas</span>':''))+
@@ -1895,7 +1929,7 @@ const XLSXW=(function(){
 function exportar(regs,nombre){
   if(!regs.length) return alert('No hay datos para exportar.');
   const h=['Radicado','Procesos','Cuenta','Trámite','Fecha radicación','Fecha ajustada','Día','Vence (15 días hábiles)','Fecha vencimiento SAC',
-    'Estado','Responsable','Gestor en Mercurio (P)','Responsable revisión','Observación Mercurio (Contenido)','Observaciones de la revisión','Última acción','Origen'];
+    'Estado','Responsable','Gestor en Mercurio (P)','Responsable revisión','Observación Mercurio (Contenido)','Observaciones de la revisión','Última acción','Origen','Observación fecha SAC'];
   const l=regs.map(x=>[x.radicado,
     x.nProc?x.procesos.map(p=>p.numero).join(' | '):'Sin proceso creado en SAC',
     x.cuenta,x.tramites.join(' | '),dFmt(x.fSol),x.ajuste?dFmt(x.ajuste):'',x.dia??'',dFmt(fechaVence(x.fEfe)),dFmt(x.fVto),
@@ -1904,7 +1938,7 @@ function exportar(regs,nombre){
     x.contenido||'',
     [...new Set(x.procesos.map(p=>p.obsRevision).filter(Boolean))].join(' | '),
     [...new Set(x.procesos.map(p=>p.ultimaAccion).filter(Boolean))].join(' | '),
-    x.fuente]);
+    x.fuente,textoObsFechaSac(x.obsFechaSac)]);
   XLSXW.descargar(nombre,[{nombre:'PQRS',filas:[h].concat(l)}]);
 }
 $('mExp').onclick=()=>exportar(DET,'detalle_pqrs.xlsx');
@@ -1954,30 +1988,41 @@ function resumenGeneral(){
     if(!esV || n) RES_DIA.push({dia:s.dia,fecha:s.fecha,n,venc:esV});
   });
   const totD=RES_DIA.reduce((a,r)=>a+r.n,0), mxD=Math.max(1,...RES_DIA.map(r=>r.n));
-  $('tResDia').querySelector('tbody').innerHTML=RES_DIA.map(r=>
-    '<tr class="'+(r.venc?'vencFila':'')+(r.n?'':' cero')+'"><td><b>Día '+r.dia+'</b>'+
-      (r.venc?' <span class="badge bVenc">Vencida</span>':'')+'</td>'+
-    '<td>'+dFmt(r.fecha)+' <span class="sp">'+DIA_CORTO[r.fecha.getDay()]+'</span></td>'+
-    '<td>'+celdaVence(r.fecha)+'</td>'+
-    '<td class="num"><span class="n">'+nfmt(r.n)+'</span><div class="barMini" style="width:'+
-      Math.round(r.n/mxD*100)+'%;margin-left:auto"></div></td></tr>').join('')+
-    '<tr class="resTot"><td colspan="3">Total</td><td class="num">'+nfmt(totD)+'</td></tr>';
   const dias=RES_DIA.map(r=>r.dia);
   const m={}; CFG.equipo.forEach(u=>m[u]={u,t:0,v:0,d:{}});
   enRango.concat(venc).forEach(d=>{ const r=m[d.respEq]; if(!r) return; r.t++; if(d.vencida) r.v++; r.d[d.dia]=(r.d[d.dia]||0)+1; });
   RES_USR=Object.values(m).sort((a,b)=>b.t-a.t||a.u.localeCompare(b.u,'es'));
-  const totU=RES_USR.reduce((a,r)=>a+r.t,0);
-  $('tResUsr').querySelector('thead').innerHTML='<tr><th>Usuario</th>'+
-    RES_DIA.map(r=>'<th class="num'+(r.venc?' vtoPas':'')+'" title="'+dFmt(r.fecha)+'">Día '+r.dia+'</th>').join('')+'<th class="num">Total</th></tr>';
+  const totU=RES_USR.reduce((a,r)=>a+r.t,0), mxU=Math.max(1,...RES_USR.map(r=>r.t));
+  const mxC=Math.max(1,...RES_USR.flatMap(r=>dias.map(dd=>r.d[dd]||0)));
+  /* v71 · Resumen compacto: barras del total diario del equipo + tabla individual por gestor */
+  const nVenc=RES_DIA.filter(r=>r.venc).reduce((a,r)=>a+r.n,0), pico=RES_DIA.reduce((p,r)=>r.n>p.n?r:p,{n:-1,dia:0});
+  const conCarga=RES_USR.filter(r=>r.t).length;
+  const kpi=(ic,lb,v,cls)=>'<div class="rk'+(cls?' '+cls:'')+'"><span class="rkI">'+m2i(ic)+'</span><div><b>'+v+'</b><small>'+lb+'</small></div></div>';
+  $('resKpis').innerHTML=kpi('bars','PQRS del equipo',nfmt(totD))+kpi('clock','En término (días 1–'+CFG.diasHabiles+')',nfmt(totD-nVenc),'ok')+
+    kpi('warn','Vencidas (días '+(CFG.diasHabiles+1)+'–'+(CFG.diasHabiles+5)+')',nfmt(nVenc),nVenc?'venc':'')+
+    kpi('user','Gestores con carga',conCarga+' <i>de '+RES_USR.length+'</i>')+
+    (pico.n>0?kpi('calendar','Día con más ingresos','Día '+pico.dia+' <i>· '+nfmt(pico.n)+'</i>','pico'):'');
+  const fCor=f=>String(f.getDate()).padStart(2,'0')+' '+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][f.getMonth()];
+  $('tResUsr').querySelector('thead').innerHTML=
+    '<tr class="rmBars"><th class="rmLb"><span>Recibidas por día</span><small>Total del equipo</small></th>'+
+      RES_DIA.map((r,i)=>'<th class="rmB'+(r.venc?' venc':'')+(r.dia===CFG.diasHabiles?' d15':'')+'" title="Día '+r.dia+' · recibidas el '+dFmt(r.fecha)+' · vence '+dFmt(fechaVence(r.fecha))+' · '+r.n+' PQRS">'+
+        '<div class="rmCol"><em>'+(r.n?nfmt(r.n):'')+'</em><i style="--h:'+Math.max(r.n?6:0,Math.round(r.n/mxD*100))+'%;--d:'+(i*28)+'ms"></i></div></th>').join('')+
+      '<th class="rmB tot"><div class="rmCol"><em>'+nfmt(totD)+'</em><span class="rmSum">Σ</span></div></th></tr>'+
+    '<tr class="rmHead"><th>Gestor</th>'+
+      RES_DIA.map(r=>'<th class="num'+(r.venc?' vtoPas':'')+(r.dia===CFG.diasHabiles?' d15':'')+'" title="Recibidas el '+dFmt(r.fecha)+' · vence '+dFmt(fechaVence(r.fecha))+'"><b>Día '+r.dia+'</b><small>'+fCor(r.fecha)+'</small></th>').join('')+
+      '<th class="num">Total</th></tr>';
   $('tResUsr').querySelector('tbody').innerHTML=RES_USR.map(r=>{
     const al=[...(ALIAS[r.u]||[])].filter(x=>canonNombre(x)!==canonNombre(r.u));
-    return '<tr class="'+(r.t?'':'cero')+'"><td style="white-space:nowrap">'+esc(r.u)+
+    return '<tr class="'+(r.t?'':'cero')+'"><td class="rmU">'+esc(r.u)+
       (al.length?'<div class="alias">Unifica: '+esc(al.join(' · '))+'</div>':'')+'</td>'+
-      dias.map(dd=>{ const n=r.d[dd]||0; return '<td class="num'+(dd>CFG.diasHabiles&&n?' vtoPas':'')+'">'+(n||'<span class="sp">·</span>')+'</td>'; }).join('')+
-      '<td class="num n">'+nfmt(r.t)+'</td></tr>';
+      dias.map(dd=>{ const n=r.d[dd]||0, v=dd>CFG.diasHabiles;
+        return '<td class="num rmC'+(v&&n?' vtoPas':'')+(n?'':' z')+'"'+(n?' style="--a:'+(0.10+0.55*n/mxC).toFixed(2)+'"':'')+'>'+(n||'·')+'</td>'; }).join('')+
+      '<td class="num rmT"><span class="rmTb" style="--w:'+Math.round(r.t/mxU*100)+'%"></span><b>'+nfmt(r.t)+'</b>'+(r.v?'<small class="rmV" title="Vencidas">'+r.v+' venc.</small>':'')+'</td></tr>';
   }).join('')+
     '<tr class="resTot"><td>Total</td>'+dias.map(dd=>'<td class="num">'+nfmt(RES_USR.reduce((a,r)=>a+(r.d[dd]||0),0))+'</td>').join('')+
     '<td class="num">'+nfmt(totU)+'</td></tr>';
+  const sinGestor=totD-totU;
+  $('resNota').innerHTML='Pase el cursor sobre cada día para ver la fecha de recibo y de vencimiento.'+(sinGestor>0?' · <b>'+nfmt(sinGestor)+'</b> PQRS sin gestor del equipo asignado.':'');
   $('resSub').textContent='Equipo completo · últimos '+CFG.diasHabiles+' días hábiles más vencidas (días 16 a 20)'+
     (soloM?' · medios Escrito, Página Web y E-Mail':'');
   $('mRes').classList.add('on');
@@ -3442,10 +3487,73 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&$('mRev').classLis
    cualquier módulo). Al pulsarlos, el shell navega al Cuadro y dispara este evento en
    este documento: se ejecuta la MISMA acción del botón local (oculto al embebido),
    sin duplicar lógica. El conteo de revisiones viaja en sentido inverso (notificaPadreRev). */
+/* ===== v71 · Seguimiento de radicados desde «Radicados del día» =====
+   Guarda en el mismo almacén del Calendario (por firmante). Crea la nota del calendario
+   en la fecha «Recordarme el…» y el shell actualiza el contador y las alertas de vencimiento. */
+const segsFirmante=()=>{ if(_segCache&&_segDe===NOMBRE_FIRMANTE) return _segCache;
+  try{ _segCache=SG.cargar(SG_REPO,SG.SEG_KEY,NOMBRE_FIRMANTE); }catch(e){ _segCache=[]; } _segDe=NOMBRE_FIRMANTE; return _segCache; };
+function segDeRad(x){ if(!x||!x.fSol) return null; const d=clave(x.fSol), r=String(x.radicado||'').trim();
+  return segsFirmante().find(s=>s.rad===r&&s.desde===d)||null; }
+function abreSegRad(x){
+  if(!x||!x.fSol) return;
+  SEG_X=x; const sg=segDeRad(x), desde=clave(x.fSol), info=SG.infoRad(desde);
+  SEG_TIPO=sg?sg.tipo||'otro':'insumo'; SEG_REC=sg?sg.recordar||'':(SG.sugerenciasRecordar(desde).find(o=>o.lb==='2 días antes de vencer')||{k:''}).k;
+  let ov=document.getElementById('segRadOv');
+  if(!ov){ ov=document.createElement('div'); ov.id='segRadOv'; ov.className='segRadOv'; document.body.appendChild(ov);
+    ov.addEventListener('mousedown',e=>{ if(e.target===ov) cierraSegRad(); });
+    ov.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.stopPropagation(); cierraSegRad(); } if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)) guardaSegRad(); }); }
+  const sug=SG.sugerenciasRecordar(desde);
+  ov.innerHTML='<div class="segRadBox" role="dialog" aria-modal="true" aria-labelledby="segRadTit">'+
+    '<div class="srHead"><span class="srIco fase-'+info.fase+'">'+m2i('pin')+'</span><div class="srTt"><b id="segRadTit">'+(sg?'Editar seguimiento':'Seguir radicado')+'</b>'+
+      '<small>'+esc(x.radicado)+' · llegó el '+esc(SG.fCorta(desde))+'</small></div>'+
+      '<span class="srDia fase-'+info.fase+'"><b>'+info.n+'</b><small>'+(info.n<=15?'de 15':'días')+'</small></span>'+
+      '<button type="button" class="srX" aria-label="Cerrar">×</button></div>'+
+    '<div class="srBar fase-'+info.fase+'"><i style="width:'+Math.min(100,Math.round(Math.max(info.n,0)/20*100))+'%"></i><span class="m15"></span></div>'+
+    '<p class="srEst">'+esc(info.texto)+' · vence el <b>'+esc(SG.fLarga(info.d15))+'</b>'+(info.restan?' · faltan <b>'+info.restan+'</b> día(s) hábil(es)':'')+'</p>'+
+    '<div class="srF"><span>Tipo de seguimiento</span><div class="srChips" id="srTipos">'+
+      SG.TIPOS_SEG.map(t=>'<button type="button" data-t="'+t.id+'" aria-pressed="'+(t.id===SEG_TIPO)+'">'+esc(t.lb)+'</button>').join('')+'</div></div>'+
+    '<div class="srF"><span>Recordarme el</span><div class="srChips" id="srRec">'+
+      sug.map(o=>'<button type="button" data-k="'+o.k+'" aria-pressed="'+(o.k===SEG_REC)+'">'+esc(o.lb)+' <em>'+esc(SG.fCorta(o.k))+'</em></button>').join('')+
+      '<button type="button" data-k="" aria-pressed="'+(!SEG_REC)+'">Sin recordatorio</button></div>'+
+      '<input type="date" class="srFecha" id="srFecha" value="'+SEG_REC+'" aria-label="Otra fecha para el recordatorio"></div>'+
+    '<label class="srF"><span>Nota (aparece en el calendario)</span><textarea id="srNota" rows="3" maxlength="600" placeholder="Ej.: se solicitó visita técnica a Operaciones; revisar respuesta…">'+esc(sg?sg.nota||'':'')+'</textarea></label>'+
+    '<div class="srPie">'+(sg?'<button type="button" class="srQuitar" id="srQuitar">Dejar de seguir</button>':'<span></span>')+
+      '<div><button type="button" class="srCal" id="srCal">'+m2i('calendar')+'Ver calendario</button>'+
+      '<button type="button" class="srOk" id="srOk">'+m2i('check')+(sg?'Guardar':'Seguir')+'</button></div></div></div>';
+  const marca=(cont,attr,val)=>cont.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===val)));
+  ov.querySelector('#srTipos').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; SEG_TIPO=b.dataset.t; marca(e.currentTarget,'t',SEG_TIPO); };
+  ov.querySelector('#srRec').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; SEG_REC=b.dataset.k; ov.querySelector('#srFecha').value=SEG_REC; marca(e.currentTarget,'k',SEG_REC); };
+  ov.querySelector('#srFecha').onchange=e=>{ SEG_REC=e.target.value||''; marca(ov.querySelector('#srRec'),'k',SEG_REC); };
+  ov.querySelector('.srX').onclick=cierraSegRad;
+  ov.querySelector('#srOk').onclick=guardaSegRad;
+  ov.querySelector('#srCal').onclick=()=>{ cierraSegRad(); abreCalendario(); };
+  const q=ov.querySelector('#srQuitar');
+  if(q) q.onclick=()=>{ const s0=segDeRad(SEG_X); if(s0) SG.quitarSeguimiento(SG_REPO,NOMBRE_FIRMANTE,s0.id); _segCache=null; cierraSegRad(); pintaRadicados(); avisoPlazo('Radicado <b>'+esc(SEG_X.radicado)+'</b> retirado del seguimiento.'); };
+  ov.classList.add('on');
+  setTimeout(()=>{ const t=ov.querySelector('#srTipos [aria-pressed="true"]')||ov.querySelector('#srOk'); if(t) t.focus(); },40);
+}
+function cierraSegRad(){ const ov=document.getElementById('segRadOv'); if(ov) ov.classList.remove('on'); }
+function guardaSegRad(){
+  const x=SEG_X; if(!x) return;
+  const fe=document.getElementById('srFecha'); if(fe&&fe.value) SEG_REC=fe.value;
+  try{
+    const s=SG.guardarSeguimiento(SG_REPO,NOMBRE_FIRMANTE,{rad:String(x.radicado||'').trim(),desde:clave(x.fSol),tipo:SEG_TIPO,
+      nota:(document.getElementById('srNota')||{}).value||'',recordar:SEG_REC,cuenta:x.cuenta||''});
+    _segCache=null; cierraSegRad(); pintaRadicados();
+    avisoPlazo('Radicado <b>'+esc(x.radicado)+'</b> en seguimiento · '+esc(SG.tipoLb(s.tipo))+(s.recordar?' · nota en el calendario el '+esc(SG.fCorta(s.recordar)):''));
+  }catch(e){ reportaError('No se pudo guardar el seguimiento',e); }
+}
+let _segT=0;
+const segCambio=()=>{ _segCache=null; clearTimeout(_segT); _segT=setTimeout(()=>{ try{ if(document.getElementById('tRad')) pintaRadicados(); }catch(e){} },40); };
+window.addEventListener(SG.EVENTO_CAMBIO,segCambio);
+try{ if(window.parent&&window.parent!==window) window.parent.addEventListener(SG.EVENTO_CAMBIO,segCambio); }catch(e){}
+
 /* ===== v41 · Calendario v40 (módulo aparte) en ventana flotante =====
    Abre modules/calendario.html en un iframe sobre el Cuadro de Mando.
    Pasa el firmante (?u=) para que cada usuario tenga su propia agenda. */
 function abreCalendario(){
+  /* v71: si está dentro del Asistente, el calendario se abre en la ventana global del shell */
+  try{ if(window.parent&&window.parent!==window&&window.parent.__adCalendario){ window.parent.__adCalendario.abrir(); return; } }catch(e){}
   let ov=document.getElementById('calFlot');
   if(!ov){
     ov=document.createElement('div'); ov.id='calFlot';

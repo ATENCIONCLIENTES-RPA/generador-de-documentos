@@ -8,6 +8,7 @@ import { createTabs } from './tabs';
 import { statusOf } from './tab-status';
 import { createTaskRunner } from './task-runner';
 import { bindModuleTools } from './module-tools';
+import { bindCalendarioGlobal } from './calendario-global';
 import { bindThemeEffects, createThemeApi, readInitialTheme } from './theme';
 export const APP_VERSION = '40';
 export async function startShell(): Promise<void> {
@@ -75,11 +76,18 @@ export async function startShell(): Promise<void> {
   if (!inicial || !MODS[inicial as ModuleId]) inicial = ROUTES[0];
   if (location.hash !== '#/' + inicial) history.replaceState(null, '', '#/' + inicial);
   activate(inicial as ModuleId);
-  void (async () => {
+  const arranque = (async () => {
     try { await dataRepository.init(); } catch { }
     try { store.refreshProfile(); } catch { }
     try { theme.set((dataRepository.getItem('essa-theme') || dataRepository.getItem('essa_cm_theme') || theme.get()) as string); } catch { }
   })();
+  /* v71 · calendario global: contador de seguimientos y alerta de vencimiento sobre cualquier módulo */
+  bindCalendarioGlobal({
+    repo: { getItem: k => dataRepository.getItem(k), setItem: (k, v) => dataRepository.setItem(k, v) },
+    dueno: () => { const p = store.getProfile(); return p && typeof p.nombre === 'string' ? p.nombre.trim() : ''; },
+    listo: arranque,
+  });
+  store.subscribe(() => { window.__adCalendario?.refrescar(); });
   const precargar = (): void => {
     const restantes = ROUTES.filter(id => id !== inicial);
     let i = 0;

@@ -635,3 +635,211 @@ html[data-theme="dark"] #m2ui #mCal{
    - Integrado en el Cuadro: espacio para el botón × de la ventana flotante. */
 #mCal .calD.hoy .n{color:#fff}
 html.ad-embedded #mCal .calHero{padding-right:52px}
+
+/* ==========================================================================
+   v71 · Calendario especializado en PQRS
+   Hoja continua por meses, conteo de días hábiles (verde; día 15 naranja que titila;
+   correspondencia en violeta), seguimiento de radicados, menú de clic derecho para notas.
+   ========================================================================== */
+html,body{height:100%}
+#m2ui #mCal{height:100vh;display:flex;flex-direction:column;
+  --z-ok:#1F8A50;--z-ok-t:#E5F5EC;--z-15:#EA580C;--z-15-t:#FFEDD5;--z-corr:#5B3FA3;--z-corr-t:#EFEAFA;--z-venc:#6B7280;--z-venc-t:#EEF0F3;--z-nh:#9AA8BC}
+html[data-theme="dark"] #m2ui #mCal{--z-ok:#5BD08F;--z-ok-t:#163324;--z-15:#FB923C;--z-15-t:#3B2210;--z-corr:#B59CF0;--z-corr-t:#2A2244;--z-venc:#A3B0C6;--z-venc-t:#222B3A;--z-nh:#5D6B80}
+#mCal .calHero{flex:none}
+#mCal .calShell{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:minmax(0,1fr);grid-template-areas:"main right"}
+#mCal .calMain{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#mCal .calRight{grid-area:right;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:0 2px 6px 0;scrollbar-width:thin}
+#mCal #calPanel{position:static;overflow:visible;flex:none}
+
+/* Aviso de vencimiento */
+#mCal .alertaV{flex:none;display:flex;align-items:flex-start;gap:10px;margin:0 0 8px;padding:9px 10px 9px 12px;border-radius:14px;border:1px solid color-mix(in srgb,var(--z-15) 45%,transparent);
+  background:linear-gradient(110deg,var(--z-15-t),var(--c-card) 75%);box-shadow:0 10px 22px -16px var(--z-15);animation:calFade .35s ease both}
+#mCal .avI{flex:none;width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:#fff;background:var(--z-15);animation:zBlink 1.2s ease-in-out infinite}
+#mCal .avT{flex:1;min-width:0}
+#mCal .avT>b{font-size:12.5px;color:var(--z-15)}
+#mCal .avL{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+#mCal .avL button{border:1px solid color-mix(in srgb,var(--z-15) 40%,transparent);background:var(--c-card);border-radius:999px;padding:2px 10px;font-size:11.5px;color:var(--c-tx2)}
+#mCal .avL button b{color:var(--c-tx)} #mCal .avL button:hover{border-color:var(--z-15)}
+#mCal .alertaV .icoBtn{width:26px;height:26px;border:0;background:transparent}
+
+/* Barra superior */
+#mCal .irA{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 4px 0 10px;border-radius:999px;border:1px solid var(--c-line);background:var(--c-card);color:var(--c-blue);cursor:pointer}
+#mCal .irA input{border:0;background:transparent;font:inherit;font-size:12px;font-weight:600;color:var(--c-tx);width:128px;outline:0;cursor:pointer}
+html[data-theme="dark"] #mCal .irA input{color-scheme:dark}
+#mCal .cntBar{display:flex;align-items:center;gap:8px;padding:3px 4px 3px 3px;border-radius:999px;border:1px solid var(--c-line);background:var(--c-soft);animation:calFade .3s ease both;max-width:100%}
+#mCal .cbI{min-width:28px;height:28px;padding:0 6px;border-radius:999px;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff;background:var(--zf)}
+#mCal .cbT{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+#mCal .cbT b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mCal .cbT small{font-size:10.5px;color:var(--c-tx2);white-space:nowrap}
+#mCal .cntBar .icoBtn{width:26px;height:26px;border:0;background:transparent}
+
+/* Hoja continua */
+#mCal .calBody{position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 10px 14px;overscroll-behavior:contain;scrollbar-width:thin}
+#mCal .calBody.salto #calGrid{animation:calFade .35s ease both}
+#mCal .calHrow{position:sticky;top:0;z-index:6;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:center;gap:4px;height:28px;padding:0 19px;margin:0 -10px;
+  background:var(--c-card);border-bottom:1px solid var(--c-line);box-shadow:0 6px 10px -8px rgba(16,40,80,.18)}
+#mCal .calHrow div{text-align:center;font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--c-tx3)}
+#mCal .calHrow .sab{color:var(--c-sab-tx)} #mCal .calHrow .dom{color:var(--c-red)}
+#mCal #calGrid{display:block}
+#mCal .mBox{position:relative;margin-top:12px;padding:0 8px 8px;border-radius:16px;border:1.5px solid var(--c-line2);background:var(--c-soft);
+  opacity:0;transform:translateY(14px);transition:opacity .45s cubic-bezier(.2,.8,.2,1),transform .45s cubic-bezier(.2,.8,.2,1),border-color .2s,box-shadow .2s}
+#mCal .mBox.vis{opacity:1;transform:none}
+#mCal .mBox.mHoy{border-color:var(--c-blue-l);box-shadow:0 0 0 3px color-mix(in srgb,var(--c-blue) 10%,transparent)}
+#mCal .mBox.mSel{border-color:var(--c-blue)}
+#mCal .mBoxH{position:sticky;top:28px;z-index:4;display:flex;align-items:baseline;gap:8px;margin:0 -8px 8px;padding:8px 12px 7px;border-radius:14px 14px 0 0;
+  background:linear-gradient(90deg,var(--c-blue-t),var(--c-card));border-bottom:1px solid var(--c-line)}
+#mCal .mBoxH b{font-size:15px;font-weight:800;letter-spacing:-.2px}
+#mCal .mBoxH .yy{font-size:13px;font-weight:600;color:var(--c-tx3)}
+#mCal .mMeta{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+#mCal .mMeta span{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--c-card);border:1px solid var(--c-line);color:var(--c-tx2)}
+#mCal .mMeta .mf{color:var(--c-red);border-color:var(--c-red-l);background:var(--c-red-t)}
+#mCal .mMeta .mn{color:var(--c-blue);border-color:var(--c-blue-l);background:var(--c-blue-t)}
+#mCal .mBoxG{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+#mCal .calE{min-height:66px;border-radius:9px;background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--c-line) 55%,transparent) 6px 7px);opacity:.55}
+#mCal .calD{min-height:72px}
+#mCal .calD .top{gap:4px}
+#mCal .calD.hoy::after{top:auto;bottom:5px;right:7px}
+
+/* Conteo pintado */
+#mCal .cz-ok{--zf:var(--z-ok);--zt:var(--z-ok-t)} #mCal .cz-d15{--zf:var(--z-15);--zt:var(--z-15-t)}
+#mCal .cz-corr{--zf:var(--z-corr);--zt:var(--z-corr-t)} #mCal .cz-venc{--zf:var(--z-venc);--zt:var(--z-venc-t)}
+#mCal .cz-fut{--zf:var(--c-tx3);--zt:var(--c-soft)} #mCal .cz-nh{--zf:var(--z-nh);--zt:transparent}
+#mCal .calD.cz:not(.cz-nh){box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--zf) 45%,transparent),inset 0 -4px 0 var(--zf)}
+#mCal .calD.cz:not(.cz-nh):not(.fes):not(.sab):not(.dom){background:linear-gradient(180deg,var(--zt),var(--c-card) 80%)}
+#mCal .calD.cz-nh::before{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:repeating-linear-gradient(90deg,var(--z-nh) 0 5px,transparent 5px 9px);opacity:.8}
+#mCal .calD.cz-ini{box-shadow:inset 0 0 0 2px var(--c-blue),inset 0 -4px 0 var(--c-blue)}
+/* día 15: naranja que titila */
+#mCal .calD.cz-d15{animation:zRing 1.3s ease-in-out infinite}
+#mCal .calD.cz-d15 .cdN{animation:zBlink 1.3s ease-in-out infinite}
+@keyframes zRing{0%,100%{box-shadow:inset 0 0 0 2px var(--z-15),inset 0 -4px 0 var(--z-15),0 0 0 0 color-mix(in srgb,var(--z-15) 55%,transparent)}
+  50%{box-shadow:inset 0 0 0 2px var(--z-15),inset 0 -4px 0 var(--z-15),0 0 0 6px color-mix(in srgb,var(--z-15) 0%,transparent)}}
+@keyframes zBlink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(1.12)}}
+#mCal .cdN{margin-left:auto;min-width:22px;height:20px;padding:0 6px;border-radius:999px;display:inline-grid;place-items:center;font-size:11px;font-weight:800;color:#fff;background:var(--zf);box-shadow:0 3px 8px -4px var(--zf)}
+html[data-theme="dark"] #mCal .cdN{color:#11151D}
+#mCal .cdN.pop{animation:cdPop .42s cubic-bezier(.2,1.4,.4,1) both;animation-delay:var(--d)}
+#mCal .calD.cz-d15 .cdN.pop{animation:cdPop .42s cubic-bezier(.2,1.4,.4,1) both,zBlink 1.3s ease-in-out .6s infinite;animation-delay:var(--d),.6s}
+@keyframes cdPop{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
+#mCal .llego{display:inline-flex;align-items:center;gap:3px;font-size:9.5px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;color:var(--c-blue);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mCal .llego svg{width:10px;height:10px}
+#mCal .sgV{display:inline-flex;align-items:center;gap:3px;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:6px;width:max-content;max-width:100%;color:var(--z-15);background:var(--z-15-t)}
+#mCal .sgV svg{width:10px;height:10px}
+#mCal .calD .it{cursor:pointer}
+#mCal .it.seg{--t-fg:var(--z-15);--t-bg:var(--z-15-t)}
+#mCal .tip{position:fixed;z-index:70;pointer-events:none;padding:6px 10px;border-radius:9px;background:#1B2433;color:#fff;font-size:11.5px;box-shadow:0 10px 24px -10px rgba(0,0,0,.5);white-space:nowrap}
+html[data-theme="dark"] #mCal .tip{background:#E6EDF6;color:#1B2433}
+
+/* Leyenda */
+#mCal .legend{flex:none;padding:8px 10px;border-top:1px solid var(--c-line)}
+#mCal .legend .chipF{cursor:default}
+#mCal .legend .chipF i{background:var(--zf,var(--t-fg))}
+#mCal .legend .lgF i{background:var(--c-red);border-radius:2px}
+
+/* Panel del día */
+#mCal .pLlego{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid var(--c-line);background:linear-gradient(135deg,var(--zt),var(--c-card) 80%);animation:calFade .3s ease both}
+#mCal .plN{flex:none;width:58px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 0;color:#fff;background:var(--zf);box-shadow:0 8px 16px -10px var(--zf)}
+html[data-theme="dark"] #mCal .plN{color:#11151D}
+#mCal .plN b{font-size:22px;line-height:1;font-weight:800}
+#mCal .plN small{font-size:7.5px;font-weight:800;letter-spacing:.2px;text-transform:uppercase;opacity:.9;text-align:center;line-height:1.1;margin-top:2px}
+#mCal .plT{flex:1;min-width:0}
+#mCal .plT small{display:block;font-size:9.5px;font-weight:800;letter-spacing:.55px;text-transform:uppercase;color:var(--c-tx3)}
+#mCal .plT p{margin:1px 0 0;font-size:12px;color:var(--c-tx2)}
+#mCal .plT p b{color:var(--zf)}
+#mCal .plA{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+#mCal .btnS.sm{padding:3px 9px;font-size:11px;gap:4px}
+#mCal .btnS.sm svg{width:12px;height:12px}
+#mCal .pSeg{padding:10px 14px 0;display:flex;flex-direction:column;gap:5px}
+#mCal .pSegI{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:6px 10px;border-radius:10px;border:1px solid var(--c-line);border-left:3px solid var(--zf);background:var(--zt)}
+#mCal .pSegI b{font-size:12px} #mCal .pSegI span{font-size:11px;color:var(--c-tx2)}
+#mCal .pTip{display:flex;gap:7px;align-items:flex-start;margin:10px 12px 12px;padding:8px 10px;border-radius:11px;background:var(--c-soft);border:1px dashed var(--c-line2);font-size:11.5px;color:var(--c-tx2)}
+#mCal .pTip svg{width:13px;height:13px;color:var(--c-blue);margin-top:1px} #mCal .pTip b{color:var(--c-blue)}
+#mCal .vacio.sm{padding:8px 6px 12px;font-size:12px}
+
+/* Menú contextual */
+#mCal .ctx{position:fixed;z-index:80;min-width:250px;max-width:320px;padding:6px;border-radius:14px;background:var(--c-card);border:1px solid var(--c-line);
+  box-shadow:0 22px 44px -18px rgba(10,30,60,.5),0 4px 10px -6px rgba(10,30,60,.25);animation:ctxIn .16s cubic-bezier(.2,.8,.2,1) both;transform-origin:top left}
+@keyframes ctxIn{from{opacity:0;transform:scale(.96) translateY(-4px)}to{opacity:1;transform:none}}
+#mCal .ctxH{padding:6px 10px 7px;border-bottom:1px solid var(--c-line);margin-bottom:4px}
+#mCal .ctxH b{display:block;font-size:12.5px} #mCal .ctxH small{font-size:11px;color:var(--c-red);font-weight:700}
+#mCal .ctx button{width:100%;display:flex;align-items:center;gap:9px;border:0;background:none;text-align:left;padding:7px 10px;border-radius:9px;font-size:12.5px;color:var(--c-tx)}
+#mCal .ctx button svg{width:14px;height:14px;color:var(--c-blue);flex:none}
+#mCal .ctx button:hover,#mCal .ctx button:focus-visible{background:var(--c-blue-t);outline:0}
+#mCal .ctxS{padding:6px 10px 2px;font-size:9.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--c-tx3)}
+#mCal .ctxN{display:flex;align-items:center}
+#mCal .ctxN>button:first-child{flex:1;min-width:0}
+#mCal .ctxN span{display:flex;flex-direction:column;min-width:0}
+#mCal .ctxN b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mCal .ctxN small{font-size:11px;color:var(--c-tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mCal .ctx .ctxDel{width:32px;flex:none;justify-content:center;padding:7px 0}
+#mCal .ctx .ctxDel svg{color:var(--c-tx3)} #mCal .ctx .ctxDel:hover{background:var(--c-red-t)} #mCal .ctx .ctxDel:hover svg{color:var(--c-red)}
+#mCal .ctxSep{height:1px;margin:5px 6px;background:var(--c-line)}
+
+/* Herramientas (columna derecha) */
+#mCal .tool{flex:none}
+#mCal .tool.flash{animation:tFlash 1s ease}
+@keyframes tFlash{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c-blue) 50%,transparent)}100%{box-shadow:0 0 0 12px transparent}}
+#mCal .tool .cardH .tIco{width:24px;height:24px;border-radius:8px}
+#mCal .tool .cardH .tIco svg{width:13px;height:13px}
+#mCal .tB{padding:0 10px 10px;display:flex;flex-direction:column;gap:7px}
+#mCal .tRow{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#mCal .tF{display:flex;flex-direction:column;gap:3px;min-width:0}
+#mCal .tF>span{font-size:9.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--c-tx3)}
+#mCal .tB .inp{padding:6px 8px;font-size:12px;border-radius:9px;min-width:0}
+html[data-theme="dark"] #mCal .inp{color-scheme:dark}
+#mCal .cHint{display:flex;gap:6px;align-items:flex-start;font-size:11.5px;color:var(--c-tx3);line-height:1.35}
+#mCal .cHint svg{width:13px;height:13px;margin-top:1px;color:var(--c-blue)}
+#mCal .cRes{display:flex;flex-direction:column;gap:8px}
+#mCal .cBig{display:flex;gap:10px;align-items:center;padding:8px;border-radius:12px;background:linear-gradient(135deg,var(--zt),var(--c-card) 85%);border:1px solid color-mix(in srgb,var(--zf) 35%,transparent);animation:calFade .3s ease both}
+#mCal .cbN{flex:none;width:58px;height:58px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;background:var(--zf);box-shadow:0 10px 18px -10px var(--zf)}
+html[data-theme="dark"] #mCal .cbN{color:#11151D}
+#mCal .cbN b{font-size:26px;line-height:1;font-weight:800;letter-spacing:-1px}
+#mCal .cbN small{font-size:9.5px;font-weight:700;opacity:.9}
+#mCal .cbS{display:flex;flex-direction:column;gap:2px;min-width:0}
+#mCal .cbE{font-size:12.5px;font-weight:800;color:var(--zf)}
+#mCal .cbR{font-size:11.5px;color:var(--c-tx2)} #mCal .cbR b{color:var(--c-tx)}
+#mCal .cTrack{position:relative;height:7px;border-radius:99px;background:linear-gradient(90deg,var(--z-ok-t) 0 75%,var(--z-corr-t) 75%)}
+#mCal .cTrack i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,var(--z-ok) 0,var(--z-ok) 70%,var(--z-15) 76%,var(--z-corr));background-size:var(--w,100%) 100%;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+#mCal .cTrack .m15{position:absolute;top:-3px;bottom:-3px;left:75%;width:2px;border-radius:2px;background:var(--z-15)}
+#mCal .cDl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#mCal .cDl div{padding:5px 8px;border-radius:9px;background:var(--c-soft);border:1px solid var(--c-line)}
+#mCal .cDl div.v{background:var(--z-15-t);border-color:color-mix(in srgb,var(--z-15) 30%,transparent)}
+#mCal .cDl dt{font-size:9px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--c-tx3)}
+#mCal .cDl dd{margin:1px 0 0;font-size:12px;font-weight:700}
+#mCal .cDl div.v dd{color:var(--z-15)}
+#mCal .cAct{display:flex;gap:4px;flex-wrap:wrap}
+#mCal .segL{list-style:none;margin:0;padding:0 8px 10px;display:flex;flex-direction:column;gap:5px}
+#mCal .segL li[data-seg]{display:flex;align-items:center;gap:8px;padding:6px;border-radius:12px;border:1px solid var(--c-line);background:var(--c-card);cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s;animation:calFade .3s ease both}
+#mCal .segL li[data-seg]:hover{transform:translateY(-1px);border-color:var(--zf);box-shadow:0 8px 16px -12px var(--zf)}
+#mCal .segL li.on{border-color:var(--zf);background:var(--zt)}
+#mCal .segL li.urg{border-color:var(--z-15);background:linear-gradient(110deg,var(--z-15-t),var(--c-card) 80%)}
+#mCal .segL li.urg .sgN{background:var(--z-15);animation:zBlink 1.3s ease-in-out infinite}
+#mCal .sgN{flex:none;width:38px;height:38px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;background:var(--zf)}
+html[data-theme="dark"] #mCal .sgN{color:#11151D}
+#mCal .sgN b{font-size:15px;line-height:1} #mCal .sgN small{font-size:8px;font-weight:800;text-transform:uppercase}
+#mCal .sgT{flex:1;min-width:0;display:flex;flex-direction:column}
+#mCal .sgT b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mCal .sgT span{font-size:10.5px;color:var(--c-tx2)}
+#mCal .sgT em{display:flex;align-items:center;gap:3px;font-style:normal;font-size:10.5px;color:var(--c-blue);font-weight:600}
+#mCal .sgT em svg{width:10px;height:10px} #mCal .sgT em.nt{color:var(--c-tx3);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+#mCal .segL .icoBtn{width:26px;height:26px;border:0;background:none}
+/* chips del modal de seguimiento */
+#mCal .chips{display:flex;flex-wrap:wrap;gap:5px}
+#mCal .chips button{border:1px solid var(--c-line);background:var(--c-soft);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;color:var(--c-tx2);transition:all .15s}
+#mCal .chips button:hover{border-color:var(--c-blue-l);color:var(--c-blue)}
+#mCal .chips button[aria-pressed="true"]{background:var(--g-blue);border-color:transparent;color:#fff;box-shadow:0 6px 12px -8px #1A4FA8}
+#mCal .inp.sm{margin-top:6px;max-width:180px;padding:6px 9px;font-size:12px}
+#mCal .mB .fld:nth-child(2),#mCal .mB .fld:nth-child(3){grid-column:auto}
+
+@media (max-width:1024px){
+  #m2ui #mCal{height:auto;min-height:100vh}
+  #mCal .calShell{grid-template-columns:1fr;grid-template-rows:none;grid-template-areas:"main" "right"}
+  #mCal .calMain{height:72vh}
+  #mCal .calRight{overflow:visible}
+}
+@media (max-width:680px){
+  #mCal .mMeta{display:none}
+  #mCal .calD{min-height:52px}
+  #mCal .cdN{position:absolute;right:3px;bottom:5px;min-width:18px;height:16px;font-size:9.5px;padding:0 4px}
+  #mCal .llego,#mCal .sgV{display:none}
+}
+/* barra de avance: color según la fase (verde, naranja día 15, violeta correspondencia) */
+#mCal .cTrack i{background:var(--zf)!important;background-size:auto!important}

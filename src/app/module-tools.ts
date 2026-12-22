@@ -46,6 +46,7 @@ export function bindModuleTools({ host, go }: ToolDeps): void {
     b.addEventListener('click', () => {
       activa(id);
       if (accion === 'mat' || accion === 'ciiu') abrirConsulta(accion);
+      else if (accion === 'cal' && window.__adCalendario) window.__adCalendario.abrir(false);  /* v71: ventana global */
       else dispara(accion);
     });
   };
