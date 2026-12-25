@@ -3,6 +3,7 @@ import { des, Core } from './core.js';
 import { cvSrc } from './creador.js';
 import { renderWordPages, fitWordPages } from '../../services/word-viewer';
 import { createWordEditor } from '../../services/word-editor';
+import { quitarResaltado, cambiarMayusculas, limpiarFormato } from '../../services/editor-extras';
 /* =====================================================================
    INTERFAZ: plantillas, cajones con arrastrar y soltar, desviación y visita,
    meta CREG, ajuste y sumas, párrafos adicionales y generación del Word.
@@ -825,6 +826,9 @@ import { createWordEditor } from '../../services/word-editor';
     const D = Core.analizarDesviaciones(A, rcycles, { sinExclusiones: true });
     const sumasOn = !!tpl;
     const Z = Core.sumasCaso(A, { reclamados: [...S.recl], edit: S.edit, promEdit: S.promEdit, subs: S.subsSumas, pctAP: S.pctAP, pctCT: S.pctCT, discEdit: S.discEdit });
+    /* v78 · los valores en reclamación incluyen el cobro CREG facturado (renglón «Cobro CREG», editable o removible) */
+    S.cregVal = Z && Z.cregExcl ? Z.cregExcl : 0;
+    if (Z && Z.activo && S.cregVal > 0 && !(S.recEd && S.recEd.autoRecup !== undefined) && (!S.recEd || (!S.recEd.tocado && !S.recEd.extras.some((x) => x.tipo === 'creg')))) { S.recEd = S.recEd || recVacio(); if (!S.recEd.extras.some((x) => x.tipo === 'creg')) S.recEd.extras.push({ label: 'Cobro CREG', valor: '', tipo: 'creg' }); }
     S.recCalc = recCalculado(Z); aplicaRecEditados(Z);
     const tplTieneAjuste = !!tpl && tpl.names.some((n) => /^VALOR_AJUSTE_/.test(n));
     const dec = Core.decidir({ desvRev: S.desvRev || {}, mencionSel: V('selMenciona'), mencionAuto: /desviaci[oó]n/i.test(V('solicitud') || ''), visitaSel: V('selVisita'), desvSel: V('selDesv'), motivoSel: V('selMotivo'), ajusteSel: V('selAjuste'), pagoSel: pagoSelSumas((S.pagoInfo = detectaPago(A))), pagoAuto: S.pagoInfo.v, sinRecursos: V('selRecursos') === 'si', hayActa: !!rev || S.actaCargada, tplPair: pair, tplTieneAjuste, D, Z: sumasOn ? Z : null });
@@ -1238,7 +1242,7 @@ import { createWordEditor } from '../../services/word-editor';
     const box = $('cierreDec'); const dec = S.dec; if (!box || !dec) return;
     let h = '<div class="subt" style="margin-top:0">Cierre de la respuesta</div>';
     { const pro = dec.ajuste === 'procede'; const man = V('selAjuste') === 'procede' || V('selAjuste') === 'no';
-      h += decRow('¿Procede ajuste?', pro ? 'Sí procede · no se dejan valores en reclamación ni se entrega factura con sumas no objeto de reclamo' : dec.ajuste === 'pendiente' ? 'Pendiente' : 'No procede · ' + (dec.pagado === true ? 'el usuario ya pagó: no se adjunta factura con sumas no objeto de reclamo' : dec.pagado === false ? 'el usuario no ha pagado: se adjunta factura con las sumas no objeto de reclamo' : 'falta indicar si el usuario pagó (ver «Valores en Reclamación»)'), 'selAjuste', { cur: dec.ajuste === 'pendiente' ? '' : dec.ajuste, manual: man, hint: man ? '' : 'Sugerido por la plantilla elegida: confirme o cambie la opción.' }); }
+      h += decRow('¿Procede ajuste?', pro ? 'Sí procede · no se dejan valores en reclamación ni se entrega factura con sumas no objeto de reclamo' : dec.ajuste === 'pendiente' ? 'Pendiente' : 'No procede · ' + (dec.pagado === true ? 'el usuario ya pagó: no se adjunta factura con sumas no objeto de reclamo' : dec.pagado === false ? 'el usuario no ha pagado: se adjunta factura con las sumas no objeto de reclamo' : 'falta indicar si el usuario pagó (ver «Valores en Reclamación»)'), 'selAjuste', { cur: dec.ajuste === 'pendiente' ? '' : dec.ajuste, manual: man, hint: '' }); }
     h += decRow('¿Decisión sin recursos?', V('selRecursos') === 'si' ? 'Sí · se quitan el párrafo de recursos y los valores en reclamación' : 'No · la respuesta lleva el párrafo de recursos', 'selRecursos', {});
     setHtml(box, h);
   }
@@ -1255,12 +1259,14 @@ import { createWordEditor } from '../../services/word-editor';
     { k: 'recuperada', lb: 'Energía recuperada', re: /RECUPER/ },
     { k: 'consumo', lb: 'Consumo activa', re: /^CONSUMO ACTIVA/ },
     { k: 'financiacion', lb: 'Financiación', re: /FINANC|CUOTA|CREDITO|PRESTAMO|CONVENIO|PLAN DE PAGO|ACUERDO DE PAGO/ },
+    { k: 'creg', lb: 'Cobro CREG', re: /CREG/ },
     { k: 'otros', lb: 'Otros' }
   ];
   const nomC = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
   const facturasRecl = () => ((S.A && S.A.recl) || []).map((c) => c.factura).filter(Boolean);
   // valor facturado de un concepto en las facturas reclamadas
   function recAuto(x) {
+    if (x.tipo === 'creg') { const v = Math.round(S.cregVal || 0); const u = S.A && S.A.ultimaReclamada && S.A.ultimaReclamada.factura; return { valor: v, encontrado: v > 0, en: v > 0 && u ? [Core.periodoTexto(u.periodo)] : [] }; }   // v78 · cobro CREG facturado en la(s) factura(s) reclamada(s)
     const fs = facturasRecl(); let valor = 0; const vistos = [];
     const re = x.tipo === 'otros' ? (x.concepto ? new RegExp('^' + nomC(x.concepto).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') : null) : (REC_TIPOS.find((t) => t.k === x.tipo) || {}).re;
     if (!re) return { valor: 0, encontrado: false, en: [] };
@@ -1317,7 +1323,7 @@ import { createWordEditor } from '../../services/word-editor';
     const e = S.recEd || recVacio(), c = S.recCalc || { consumo: 0, alumbrado: 0, contribucion: 0 }; const altoOn = e.alto !== false;
     const usados = new Set(e.extras.map((x) => x.tipo).filter(Boolean));
     let h = tplSinRec() ? '<div class="recIns' + (S.insertRec ? ' on' : '') + '"><div><b>' + (S.insertRec ? '✓ Los valores en reclamación se agregan a la respuesta' : '⚠ Esta plantilla no incluye valores en reclamación') + '</b><span>' + (S.insertRec ? 'Se insertan antes del párrafo de recursos: el párrafo de cierre (ya pagó / tiene mora / procede ajuste) y el cuadro con los conceptos que elija abajo.' : 'Puede agregarlos con las mismas reglas de las demás plantillas: párrafo «Se adjunta / No se adjunta factura…» o «Teniendo en cuenta los ajustes…» y el cuadro de valores en reclamación.') + '</span></div><button type="button" class="btn sm' + (S.insertRec ? '' : ' primary') + '" data-rec="ins">' + (S.insertRec ? 'Quitar de la respuesta' : 'Agregar a la respuesta') + '</button></div>' : '';
-    h += '<div class="recEd hiBox"><div class="recH"><div><b>Valores en reclamación de la carta</b></div>' + (S.recEd ? '<button type="button" class="link" data-rec="reset">Volver a los valores calculados</button>' : '') + '</div>';
+    h += '<div class="recEd recUnico"><div class="recH">' + (S.recEd && S.recEd.tocado ? '<button type="button" class="link" data-rec="reset">Volver a los valores calculados</button>' : '') + '</div>';
     h += '<div class="recSel"><div class="rsAdd"><select id="recTipoSel">' + REC_TIPOS.map((t) => { const ya = t.k === 'alto' ? altoOn : (t.k !== 'otros' && usados.has(t.k)); return '<option value="' + t.k + '"' + (ya ? ' disabled' : '') + '>' + esc(t.lb) + (ya ? ' (ya agregado)' : t.k === 'otros' ? ' (valor manual)' : '') + '</option>'; }).join('') + '</select><button type="button" class="btn sm primary" data-rec="addSel">Agregar</button></div></div>';
     h += '<div class="tbl"><table><thead><tr><th>Concepto</th><th class="n">Calculado / facturado</th><th class="n">Valor en la carta</th><th></th></tr></thead><tbody>';
     if (altoOn) {
@@ -1332,10 +1338,10 @@ import { createWordEditor } from '../../services/word-editor';
         : x.tipo ? '<b>' + esc(x.label) + '</b>' : '<input type="text" data-recl="' + i + '" value="' + esc(x.label) + '" placeholder="Nombre del concepto" list="recSug">';
       h += '<tr class="ext' + (aviso ? ' warn' : '') + '"><td class="l">' + nombre + (aviso ? '<div class="recW">⚠ No se encontró este concepto en ' + (facturasRecl().length ? 'las facturas reclamadas' : 'el R_HISFAC (cárguelo y marque las facturas reclamadas)') + '. Puede escribir el valor.</div>' : (au && au.en.length ? '<div class="recOk">Facturado en ' + esc(au.en.join(', ')) + '</div>' : '')) + '</td><td class="n">' + (au ? fmoney(au.valor) : '—') + '</td><td class="n"><input type="text" inputmode="numeric" data-recx="' + i + '" value="' + esc(x.valor || '') + '" placeholder="' + esc(au ? fmoney(au.valor) : '$0') + '"></td><td><button type="button" class="link danger" data-recdel="' + i + '">Quitar</button></td></tr>';
     });
-    h += '</tbody><tfoot><tr><td class="l">Total en reclamación</td><td></td><td class="n" id="recTot"></td><td></td></tr><tr><td class="l">Sumas no objeto de reclamo</td><td></td><td class="n" id="recNo"></td><td></td></tr></tfoot></table></div><datalist id="recSug">' + REC_SUG.map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist></div>';
+    h += '</tbody><tfoot><tr><td class="l">Total en reclamación</td><td></td><td class="n" id="recTot"></td><td></td></tr><tr><td class="l">Sumas no objeto de reclamo</td><td></td><td class="n" id="recNo"></td><td></td></tr><tr class="recSaldo"><td class="l">Saldo de la factura</td><td></td><td class="n" id="recSal"></td><td></td></tr></tfoot></table></div><datalist id="recSug">' + REC_SUG.map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist></div>';
     setHtml(box, h); pintaTotalesRec();
   }
-  function pintaTotalesRec() { const t = $('recTot'), n = $('recNo'); if (!t) return; const r = recEfectivo() || (function () { const c = S.recCalc || {}; const total = S.Z && S.Z.r ? S.Z.r.total : (c.consumo || 0) + (c.alumbrado || 0) + (c.contribucion || 0); return { total, entregaFactura: (c.saldo || 0) >= total, noObjeto: (c.saldo || 0) - total, saldo: c.saldo }; })(); t.textContent = fmoney(r.total); n.textContent = r.saldo ? (r.entregaFactura ? fmoney(r.noObjeto) : 'No se entrega factura') : '—'; }
+  function pintaTotalesRec() { const t = $('recTot'), n = $('recNo'); if (!t) return; { const sl = $('recSal'); if (sl) sl.textContent = fmoney((S.recCalc || {}).saldo || 0); } const r = recEfectivo() || (function () { const c = S.recCalc || {}; const total = S.Z && S.Z.r ? S.Z.r.total : (c.consumo || 0) + (c.alumbrado || 0) + (c.contribucion || 0); return { total, entregaFactura: (c.saldo || 0) >= total, noObjeto: (c.saldo || 0) - total, saldo: c.saldo }; })(); t.textContent = fmoney(r.total); n.textContent = r.saldo ? (r.entregaFactura ? fmoney(r.noObjeto) : 'No se entrega factura') : '—'; }
   function initFichasRec() {
     const box = $('sumasBox'); if (!box) return; let tm = 0;
     box.addEventListener('input', (ev) => { const t = ev.target; if (!t.dataset || !t.dataset.fv) return; S.recEd = S.recEd || recVacio(); S.recEd.v[t.dataset.fv] = t.value; clearTimeout(tm); tm = setTimeout(() => { refresh(); const r = $('recEdBox'); if (r) { r.dataset.k = ''; renderRecEd(); } }, 450); });
@@ -1346,13 +1352,13 @@ import { createWordEditor } from '../../services/word-editor';
     initFichasRec();
     const box = $('recEdBox'); if (!box) return; const ed = () => (S.recEd = S.recEd || recVacio());
     let tm = 0; const listo = (redibujar) => { clearTimeout(tm); tm = setTimeout(() => { refresh(); if (redibujar) { $('recEdBox').dataset.k = ''; renderRecEd(); } }, redibujar ? 0 : 350); pintaTotalesRec(); };
-    box.addEventListener('input', (ev) => { const t = ev.target; const e = ed();
+    box.addEventListener('input', (ev) => { const t = ev.target; const e = ed(); e.tocado = true;
       if (t.dataset.recv) e.v[t.dataset.recv] = t.value; else if (t.dataset.recl !== undefined) e.extras[+t.dataset.recl].label = t.value; else if (t.dataset.recx !== undefined) e.extras[+t.dataset.recx].valor = t.value; else return; listo(false); });
     box.addEventListener('change', (ev) => { const t = ev.target; if (t.dataset.reco !== undefined) { const e = ed(); const x = e.extras[+t.dataset.reco]; x.concepto = t.value; if (t.value && (!x.label || x.autoLabel)) { x.label = t.value.charAt(0) + t.value.slice(1).toLowerCase(); x.autoLabel = true; } listo(true); return; } if (t.dataset.recoff) { const e = ed(); e.off[t.dataset.recoff] = !t.checked; listo(true); } });
     box.addEventListener('change', (ev) => { if (ev.target.matches('[data-recalto]')) { const e = ed(); e.alto = ev.target.checked; listo(true); } });
     box.addEventListener('click', (ev) => { if (ev.target.closest('[data-rec="addSel"]')) { const v = $('recTipoSel').value; if (!v) { toast('Elija un concepto de la lista.'); return; } const fake = document.createElement('button'); fake.dataset.rtipo = v; box.appendChild(fake); fake.click(); fake.remove(); return; }
       const rt = ev.target.closest('[data-rtipo]');
-      if (rt) { const e = ed(); const k = rt.dataset.rtipo;
+      if (rt) { const e = ed(); e.tocado = true; const k = rt.dataset.rtipo;
         if (k === 'alto') { e.alto = true; listo(true); return; }
         if (k === 'otros') { e.extras.push({ label: '', valor: '', tipo: 'otros', concepto: '' }); listo(true); setTimeout(() => { const l = box.querySelectorAll('[data-recl]'); if (l.length) l[l.length - 1].focus(); }, 30); return; }
         const i = e.extras.findIndex((x) => x.tipo === k);
@@ -1360,10 +1366,10 @@ import { createWordEditor } from '../../services/word-editor';
         const t = REC_TIPOS.find((y) => y.k === k); e.extras.push({ label: t.lb, valor: '', tipo: k });
         if (e.alto !== false && (k === 'contribucion' || k === 'consumo')) toast('Ojo: «' + t.lb + '» también está dentro del cálculo de alto consumo. Si deja los dos, quite el renglón repetido para no cobrarlo dos veces.');
         listo(true); return; }
-      if (ev.target.closest('[data-recaltooff]')) { const e = ed(); e.alto = false; listo(true); return; }
+      if (ev.target.closest('[data-recaltooff]')) { const e = ed(); e.tocado = true; e.alto = false; listo(true); return; }
       const b = ev.target.closest('[data-rec],[data-recdel]'); if (!b) return;
       if (b.dataset.rec === 'ins') { S.insertRec = !S.insertRec; box.dataset.k = ''; refresh(); setTimeout(renderRecEd, 0); toast(S.insertRec ? 'Valores en reclamación agregados a la respuesta' : 'Valores en reclamación quitados de la respuesta', 'ok'); return; }
-      if (b.dataset.recdel !== undefined) { const e = ed(); const x = e.extras[+b.dataset.recdel]; (x && (x.label || x.valor) ? confirmar('¿Quitar el concepto «' + (x.label || 'sin nombre') + '»?', 'Se quitará de los valores en reclamación de esta carta.', 'Quitar') : Promise.resolve(true)).then((ok) => { if (!ok) return; e.extras.splice(+b.dataset.recdel, 1); listo(true); }); return; }
+      if (b.dataset.recdel !== undefined) { const e = ed(); e.tocado = true; const x = e.extras[+b.dataset.recdel]; (x && (x.label || x.valor) ? confirmar('¿Quitar el concepto «' + (x.label || 'sin nombre') + '»?', 'Se quitará de los valores en reclamación de esta carta.', 'Quitar') : Promise.resolve(true)).then((ok) => { if (!ok) return; e.extras.splice(+b.dataset.recdel, 1); listo(true); }); return; }
       if (b.dataset.rec === 'add') { ed().extras.push({ label: '', valor: '' }); listo(true); setTimeout(() => { const l = box.querySelectorAll('[data-recl]'); if (l.length) l[l.length - 1].focus(); }, 30); return; }
       if (b.dataset.rec === 'reset') { confirmar('¿Volver a los valores calculados?', 'Se borran los valores y conceptos que escribió para esta carta.', 'Volver a los calculados').then((ok) => { if (!ok) return; S.recEd = null; listo(true); }); } });
   }
@@ -1420,14 +1426,13 @@ import { createWordEditor } from '../../services/word-editor';
     h += '<details class="promLink" data-keep="prom"' + (promOpen ? ' open' : '') + '><summary>Ver promedio de los 5 meses anteriores a los periodos reclamados</summary><div class="tbl"><table><thead><tr><th>Mes</th><th>Fuente</th><th>kWh</th></tr></thead><tbody>' + Z.promMeses.map((m) => '<tr><td class="l">' + esc(Core.periodoTexto(m.periodo)) + '</td><td class="l">' + esc(m.fuente) + (m.obs ? ' · <span class="pill rev">Promedio</span>' : '') + '</td><td><input type="text" inputmode="numeric" data-pe="' + m.periodo + '" data-k="pe:' + m.periodo + '" value="' + (m.consumo === null ? '' : m.consumo) + '" placeholder="kWh"></td></tr>').join('') + '</tbody></table></div></details>';
     if (Z.faltan) h += '<div class="chk warn"><b>⚠</b><span>Falta el consumo de ' + Z.faltan + ' mes(es). Cargue el R_ANACOM o escríbalo; mientras tanto se promedia con los meses disponibles.</span></div>';
     if (Z.promMeses.some((m) => m.obs)) h += '<div class="chk"><b>ℹ</b><span>Hay meses del promedio facturados por promedio. Verifique si deben incluirse.</span></div>';
-    h += '<div class="kv big hiKv"><div><span>Promedio (' + esc(Z.promMeses.length ? Core.periodoTexto(Z.promMeses[Z.promMeses.length - 1].periodo) + ' a ' + Core.periodoTexto(Z.promMeses[0].periodo) : '') + ')</span><b>' + pm(Z.promedio) + ' kWh</b></div><div class="bad"><span>Total valores en reclamación</span><b>' + fmoney(r.total) + '</b></div><div class="' + (r.entregaFactura ? 'ok' : 'bad') + '"><span>Sumas no objeto de reclamo</span><b>' + (r.entregaFactura ? fmoney(r.noObjeto) : 'NO SE ENTREGA FACTURA') + '</b></div><div><span>Saldo pendiente' + (Z.cregExcl ? ' (sin cobro CREG)' : '') + '</span><b>' + fmoney(Z.saldo) + '</b></div></div>';
-    if (Z.cregExcl) h += '<div class="chk"><b>ℹ</b><span>El cobro CREG facturado (' + fmoney(Z.cregExcl) + ') no se incluye en las sumas no objeto de reclamo ni en los valores en reclamación. Saldo de la factura: ' + fmoney(Z.saldoBruto) + '.</span></div>';
+    h += '<div class="kv hiKv promSolo"><div><span>Promedio (' + esc(Z.promMeses.length ? Core.periodoTexto(Z.promMeses[Z.promMeses.length - 1].periodo) + ' a ' + Core.periodoTexto(Z.promMeses[0].periodo) : '') + ')</span><b>' + pm(Z.promedio) + ' kWh</b></div></div>';   // v78 · total, sumas y saldo se ven en el cuadro único
     { const ee = S.recEd || {}; const altoOn = ee.alto !== false; const cc = S.recCalc || {}; const vv = (ee.v || {});
       const inp = (k, val) => altoOn ? '<input type="text" inputmode="numeric" class="kvIn" data-fv="' + k + '" value="' + esc(vv[k] || '') + '" placeholder="' + esc(fmoney(val)) + '">' : '<b>' + fmoney(0) + '</b>';
       h += '<div class="kv kvEd"><div><span>Consumo energía activa' + (r.subsidio ? ' (neto de subsidio ' + fmoney(r.subsidio) + ')' : '') + '</span>' + inp('consumo', cc.consumo || 0) + '</div><div><span>Alumbrado público</span>' + inp('alumbrado', cc.alumbrado || 0) + '</div><div><span>Contribución</span>' + inp('contribucion', cc.contribucion || 0) + '</div>' + (altoOn && (vv.consumo || vv.alumbrado || vv.contribucion) ? '<div class="kvR"><button type="button" class="link" data-fvreset="1">Volver a los calculados</button></div>' : '') + '</div>'; }
     { const A0 = S.A || {}; const F = { factura: 'según los kWh subsidiados de la factura', tabla: 'según el listado de municipios' + (A0.subsMun ? ' (' + Core.titleCase(String(A0.subsMun).toLowerCase()) + ')' : ''), seleccion: 'valor elegido en «Consumo de subsistencia»' };
       h += '<div class="chk"><b>ℹ</b><span>Consumo de subsistencia: <b>' + Z.subs + ' kWh</b> · ' + esc(F[Z.subsFuente] || '') + '.</span></div>'; }
-    if (Z.hayDisc) h += discHtml(Z);
+    /* v77 · se retiró la discriminación de sumas no objeto de reclamo (no se usa) */
     h += '<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--b);font-size:12px;font-weight:600">Ver detalle por mes</summary><div class="tbl" style="margin-top:6px"><table><thead><tr><th>Mes</th><th>kWh rec.</th><th>Consumo</th><th>Subsidio</th><th>Alumb.</th><th>Contrib.</th><th>Subtotal</th></tr></thead><tbody>' + r.detalle.map((d) => '<tr><td class="l">' + esc(Core.periodoTexto(d.periodo)) + '</td>' + (d.aplica ? '<td>' + Core.fmtDec(d.consumo - Z.promedio, 1) + '</td><td>' + fmoney(d.vConsumo) + '</td><td>' + fmoney(-d.vSubsidio) + '</td><td>' + fmoney(d.vAlumbrado) + '</td><td>' + fmoney(d.vContribucion) + '</td><td><b>' + fmoney(d.subtotal) + '</b></td>' : '<td colspan="6" style="text-align:center"><span class="pill info">No aplica (consumo menor o igual al promedio)</span></td>') + '</tr>').join('') + '</tbody></table></div></details>';
     setHtml(box, h);
   }
@@ -1692,7 +1697,7 @@ import { createWordEditor } from '../../services/word-editor';
   function initSugerir() {
     const h3 = document.querySelector('.pcard.prev>h3'); if (!h3 || $('btnSugTema')) return;
     const b = document.createElement('button'); b.type = 'button'; b.id = 'btnSugTema'; b.className = 'btn sm sugBtn'; b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
-    b.title = 'Añadir un párrafo de la biblioteca en el punto donde está el cursor'; b.innerHTML = '<span class="sgIc" aria-hidden="true">＋</span>Añadir párrafos';
+    b.title = 'Añadir un párrafo de la biblioteca en el punto donde está el cursor'; b.innerHTML = '<span class="sgIc" aria-hidden="true">＋</span><span class="sgAd">Añadir </span>párrafos';
     const edN = $('edN'); if (edN) edN.insertAdjacentElement('afterend', b); else h3.appendChild(b);
     const box = document.createElement('div'); box.id = 'sugTema'; box.className = 'sugTema'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Añadir párrafos'); document.body.appendChild(box);
     b.addEventListener('click', () => abreSug());
@@ -1712,6 +1717,7 @@ import { createWordEditor } from '../../services/word-editor';
     const propio = !!(o.temaId && temasNuevos().some((x) => x.id === o.temaId));
     Object.assign(TD, { id: o.temaId || null, extra: o.extraId || null, paras: o.paras.slice(), editando: !!o.nuevo, titulo: o.titulo, nuevo: !!o.nuevo, propio });
     $('temaTit').textContent = o.nuevo ? 'Nuevo párrafo para la biblioteca' : o.titulo; $('temaNomW').hidden = !(o.nuevo || propio); $('temaNom').value = o.nuevo ? '' : o.titulo;
+    if (SG.abierto) abreSug(false);   // v72 · una sola ventana: se cierra el buscador «Añadir párrafos»
     pintaTema(); $('temaDlg').hidden = false; document.body.style.overflow = 'hidden';
     $('temaIns').textContent = TD.extra ? 'Aplicar a la respuesta' : o.nuevo ? 'Guardar e insertar en el cursor' : 'Insertar en el cursor';
     $('temaReset').hidden = !(TD.id && !propio && temasEdit()[TD.id]); $('temaBorrar').hidden = !propio;
@@ -1782,8 +1788,12 @@ import { createWordEditor } from '../../services/word-editor';
     $('temaEdit').addEventListener('click', () => { if (TD.editando) { leeTema(); TD.editando = false; } else TD.editando = true; pintaTema(); if (TD.editando) $('temaDoc').focus(); });
     $('temaFmt').addEventListener('mousedown', (e) => e.preventDefault());
     $('temaFmt').addEventListener('click', (e) => { const b = e.target.closest('[data-tf]'); if (!b) return; try { document.execCommand('styleWithCSS', false, true); } catch (x) { /* ok */ }
-      if (b.dataset.tf === 'hl') { const s = window.getSelection(); const el = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement); const ya = el && el.closest('[style*="background"]'); document.execCommand('hiliteColor', false, ya ? 'transparent' : '#FFFF00'); }
-      else document.execCommand(b.dataset.tf, false, null); });
+      const tf = b.dataset.tf, doc = $('temaDoc');
+      if (tf === 'hl') document.execCommand('hiliteColor', false, '#FFFF00');
+      else if (tf === 'unhl') quitarResaltado(doc);
+      else if (tf === 'caso') cambiarMayusculas();
+      else if (tf === 'limpia') limpiarFormato(doc);
+      else document.execCommand(tf, false, null); });
     $('temaDoc').addEventListener('paste', (e) => { if (!TD.editando) { e.preventDefault(); return; } pegarConFormato(e, $('temaDoc')); });
     $('temaGuardar').addEventListener('click', () => { const ps = leeTema(); if (TD.nuevo || TD.propio) { if (guardaPropio(ps)) { TD.editando = true; pintaTema(); renderTemas(false); toast('Tema «' + TD.titulo + '» guardado en la biblioteca', 'ok'); } return; } const ed = temasEdit(); ed[TD.id] = { paras: ps, fecha: Date.now() }; try { localStorage.setItem(LS_TEMAS, JSON.stringify(ed)); } catch (x) { toast('No se pudo guardar el tema en este equipo', 'err'); return; } TD.editando = false; pintaTema(); $('temaReset').hidden = false; renderTemas(false); toast('Tema guardado en la biblioteca', 'ok'); });
     $('temaReset').addEventListener('click', () => { confirmar('¿Restaurar el tema «' + TD.titulo + '»?', 'Se perderán los cambios que guardó en la biblioteca para este tema.', 'Restaurar').then((ok) => { if (!ok) return; const ed = temasEdit(); delete ed[TD.id]; localStorage.setItem(LS_TEMAS, JSON.stringify(ed)); const t = TEMAS_BASE.find((x) => x.id === TD.id); TD.paras = t.paras.slice(); TD.editando = false; pintaTema(); $('temaReset').hidden = true; renderTemas(false); }); });
@@ -2187,4 +2197,16 @@ import { createWordEditor } from '../../services/word-editor';
   }
   window.__app = { S, compute, refresh, handleFile, searchSac, generar, selectTemplate, loadTemplateList, addExtra, autoDetect, go, revisaRadicadoNuevo, resetCasoNuevo, abrirEditorPlantilla, abrirCreador, cerrarCreador, eliminarPlantilla, renombrarPlantilla, restaurarPlantilla };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+
+/* v79 · avisa al módulo cuando se desplaza la columna o hay un detalle de factura abierto, para ocultar «Parámetros · Peticiones/Reclamos · Para revisar» */
+(function () {
+  if (window.parent === window) return; let ult = null, pend = 0;
+  const chk = () => { pend = 0; const lc = document.getElementById('leftCol'); const se = document.scrollingElement || document.documentElement;
+    const o = (lc ? lc.scrollTop : 0) > 6 || se.scrollTop > 6 || !!document.getElementById('facPop');
+    if (o !== ult) { ult = o; try { window.parent.postMessage({ tipo: 'ad-rec-barra', oculto: o }, '*'); } catch (e) {} } };
+  const pide = () => { if (!pend) pend = requestAnimationFrame(chk); };
+  document.addEventListener('scroll', pide, true);
+  const arr = () => { new MutationObserver(pide).observe(document.body, { childList: true, subtree: true }); chk(); };
+  if (document.body) arr(); else document.addEventListener('DOMContentLoaded', arr);
 })();

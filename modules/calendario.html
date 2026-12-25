@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Calendario PQRS · Asistente Documental</title>
+<style>html:not(.calListo) body{visibility:hidden}html{background:#F4F7FB}html[data-theme="dark"]{background:#0E141E}</style>
+<script>setTimeout(function(){document.documentElement.classList.add("calListo")},1500)</script>
 </head>
 <body>
 <div id="m2ui">
@@ -61,7 +63,7 @@
             <label class="tF"><span>Fecha de llegada</span><input class="inp" type="date" id="cDesde"></label>
             <label class="tF"><span>Contar al</span><input class="inp" type="date" id="cAl"></label>
           </div>
-          <label class="tF"><span>Radicado (opcional)</span><input class="inp" id="cRad" maxlength="40" inputmode="numeric" placeholder="Ej.: 20260320066858" autocomplete="off"></label>
+          <label class="tF"><span>Radicado (opcional)</span><input class="inp" id="cRad" maxlength="40" inputmode="numeric" placeholder="Escriba el número: trae la fecha de llegada" autocomplete="off" list="sRadL"></label>
           <div id="cRes" class="cRes" aria-live="polite"></div>
         </div>
       </section>
@@ -111,13 +113,16 @@
         <button class="icoBtn" id="sX" aria-label="Cerrar" data-i="x"></button>
       </div>
       <form class="mB" id="sForm" novalidate>
-        <div class="fld"><label for="sRad"><span data-i="tag"></span>Radicado</label><input class="inp" id="sRad" maxlength="40" autocomplete="off" placeholder="Número de radicado"></div>
+        <div class="fld"><label for="sRad"><span data-i="tag"></span>Radicado</label><input class="inp" id="sRad" maxlength="40" autocomplete="off" inputmode="numeric" placeholder="Escriba el número: se completa solo" list="sRadL"><datalist id="sRadL"></datalist></div>
         <div class="fld"><label for="sDesde"><span data-i="cal"></span>Fecha de llegada</label><input class="inp" type="date" id="sDesde"></div>
-        <div class="fld full"><span class="lb"><span data-i="pin"></span>Tipo de seguimiento</span><div class="chips seg" id="sTipo"></div></div>
+        <div class="fld full" id="sFicha" hidden></div>
         <div class="fld full"><span class="lb"><span data-i="clock"></span>Recordarme el</span><div class="chips" id="sRec"></div>
-          <input class="inp sm" type="date" id="sRecF" aria-label="Otra fecha para el recordatorio"></div>
-        <div class="fld full"><label for="sNota"><span data-i="note"></span>Nota (opcional)</label>
-          <textarea class="inp" id="sNota" maxlength="600" placeholder="Ej.: se pidió el acta a Mantenimiento por correo"></textarea></div>
+          <div class="sRecRow"><input class="inp sm" type="date" id="sRecF" aria-label="Otra fecha para el recordatorio"><label class="sHora"><span data-i="clock"></span>a partir de las <input class="inp sm" type="time" id="sHora" value="08:00" step="300"></label></div></div>
+        <div class="fld full"><label for="sNota"><span data-i="note"></span>Motivo del seguimiento</label>
+          <textarea class="inp" id="sNota" maxlength="600" placeholder="Escriba por qué le hace seguimiento. Ej.: se pidió el acta a Mantenimiento por correo"></textarea></div>
+        <div class="fld full"><label for="sPend"><span data-i="alert"></span>Otros pendientes</label>
+          <div class="chips auto" id="sAuto"></div>
+          <textarea class="inp" id="sPend" maxlength="400" rows="2" placeholder="Ej.: ingresar la revisión del proceso, pedir firma, adjuntar acta"></textarea></div>
         <div class="mErr" id="sErr"></div>
       </form>
       <div class="mF">

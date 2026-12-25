@@ -2,3 +2,14 @@ html.ad-embedded[data-ad-active="false"] *,
 html.ad-embedded[data-ad-active="false"] *::before,
 html.ad-embedded[data-ad-active="false"] *::after{animation-play-state:paused!important;}
 html body{visibility:visible}
+
+/* v77 · ventanas adaptables a portátiles, pantallas normales y zoom del navegador.
+   Ninguna ventana flotante pasa del alto/ancho visible: si su contenido no cabe, se desplaza por dentro. */
+img,video,canvas{max-width:100%}
+.modal,.modal-bg,[role="dialog"][aria-modal="true"]{box-sizing:border-box}
+.modal>.mbox,.modal-bg>.modal{max-width:calc(100vw - 16px);max-height:calc(100vh - 16px)!important}
+.modal>.mbox{overflow:auto}
+@media (max-height:720px){
+  .modal{padding:8px!important}
+  .modal>.mbox{max-height:calc(100vh - 16px)!important}
+}

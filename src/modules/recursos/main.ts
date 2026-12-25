@@ -86,6 +86,7 @@ function stepState(k){
   return r.status==='ready'?'done':isBusy(r)?'busy':r.status==='error'?'err':'';
 }
 function refresh(){
+  if(!document.getElementById('steps')) return;   /* v72: barra inferior retirada */
   $('#steps').innerHTML=STEPS.map(s=>{const st=stepState(s.k);
     const dot=st==='busy'?'<i class="mini-spin"></i>':svg(st==='err'?'<path d="M12 7v6M12 17v.01"/>':I.check,3.4);
     return `<span class="step s-${s.k} ${st}" title="${esc(s.label)}"><span class="s-dot">${dot}</span>${s.label}</span>`;}).join('');
@@ -360,9 +361,9 @@ $('#mSave').onclick=()=>{
   renderPerfil();closeModal();toast('Perfil guardado');
 };
 
-$('#btnCancelar').onclick=async()=>{if(!store)return;await store.clear();toast('Se limpiaron los recursos cargados');};
-$('#btnActualizar').onclick=e=>{const b=e.currentTarget;b.classList.remove('spin');void b.offsetWidth;b.classList.add('spin');toast('Datos actualizados');};
-$('#btnGenerar').onclick=()=>{toast('Datos listos. Continuando a generación documental…');if(window.AD)setTimeout(()=>AD.navigate('documentos'),450);};
+if($('#btnCancelar'))$('#btnCancelar').onclick=async()=>{if(!store)return;await store.clear();toast('Se limpiaron los recursos cargados');};
+if($('#btnActualizar'))$('#btnActualizar').onclick=e=>{const b=e.currentTarget;b.classList.remove('spin');void b.offsetWidth;b.classList.add('spin');toast('Datos actualizados');};
+if($('#btnGenerar'))$('#btnGenerar').onclick=()=>{toast('Datos listos. Continuando a generación documental…');if(window.AD)setTimeout(()=>AD.navigate('documentos'),450);};
 
 function applyTheme(m){document.documentElement.setAttribute('data-theme',m);$('#ttKnob').innerHTML=svg(m==='dark'?I.moon:I.sun,2.2);$('#themeToggle').title=m==='dark'?'Cambiar a modo claro':'Cambiar a modo oscuro';try{localStorage.setItem('essa-theme',m);}catch(e){}}
 let th='light';try{th=localStorage.getItem('essa-theme')||'light';}catch(e){}
@@ -519,12 +520,6 @@ renderPerfil();if(store){const quitar=store.subscribe(onStore);addEventListener(
     {sel:'.c-data', ic:ICN.folder,
      title:'Carpeta de datos: tu repositorio persistente',
      text:'Aquí se conservan configuraciones, rutas, notas y observaciones. IndexedDB guarda una copia local automática y puedes conectar una carpeta externa, exportar, importar o ejecutar mantenimiento desde el mismo bloque.'},
-    {sel:'#steps', ic:ICN.board,
-     title:'Así sabes en qué va cada archivo',
-     text:'Esta barra resume el estado de cada recurso: en proceso, listo o con error. Si algo falla, el aviso te dice exactamente qué corregir y puedes reintentar sin perder lo demás.'},
-    {sel:'#btnGenerar', ic:ICN.arrow,
-     title:'¿Y después de cargar?',
-     text:'Cuando SAC Trámite y las Plantillas estén listos, este botón te lleva a Generación documental. Mientras tanto, el Cuadro de Mando ya puede usar SAC y Mercurio automáticamente, sin que tengas que ir a cargarlos otra vez allá.'},
     {sel:'.btn-guide', ic:ICN.check,
      title:'¡Listo, ya sabes lo esencial! 🎉',
      text:'Puedes volver a ver esta guía cuando quieras dándole clic a este mismo botón.'}

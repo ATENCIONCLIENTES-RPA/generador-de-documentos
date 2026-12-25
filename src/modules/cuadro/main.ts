@@ -49,7 +49,7 @@ const CFG = {
   rutasExcluidas: ['ESSA-DISTRIBUCION Y ALISTAMIENTO DE CORRESPONDENCIA',
                    'GESTION DOCUMENTAL',
                    'SGEPM - NOVEDADES VENTA DE FACTURAS'],
-  prefijosTramite: /^(27|28|29|30|31|39|4153|4101|4115)/,
+  prefijosTramite: /^(27|28|29|30|31|39|41)/,   /* v75 · solo procesos PQRS (27xx–31xx, 39xx, 41xx); 1405 y demás quedan por fuera */
   colores: ['#d93025','#f29d38','#f7c600','#2e9e5b','#1565d8','#7b61d8','#61708a']
 };
 
@@ -592,6 +592,12 @@ function textoObsFechaSac(o){
   const lista=o.procs.map(p=>(p.numero?p.numero+' ':'')+'creado en SAC con fecha '+dFmt(p.fSol)+(p.fCre&&clave(p.fCre)!==clave(p.fSol)?' (registro '+dFmt(p.fCre)+')':'')).join('; ');
   return (o.procs.length===1?'Proceso ':'Procesos ')+lista+' · Mercurio radicó el '+dFmt(o.fMer)+' (fecha usada).';
 }
+/* v78 · versión corta para la fila; el texto completo queda en el title */
+function textoObsFechaSacCorto(o){
+  if(!o) return '';
+  const f=o.procs.map(p=>dFmt(p.fSol)).filter((v,i,a)=>a.indexOf(v)===i).join(', ');
+  return 'SAC '+f+' ≠ Mercurio '+dFmt(o.fMer);
+}
 function unificar(){
   const merPorRad={};
   CRUDO.mer.forEach(r=>{
@@ -1011,6 +1017,9 @@ function lunesDe(d){ const x=new Date(d); const w=x.getDay();
 const PALETA=['#b00610','#e8480b','#f98515','#f7c600','#c9d420','#6fb52a','#1f9350'];
 const M2I=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
 const M2P={
+  palette:'<circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1.3"/><circle cx="12" cy="7.5" r="1.3"/><circle cx="16" cy="10" r="1.3"/><path d="M12 21a2.5 2.5 0 0 1 0-5h2a3 3 0 0 0 3-3"/>',
+  maximize:'<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
+  minimize:'<path d="M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7"/>',
   pin:'<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
   doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6M9 9h2"/>',
   bolt:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
@@ -1145,6 +1154,7 @@ function escalaColores(vals){
 }
 
 function render(){
+  publicaIndice();
   const f=filtrar(), V=vencidas();
   const prevCtx=_renderCtx; _renderCtx={f,V};
   /* La ficha «Vencidas» solo existe si el usuario seleccionado tiene radicados
@@ -1305,6 +1315,197 @@ const conNotas=()=>$('fNotas').value==='notas';
 let DIA_PREV=null;
 function modoMulti(){ return DIA_SEL===null && (filtroActivo() || conNotas()); }
 let ORDEN_RAD='asc';
+/* ===================== v72–v73 · «Radicados del día» ampliado =====================
+   Todos los radicados de todos los días (separados por día y plegables), con buscador, estado por fila,
+   descripción de Mercurio editable, notas en la misma fila, selección múltiple, exportación y atajos. */
+let RAD_MAX=false;
+const RMX={q:'',filtro:'',pleg:new Set(),sel:new Set(),regs:[]};
+const LS_ESTADO='essa_estado_rad', LS_DESC='essa_desc_mer';
+let ESTADOS={}; try{ ESTADOS=JSON.parse(appDataGet(LS_ESTADO)||'{}')||{}; }catch(e){ ESTADOS={}; }
+let DESC_MER={}; try{ DESC_MER=JSON.parse(appDataGet(LS_DESC)||'{}')||{}; }catch(e){ DESC_MER={}; }
+const guardaEstados=()=>{ try{ appDataSet(LS_ESTADO,JSON.stringify(ESTADOS)); }catch(e){ reportaError('No se pudo guardar el estado',e); } };
+const guardaDesc=()=>{ try{ appDataSet(LS_DESC,JSON.stringify(DESC_MER)); }catch(e){ reportaError('No se pudo guardar la descripción',e); } };
+const EST_FIJOS=[['cons','Agregar a consultas'],['rev','Pendiente de revisión'],['dup','Duplicado'],['otro','Otro…']];
+const estadoDe=x=>ESTADOS[claveR(x)]||null;
+const estadoTxt=e=>!e?'':e.e==='otro'?(e.t||'Otro'):(EST_FIJOS.find(z=>z[0]===e.e)||['',''])[1];
+const descMer=x=>{ const k=claveR(x); return DESC_MER[k]!=null?DESC_MER[k]:(x.contenido||''); };
+function estadoHtml(x,i,est){
+  const otros=[...new Set(Object.values(ESTADOS).filter(z=>z&&z.e==='otro'&&z.t).map(z=>z.t))].slice(0,12);
+  const v=est?(est.e==='otro'?'o:'+est.t:est.e):'';
+  return '<select class="selEst'+(est?' est-'+est.e:'')+'" data-est="'+i+'" aria-label="Estado del radicado '+esc(x.radicado)+'" title="Estado del radicado">'+
+    '<option value="">— Sin estado —</option>'+EST_FIJOS.filter(z=>z[0]!=='otro').map(z=>'<option value="'+z[0]+'"'+(v===z[0]?' selected':'')+'>'+z[1]+'</option>').join('')+
+    (otros.length?'<optgroup label="Otros estados">'+otros.map(t=>'<option value="o:'+esc(t)+'"'+(v==='o:'+t?' selected':'')+'>'+esc(t)+'</option>').join('')+'</optgroup>':'')+
+    (est&&est.e==='otro'&&!otros.includes(est.t)?'<option value="o:'+esc(est.t)+'" selected>'+esc(est.t)+'</option>':'')+
+    '<option value="otro">Otro (escribir)…</option></select>';
+}
+/* ventanita para escribir un texto (estado «Otro», motivo de seguimiento en bloque) */
+function popTexto(ancla,titulo,ph,valor,cb){
+  document.querySelectorAll('.rmxPop').forEach(p=>p.remove());
+  const p=document.createElement('div'); p.className='rmxPop'; p.setAttribute('role','dialog'); p.setAttribute('aria-label',titulo);
+  p.innerHTML='<b>'+esc(titulo)+'</b><input type="text" maxlength="80" placeholder="'+esc(ph)+'" value="'+esc(valor||'')+'"><div><button type="button" class="ok">Guardar</button><button type="button" class="x">Cancelar</button></div>';
+  document.body.appendChild(p);
+  const r=ancla.getBoundingClientRect();
+  p.style.left=Math.max(8,Math.min(r.left,window.innerWidth-p.offsetWidth-10))+'px';
+  p.style.top=Math.min(r.bottom+6,window.innerHeight-p.offsetHeight-10)+'px';
+  const inp=p.querySelector('input'); inp.focus(); inp.select();
+  const fin=ok=>{ const v=inp.value.trim(); p.remove(); cb(ok&&v?v:null); };
+  p.querySelector('.ok').onclick=()=>fin(true); p.querySelector('.x').onclick=()=>fin(false);
+  inp.onkeydown=e=>{ e.stopPropagation(); if(e.key==='Enter'){ e.preventDefault(); fin(true); } if(e.key==='Escape'){ e.preventDefault(); fin(false); } };
+}
+/* aplica un estado a uno o varios radicados */
+function ponEstado(lista,val,ancla,despues){
+  const aplica=(e,t)=>{
+    lista.forEach(x=>{ const k=claveR(x);
+      if(!e){ delete ESTADOS[k]; return; }
+      ESTADOS[k]={e,t:t||'',f:Date.now()};
+      if(e==='cons'){ /* también lo pasa a Consultas (como el botón de las notas) */
+        MARCAS[k]=MARCAS[k]||{}; if(!MARCAS[k].nota) MARCAS[k].nota='Consulta pendiente';
+        CONS[k]=Object.assign(CONS[k]||{},{act:1,f:fotoCons(x)}); delete CONS[k].ev; delete CONS[k].cons; }
+    });
+    guardaEstados(); if(val==='cons'){ guardaMarcas(); guardaCons(); }
+    if(despues) despues(); pintaRadicados();
+  };
+  if(val==='otro'){ popTexto(ancla,'Escribe el estado','Ej.: Esperando acta de visita','',t=>{ if(t) aplica('otro',t); else pintaRadicados(); }); return; }
+  if(val&&val.startsWith('o:')) return aplica('otro',val.slice(2));
+  aplica(val||'');
+}
+function rmxBarra(on){
+  const card=$('tRad')&&$('tRad').closest('.card'); if(!card) return;
+  const head=card.querySelector('.m2Head');
+  let bar=card.querySelector('.rmxBar'), x=card.querySelector('.rmxCerrar');
+  if(!on){ if(bar) bar.remove(); if(x) x.remove(); card.querySelectorAll('.rmxAcc').forEach(e=>e.remove()); return; }
+  if(bar) return;
+  card.querySelectorAll('.rmxAcc,.rmxCerrar').forEach(e=>e.remove());
+  bar=document.createElement('div'); bar.className='rmxBar';
+  bar.innerHTML='<label class="rmxBus" title="Atajos: ↑↓ moverse · N nota · E estado · S seguir · G generar · V ver · / buscar · Esc salir">'+m2i('search')+'<input type="search" id="rmxQ" placeholder="Buscar radicado, cuenta, solicitante, descripción, nota…" autocomplete="off" aria-label="Buscar en todos los radicados"></label>';
+  const txt=head.querySelector('.m2HeadTxt'); txt.insertAdjacentElement('afterend',bar);
+  const acc=document.createElement('div'); acc.className='rmxAcc';
+  acc.innerHTML='<button type="button" class="rmxB ico" id="rmxPleg" title="Plegar todos los días" aria-label="Plegar todos los días">'+m2i('minimize')+'</button>'+
+    '<button type="button" class="rmxB ico" id="rmxDesp" title="Desplegar todos los días" aria-label="Desplegar todos los días">'+m2i('maximize')+'</button>'+
+    '<button type="button" class="rmxB" id="rmxExp" title="Exportar a Excel lo que se ve en el panel (con notas, estados y seguimiento)">'+m2i('download')+'Exportar</button>';
+  head.querySelector('.radBar').appendChild(acc);
+  x=document.createElement('button'); x.type='button'; x.className='rmxCerrar'; x.title='Cerrar el panel ampliado (Esc)'; x.setAttribute('aria-label','Cerrar el panel ampliado'); x.innerHTML='×';
+  head.appendChild(x); x.onclick=()=>radMax(false);
+  const q=bar.querySelector('#rmxQ'); q.value=RMX.q;
+  let t=0; q.addEventListener('input',()=>{ clearTimeout(t); t=setTimeout(()=>{ RMX.q=q.value.trim().toLowerCase(); rmxFiltra(); },120); });
+  q.addEventListener('keydown',e=>{ if(e.key==='Escape'&&q.value){ e.stopPropagation(); q.value=''; RMX.q=''; rmxFiltra(); } if(e.key==='Enter'||e.key==='ArrowDown'){ e.preventDefault(); rmxMueve(1,true); } });
+  acc.querySelector('#rmxPleg').onclick=()=>{ RMX.regs.forEach(x=>RMX.pleg.add(String(x.dia??''))); rmxFiltra(); };
+  acc.querySelector('#rmxDesp').onclick=()=>{ RMX.pleg.clear(); rmxFiltra(); };
+  acc.querySelector('#rmxExp').onclick=rmxExporta;
+}
+function paletaVarios(ancla,lista){
+  if(!lista.length) return;
+  document.querySelectorAll('.pal').forEach(p=>p.remove());
+  const p=document.createElement('div'); p.className='pal';
+  p.innerHTML=CFG.colores.map(c=>'<span class="dot" data-c="'+c+'" style="background:'+c+';border-color:'+c+'"></span>').join('')+'<span class="dot vacio" data-c="" title="Quitar marca"></span>';
+  document.body.appendChild(p);
+  const r=ancla.getBoundingClientRect(); p.style.position='fixed'; p.style.left=Math.min(r.left,window.innerWidth-p.offsetWidth-14)+'px'; p.style.top=(r.bottom+5)+'px';
+  p.querySelectorAll('.dot').forEach(el=>el.onclick=ev=>{ ev.stopPropagation(); const c=el.dataset.c;
+    lista.forEach(d=>{ const k=d.llave||d.radicado; MARCAS[k]=MARCAS[k]||{}; if(c) MARCAS[k].color=c; else delete MARCAS[k].color; if(!MARCAS[k].color&&!MARCAS[k].nota) delete MARCAS[k]; });
+    guardaMarcas(); p.remove(); poblarColores(); render(); });
+  setTimeout(()=>document.addEventListener('click',function cerrar(){ p.remove(); document.removeEventListener('click',cerrar); },{once:true}),0);
+}
+function rmxFiltra(){
+  const tb=$('tRad')&&$('tRad').querySelector('tbody'); if(!tb||!RAD_MAX) return;
+  const q=RMX.q, words=q?q.split(/\s+/).filter(Boolean):[], fz=RMX.filtro||'', ef=fz.startsWith('e:')?fz.slice(2):'', df=fz.startsWith('d:')?fz.slice(2):null; let vis=0; const porDia={};
+  tb.querySelectorAll('tr.fila[data-i]').forEach(tr=>{
+    const okQ=!words.length||words.every(w=>tr.dataset.q.indexOf(w)>=0);
+    const e=tr.dataset.est||''; const okE=!ef||(ef==='__sin'?!e:e===ef);
+    const d=tr.dataset.dia, match=okQ&&okE&&(df===null||d===df);
+    if(match){ vis++; porDia[d]=(porDia[d]||0)+1; }
+    tr.hidden=!match||RMX.pleg.has(d);
+    const n=tr.nextElementSibling; if(n&&n.classList.contains('notaEd')) n.hidden=tr.hidden;
+  });
+  tb.querySelectorAll('tr.sepDia').forEach(sp=>{ const d=sp.dataset.sep, n=porDia[d]||0, pl=RMX.pleg.has(d);
+    sp.hidden=!n; sp.classList.toggle('plegado',pl); const b=sp.querySelector('.sdIn'); if(b) b.setAttribute('aria-expanded',String(!pl));
+    const v=sp.querySelector('.sdVis'); if(v) v.textContent=(q||fz)?n+' de ':''; });
+  const N=document.getElementById('rmxN'); if(N) N.textContent=(q||fz)?vis+' de '+RMX.regs.length:String(RMX.regs.length);
+  const vacio=tb.querySelector('tr.rmxVacio'); if(vacio) vacio.remove();
+  if(!vis&&RMX.regs.length){ const tr=document.createElement('tr'); tr.className='rmxVacio'; tr.innerHTML='<td colspan="20" class="vacio">Ningún radicado coincide con la búsqueda o el estado.</td>'; tb.appendChild(tr); }
+}
+function rmxSelInfo_retirado(){
+  const b=document.getElementById('rmxSelBar'); if(!b) return; const n=RMX.regs.filter(x=>RMX.sel.has(claveR(x))).length;
+  b.hidden=!n; const N=document.getElementById('rmxSelN'); if(N) N.textContent=n;
+  const all=document.getElementById('rmxAll'); if(all){ const vis=[...document.querySelectorAll('#tRad tr.fila[data-i]:not([hidden])')]; all.checked=!!vis.length&&vis.every(tr=>RMX.sel.has(claveR(RMX.regs[+tr.dataset.i]))); all.indeterminate=!all.checked&&n>0; }
+}
+function rmxEnlaza(tb,regs){
+  RMX.regs=regs; pintaFiltro();
+  tb.querySelectorAll('.sepDia .sdIn').forEach(b=>b.onclick=()=>{ const d=b.closest('tr').dataset.sep; if(RMX.pleg.has(d)) RMX.pleg.delete(d); else RMX.pleg.add(d); rmxFiltra(); });
+  tb.querySelectorAll('.selEst').forEach(se=>{ se.onclick=e=>e.stopPropagation(); se.onchange=()=>ponEstado([regs[+se.dataset.est]],se.value,se); });
+  /* nota en la misma fila: se guarda al salir del campo */
+  tb.querySelectorAll('.notaIn').forEach(n=>{
+    const x=regs[+n.dataset.ni], k=x.llave||x.radicado; let orig=n.textContent;
+    n.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Escape'){ n.textContent=orig; n.blur(); } if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); n.blur(); } });
+    n.addEventListener('blur',()=>{ const v=n.textContent.trim(); if(v===orig.trim()) return; orig=v;
+      MARCAS[k]=MARCAS[k]||{}; if(v) MARCAS[k].nota=v; else delete MARCAS[k].nota; if(!MARCAS[k].color&&!MARCAS[k].nota) delete MARCAS[k];
+      guardaMarcas(); const tr=n.closest('tr'); const b=tr&&tr.querySelector('[data-act="nota"]'); if(b){ b.classList.toggle('tiene',!!v); }
+      n.classList.add('guardada'); setTimeout(()=>n.classList.remove('guardada'),900); publicaIndice(); });
+  });
+  /* descripción de Mercurio editable */
+  const editaDesc=i=>{ const x=regs[i], k=claveR(x), sp=tb.querySelector('[data-dm="'+i+'"]'); if(!sp) return;
+    const box=sp.parentElement; box.classList.add('editando'); sp.contentEditable='plaintext-only'; if(!descMer(x)) sp.textContent=''; sp.focus();
+    try{ const r=document.createRange(); r.selectNodeContents(sp); r.collapse(false); const s0=getSelection(); s0.removeAllRanges(); s0.addRange(r); }catch(e){}
+    const fin=ok=>{ sp.contentEditable='false'; box.classList.remove('editando'); sp.onkeydown=sp.onblur=null;
+      if(ok){ const v=sp.textContent.trim(); if(v===(x.contenido||'').trim()) delete DESC_MER[k]; else DESC_MER[k]=v; guardaDesc(); }
+      pintaRadicados(); };
+    sp.onkeydown=e=>{ e.stopPropagation(); if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); fin(true); } if(e.key==='Escape'){ e.preventDefault(); fin(false); } };
+    sp.onblur=()=>fin(true); };
+  tb.querySelectorAll('[data-dme]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); editaDesc(+b.dataset.dme); });
+  tb.querySelectorAll('[data-dm]').forEach(sp=>sp.ondblclick=e=>{ e.stopPropagation(); editaDesc(+sp.dataset.dm); });
+  tb.querySelectorAll('[data-dmr]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); delete DESC_MER[claveR(regs[+b.dataset.dmr])]; guardaDesc(); pintaRadicados(); });
+  rmxFiltra();
+}
+function rmxMueve(d,desdeBuscador){
+  const filas=[...document.querySelectorAll('#tRad tr.fila[data-i]:not([hidden])')]; if(!filas.length) return;
+  const act=document.querySelector('#tRad tr.fila.sel:not([hidden])'); let i=act?filas.indexOf(act)+d:(d>0?0:filas.length-1);
+  if(desdeBuscador&&!act) i=0; i=Math.max(0,Math.min(filas.length-1,i));
+  filas.forEach(t=>t.classList.remove('sel')); const tr=filas[i]; tr.classList.add('sel'); RAD_SEL=RMX.regs[+tr.dataset.i].radicado;
+  tr.scrollIntoView({block:'nearest'}); if(desdeBuscador) document.activeElement&&document.activeElement.blur();
+}
+function rmxExporta(){
+  const filas=[...document.querySelectorAll('#tRad tr.fila[data-i]')].filter(tr=>!tr.hidden||RMX.pleg.has(tr.dataset.dia)).map(tr=>RMX.regs[+tr.dataset.i]);
+  if(!filas.length) return alert('No hay radicados para exportar.');
+  const h=['Día','Fecha de recibo','Vence','Radicado','Descripción Mercurio','Procesos','Cuenta','Solicitante','Responsable','Estado','Nota','Color','Seguimiento','Recordatorio','Pendientes'];
+  const l=filas.map(x=>{ const e=ESCALERA_EXT.find(z=>z.dia===x.dia), sg=segDeRad(x), mk=marcaDe(x);
+    return ['Día '+(x.dia??''),e?dFmt(e.fecha):'',e?dFmt(fechaVence(e.fecha)):'',x.radicado,descMer(x),(x.procesos||[]).map(p=>p.numero).join(', '),x.cuenta||'',x.solicitante||'',x.responsable||'',
+      estadoTxt(estadoDe(x)),mk.nota||'',mk.color?(NOMBRE_COLOR[mk.color]||mk.color):'',sg?SG.motivo(sg):'',sg&&sg.recordar?SG.fCorta(sg.recordar)+' '+(sg.hora||SG.HORA_DEF):'',sg?sg.pend||'':'']; });
+  XLSXW.descargar('radicados_todos_los_dias.xlsx',[{nombre:'Radicados',filas:[h].concat(l)}]);
+}
+/* v74 · botón «Ampliar» en la línea del título de «Radicados del día», al final a la derecha */
+function montaBtnMax(){
+  const card=document.getElementById('tRad')?.closest('.card'); const head=card&&card.querySelector('.m2Head'); if(!head||document.getElementById('btnRadMax')) return;
+  const b=document.createElement('button'); b.type='button'; b.className='btnRadMax'; b.id='btnRadMax'; b.setAttribute('aria-pressed','false');
+  b.title='Ampliar: ver todos los radicados de todos los días'; b.innerHTML=m2i('maximize')+'<span>Ampliar</span>';
+  head.appendChild(b); b.onclick=e=>{ e.stopPropagation(); radMax(true); };
+}
+function radMax(on){
+  RAD_MAX=!!on; const card=document.getElementById('tRad')?.closest('.card'); if(!card) return;
+  if(!RAD_MAX){ RMX.sel.clear(); document.querySelectorAll('.rmxPop').forEach(p=>p.remove()); if(RMX.filtro){ RMX.filtro=''; } }
+  { const b=document.getElementById('btnRadMax'); if(b) b.setAttribute('aria-pressed',String(RAD_MAX)); }
+  card.classList.toggle('radMax',RAD_MAX); document.documentElement.classList.toggle('radMaxOn',RAD_MAX);
+  pintaRadicados(); if(!RAD_MAX) pintaFiltro();
+  const sc=card.querySelector('.scroll'); if(sc) sc.scrollTop=0;
+  if(RAD_MAX) setTimeout(()=>{ const q=document.getElementById('rmxQ'); if(q) q.focus(); },60);
+}
+document.addEventListener('keydown',e=>{
+  if(!RAD_MAX) return;
+  if(document.querySelector('.modal.on,.segRadOv.on,.rmxPop')) return;
+  const t=e.target, enCampo=t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  if(e.key==='Escape'){ if(enCampo){ t.blur(); return; } radMax(false); return; }
+  if(enCampo||e.ctrlKey||e.metaKey||e.altKey) return;
+  const tr=document.querySelector('#tRad tr.fila.sel:not([hidden])');
+  const btn=sel=>{ const b=tr&&tr.querySelector(sel); if(b){ e.preventDefault(); b.click(); return true; } return false; };
+  if(e.key==='ArrowDown'){ e.preventDefault(); rmxMueve(1); }
+  else if(e.key==='ArrowUp'){ e.preventDefault(); rmxMueve(-1); }
+  else if(e.key==='/'){ e.preventDefault(); const q=document.getElementById('rmxQ'); if(q) q.focus(); }
+  else if(!tr) return;
+  else if(e.key==='n'||e.key==='N'){ e.preventDefault(); const n=tr.querySelector('.notaIn'); if(n){ n.focus(); try{ const r=document.createRange(); r.selectNodeContents(n); r.collapse(false); const s0=getSelection(); s0.removeAllRanges(); s0.addRange(r); }catch(x){} } }
+  else if(e.key==='e'||e.key==='E'){ e.preventDefault(); const s0=tr.querySelector('.selEst'); if(s0){ s0.focus(); try{ s0.showPicker(); }catch(x){} } }
+  else if(e.key==='s'||e.key==='S') btn('[data-act="seg"]');
+  else if(e.key==='g'||e.key==='G') btn('[data-act="gen"]:not([aria-disabled="true"])');
+  else if(e.key==='v'||e.key==='V') btn('[data-act="ver"]');
+});
+
 let PLAZO_FOCO=null;
 function cmpRad(a,b){ const x=soloNum(a), y=soloNum(b);
   if(!x||!y) return (x?0:1)-(y?0:1)||String(a).localeCompare(String(b));
@@ -1368,48 +1569,64 @@ function abreProcMenu(ancla,d,numero){
   }),0);
 }
 function pintaRadicados(){
-  ocultaDupTip();
+  ocultaDupTip(); montaBtnMax();
   try{ pintaBtnsCancel(); }catch(e){ reportaError('Cancelar / No cancelar',e); }
-  const multi=modoMulti();
+  const todo=RAD_MAX;
+  const multi=!todo && modoMulti();
   const conPlazo=esUsuarioPlazoEspecial();
-  if(DIA_SEL===null && !multi){
+  rmxBarra(todo);
+  if(DIA_SEL===null && !multi && !todo){
     RAD_ACTUAL=[];
     $('radTit').textContent='Radicados del día'; $('radSub').textContent='Selecciona un día en la tabla o en la gráfica.'; $('radSub').style.display='';
     $('tRad').querySelector('thead').innerHTML='<tr><th style="width:26px"></th><th>Radicado</th><th class="thProc">Procesos</th><th class="thDup" style="width:92px">Duplicados</th><th style="width:96px">Detalles</th>'+
-      (conPlazo?'<th class="thVto">Vencimiento</th>':'')+'<th style="width:270px"></th></tr>';
-    $('tRad').querySelector('tbody').innerHTML='<tr><td colspan="'+(6+(conPlazo?1:0))+'" class="vacio">Sin día seleccionado.</td></tr>'; return; }
-  const s=multi?null:ESCALERA_EXT.find(x=>x.dia===DIA_SEL);
-  const esVenc=!multi && DIA_SEL>CFG.diasHabiles;
+      (conPlazo?'<th class="thVto">Vencimiento</th>':'')+'<th style="width:232px"></th></tr>';
+    $('tRad').querySelector('tbody').innerHTML='<tr><td colspan="'+(6+(conPlazo?1:0))+'" class="vacio">Sin día seleccionado.</td></tr>';
+    return; }
+  const s=(multi||todo)?null:ESCALERA_EXT.find(x=>x.dia===DIA_SEL);
+  const esVenc=!multi && !todo && DIA_SEL>CFG.diasHabiles;
   const fc=$('fColor').value;
   let regs;
-  if(multi){ const vis=new Set(); regs=filtrar().concat(vencidas()).filter(x=>!vis.has(x)&&vis.add(x))
+  if(multi||todo){ const vis=new Set(); regs=filtrar().concat(vencidas()).filter(x=>!vis.has(x)&&vis.add(x))
       .sort((a,b)=>(b.dia??0)-(a.dia??0)||(a.restan??999)-(b.restan??999)); }
   else regs=(esVenc ? vencidas() : filtrar()).filter(x=>x.dia===DIA_SEL).sort((a,b)=>(a.restan??999)-(b.restan??999));
   if(conNotas()) regs=regs.filter(x=>!!marcaDe(x).nota);
   if(fc==='__sin') regs=regs.filter(x=>!marcaDe(x).color);
   else if(fc) regs=regs.filter(x=>marcaDe(x).color===fc);
 
-  if(multi){
+  if(todo){
+    $('radTit').innerHTML='Todos los radicados <span class="radMaxN" id="rmxN">'+regs.length+'</span>';
+    $('radSub').style.display='none';
+  }else if(multi){
     $('radTit').textContent='Radicados de diferentes días';
     $('radSub').style.display='none';
   }else{
     $('radTit').innerHTML='Radicados del Día '+DIA_SEL+(esVenc?' <span class="badge bVenc">Vencida</span>':'');
     $('radSub').style.display='none';
   }
-  regs.sort((a,b)=>cmpRad(a.radicado,b.radicado)*(ORDEN_RAD==='desc'?-1:1));
+  regs.sort((a,b)=>(todo?((b.dia??0)-(a.dia??0)):0)||cmpRad(a.radicado,b.radicado)*(ORDEN_RAD==='desc'?-1:1));
   RAD_ACTUAL=regs.slice();
-  $('tRad').querySelector('thead').innerHTML='<tr><th style="width:26px"></th><th class="thOrden" id="thRadOrden" title="Ordenar por radicado">Radicado <span class="flechaOrd">'+
-    (ORDEN_RAD==='desc'?'▼':'▲')+'</span></th><th class="thProc">Procesos</th>'+(multi?'<th style="width:70px">Día</th>':'')+
+  $('tRad').querySelector('thead').innerHTML='<tr><th style="width:26px"></th><th class="thOrden" id="thRadOrden" title="Ordenar por radicado"'+(todo?' style="width:190px"':'')+'>Radicado <span class="flechaOrd">'+
+    (ORDEN_RAD==='desc'?'▼':'▲')+'</span></th>'+(todo?'<th class="thMer">Observación Mercurio · nota</th>':'')+'<th class="thProc">Procesos</th>'+(multi?'<th style="width:70px">Día</th>':'')+
     '<th class="thDup" style="width:92px">Duplicados</th>'+
     '<th style="width:96px">Detalles</th>'+
+    (todo?'<th class="thEst" style="width:170px">Estado</th>':'')+
     (conPlazo?'<th class="thVto">Vencimiento</th>':'')+
-    '<th style="width:270px"></th></tr>';
+    '<th style="width:'+(todo?'250':'232')+'px"></th></tr>';
   const thO=document.getElementById('thRadOrden');
   if(thO) thO.onclick=()=>{ ORDEN_RAD=ORDEN_RAD==='desc'?'asc':'desc'; pintaRadicados(); };
-  const nCols=6+(multi?1:0)+(conPlazo?1:0);
+  const nCols=6+(multi?1:0)+(conPlazo?1:0)+(todo?2:0);
 
+  const porDia={}; if(todo) regs.forEach(x=>{ porDia[x.dia]=(porDia[x.dia]||0)+1; });
+  let diaPrev=Symbol('ini'), nDia=0;
+  const sepDia=x=>{ if(!todo||x.dia===diaPrev) return ''; diaPrev=x.dia; nDia++; const e=ESCALERA_EXT.find(z=>z.dia===x.dia), v=(x.dia??0)>CFG.diasHabiles, pl=RMX.pleg.has(String(x.dia));
+    return '<tr class="sepDia'+(nDia%2===0?' dAlt':'')+(v?' venc':'')+(x.dia===CFG.diasHabiles?' d15':'')+(pl?' plegado':'')+'" data-sep="'+(x.dia??'')+'"><td colspan="'+nCols+'"><button type="button" class="sdIn" aria-expanded="'+(!pl)+'" title="Plegar o desplegar este día">'+
+      '<span class="sdCar" aria-hidden="true">▾</span><b>Día '+(x.dia??'—')+'</b>'+
+      (e?'<span>Recibidos el '+dFmt(e.fecha)+' · '+DIA_CORTO[e.fecha.getDay()]+'</span><span>Vence '+dFmt(fechaVence(e.fecha))+'</span>':'')+
+      (v?'<span class="badge bVenc">Vencida</span>':x.dia===CFG.diasHabiles?'<span class="sdHoy">Vence hoy</span>':'')+
+      '<em><span class="sdVis"></span>'+porDia[x.dia]+' radicado'+(porDia[x.dia]===1?'':'s')+'</em></button></td></tr>'; };
   $('tRad').querySelector('tbody').innerHTML = regs.length ? regs.map((x,i)=>{
     const mk=marcaDe(x), col=mk.color||'', nota=mk.nota||'';
+    const sgR=segDeRad(x);
     const ajustado=!!PLAZOS[claveR(x)];
     const fsProc=x.nProc?tallaProc(x):11.5;
     const dup=detectaDuplicados(x);
@@ -1421,19 +1638,28 @@ function pintaRadicados(){
         pend+' por validar. Abrir el detalle">'+m2i(fuerte?'dupDocs':'warn')+
         '<b>'+dup.length+'</b></button>';
     })();
-    return '<tr class="fila'+(col?' marcada':'')+(ajustado?' plazoAjustado':'')+'" data-i="'+i+'"'+
+    const kR=claveR(x), est=todo?estadoDe(x):null, dm=todo?descMer(x):'';
+    const qTxt=todo?[x.radicado,x.cuenta,x.solicitante,dm,nota,est?estadoTxt(est):'',(x.procesos||[]).map(p=>p.numero+' '+p.tramite).join(' '),sgR?SG.motivo(sgR):''].join(' ').toLowerCase():'';
+    return sepDia(x)+'<tr class="fila'+(col?' marcada':'')+(ajustado?' plazoAjustado':'')+(todo&&nDia%2===0?' dAlt':'')+'" data-i="'+i+'"'+(todo?' data-dia="'+(x.dia??'')+'" data-est="'+(est?est.e:'')+'" data-q="'+esc(qTxt)+'"':'')+
       (col?' style="--mk:'+col+';--mkbg:'+rgba(col,.13)+';--mkbg2:'+rgba(col,.22)+'"':'')+'>'+
       '<td><span class="dot'+(col?'':' vacio')+'" data-act="col" data-i="'+i+'"'+
         (col?' style="background:'+col+';border-color:'+col+'"':'')+' title="Marcar con color"></span></td>'+
       '<td class="clicRad" data-i="'+i+'">'+radTxtHtml(x)+
         (x.ajuste?' <span class="badge b-a sinDot" title="Fecha ajustada">'+m2i('calendar')+'</span>':'')+
-        (x.obsFechaSac?'<div class="obsFechaSac" title="'+esc(textoObsFechaSac(x.obsFechaSac))+'">'+m2i('warn')+'<span>'+esc(textoObsFechaSac(x.obsFechaSac))+'</span></div>':'')+
-        (nota?'<div class="notaPrev">'+esc(nota)+'</div>':'')+'</td>'+
-      '<td class="procCell">'+(x.nProc?x.procesos.map(p=>procChipHtml(p,fsProc)).join(''):'<span class="sp">Sin proceso en SAC</span>')+'</td>'+
+        (x.obsFechaSac?'<div class="obsFechaSac corta" title="'+esc(textoObsFechaSac(x.obsFechaSac))+'">'+m2i('warn')+'<span>'+esc(textoObsFechaSacCorto(x.obsFechaSac))+'</span></div>':'')+
+        (todo?'':(nota?'<div class="notaPrev">'+esc(nota)+'</div>':''))+
+        (sgR?'<div class="segPrev'+(SG.esUrgente(sgR)?' urg':'')+'" title="En seguimiento (calendario)">'+m2i('pin')+'<span>'+esc(SG.motivo(sgR))+
+          (sgR.recordar?' · <b>recordar '+esc(SG.fCorta(sgR.recordar))+' '+esc(sgR.hora||SG.HORA_DEF)+'</b>':'')+(sgR.pend?' · pendiente: '+esc(sgR.pend.replace(/\n/g,'; ')):'')+'</span></div>':'')+'</td>'+
+      (todo?'<td class="merCell"><div class="merIn">'+'<div class="descMer'+(dm?'':' vacia')+(DESC_MER[kR]!=null?' editada':'')+'"><span class="dmTxt" data-dm="'+i+'" title="Descripción de Mercurio · clic en el lápiz para editarla">'+(dm?esc(dm):'Sin descripción en Mercurio')+'</span>'+
+          '<button type="button" class="dmEd" data-dme="'+i+'" title="Editar la descripción" aria-label="Editar la descripción de Mercurio">'+m2i('edit')+'</button>'+
+          (DESC_MER[kR]!=null?'<button type="button" class="dmRes" data-dmr="'+i+'" title="Volver a la descripción original de Mercurio" aria-label="Restaurar la descripción original">↺</button>':'')+'</div>'+
+          '<div class="notaIn" contenteditable="plaintext-only" spellcheck="true" data-ni="'+i+'" data-ph="Escribe una nota…" role="textbox" aria-label="Nota del radicado '+esc(x.radicado)+'">'+esc(nota)+'</div>'+'</div></td>':'')+
+      '<td class="procCell">'+(x.nProc?(()=>{ const pq=x.procesos.filter(p=>tramiteAdmitido(p.codTram)); return pq.length?pq.map(p=>procChipHtml(p,fsProc)).join(''):'<span class="sp">Sin proceso PQRS</span>'; })():'<span class="sp">Sin proceso en SAC</span>')+'</td>'+
       (multi?'<td class="clicRad'+(x.dia>CFG.diasHabiles?' vtoPas':'')+'" data-i="'+i+'">Día '+(x.dia??'—')+'</td>':'')+
       '<td class="dupCell">'+(dupBtn||'<span class="sp" title="Sin duplicados en Mercurio">—</span>')+'</td>'+
       '<td class="detCell"><button type="button" class="btnFila btnVer" data-act="ver" data-i="'+i+'"'+
         ' aria-label="Ver detalle del radicado '+esc(x.radicado)+'">Ver</button></td>'+
+      (todo?'<td class="estCell">'+estadoHtml(x,i,est)+'</td>':'')+
       (conPlazo?'<td class="vtoCell">'+
         '<select class="selPlazo" data-plazo="'+i+'"'+
         ' title="Días hábiles de respuesta para este radicado"'+
@@ -1447,7 +1673,7 @@ function pintaRadicados(){
         (()=>{ const sg=segDeRad(x), r=sg?SG.infoRad(sg.desde):null, urg=sg&&SG.esUrgente(sg);
           return '<button type="button" class="btnFila btnSeg'+(sg?' on':'')+(urg?' urg':'')+'" data-act="seg" data-i="'+i+'"'+
             (x.fSol?'':' aria-disabled="true"')+
-            ' title="'+(!x.fSol?'Sin fecha de radicación: no se puede seguir':sg?'En seguimiento · '+esc(SG.tipoLb(sg.tipo))+' · día '+r.n+' de 15':'Agregar al calendario y darle seguimiento')+'"'+
+            ' title="'+(!x.fSol?'Sin fecha de radicación: no se puede seguir':sg?'En seguimiento · '+esc(SG.motivo(sg))+' · día '+r.n+' de 15':'Agregar al calendario y darle seguimiento')+'"'+
             ' aria-label="'+(sg?'Editar seguimiento del radicado ':'Seguir el radicado ')+esc(x.radicado)+'">'+m2i('pin')+'</button>'; })()+
         '<button class="btnFila btnNota'+(nota?' tiene':'')+'" data-act="nota" data-i="'+i+'" '+
           'title="'+(nota?'Editar observación':'Agregar observación')+'">'+m2i('edit')+
@@ -1495,6 +1721,7 @@ function pintaRadicados(){
     el.closest('tr').classList.add('sel');
     abreDupRapido(regs[+el.dataset.i]);
   });
+  if(todo) rmxEnlaza(tb,regs);
   tb.querySelectorAll('.selPlazo').forEach(sel=>{
     const commit=()=>{
       /* Doble verificación: aunque el control solo se pinta para los usuarios
@@ -1742,8 +1969,15 @@ function pintaFiltro(){
   const s=$('fFiltro'), v=$('fNotas').value==='notas'?'notas':$('fColor').value;
   const cols=[...$('fColor').options].filter(o=>o.value&&o.value!=='__sin');
   s.innerHTML='<option value="">— Todos —</option><option value="notas">Con anotaciones</option>'+
-    '<optgroup label="Color"><option value="__sin">Sin marcar</option>'+cols.map(o=>'<option value="'+esc(o.value)+'">'+esc(o.textContent)+'</option>').join('')+'</optgroup>';
-  s.value=[...s.options].some(o=>o.value===v)?v:'';
+    '<optgroup label="Color"><option value="__sin">Sin marcar</option>'+cols.map(o=>'<option value="'+esc(o.value)+'">'+esc(o.textContent)+'</option>').join('')+'</optgroup>'+
+    (RAD_MAX?(()=>{ /* v74 · en el panel ampliado también se filtra por día y por estado */
+      const dias=[...new Set(RMX.regs.map(x=>x.dia).filter(d=>d!=null))].sort((a,b)=>b-a);
+      const otros=[...new Set(Object.values(ESTADOS).filter(z=>z&&z.e==='otro'&&z.t).map(z=>z.t))];
+      return '<optgroup label="Día">'+dias.map(d=>'<option value="d:'+d+'">Día '+d+'</option>').join('')+'</optgroup>'+
+        '<optgroup label="Estado"><option value="e:__sin">Sin estado</option><option value="e:cons">Agregar a consultas</option><option value="e:rev">Pendiente de revisión</option><option value="e:dup">Duplicado</option>'+
+        (otros.length?'<option value="e:otro">Otros estados (todos)</option>':'')+'</optgroup>'; })():'');
+  const vv=RAD_MAX&&RMX.filtro?RMX.filtro:v;
+  s.value=[...s.options].some(o=>o.value===vv)?vv:'';
 }
 const NOMBRE_COLOR={'#d93025':'Rojo','#f29d38':'Naranja','#f7c600':'Amarillo',
   '#2e9e5b':'Verde','#1565d8':'Azul','#7b61d8':'Morado','#61708a':'Gris'};
@@ -1965,6 +2199,8 @@ $('q').addEventListener('keydown',e=>{ if(e.key==='Enter'){ clearTimeout(_tRende
 $('fColor').addEventListener('change',()=>{ render(); });
 $('fFiltro').addEventListener('change',()=>{
   const v=$('fFiltro').value, eraNotas=$('fNotas').value==='notas';
+  if(RAD_MAX&&/^[de]:/.test(v)){ RMX.filtro=v; if($('fColor').value||eraNotas){ $('fColor').value=''; $('fNotas').value=''; if(eraNotas) cambiaNotas(); else render(); pintaFiltro(); } else rmxFiltra(); return; }
+  if(RMX.filtro){ RMX.filtro=''; }
   $('fColor').value=(v&&v!=='notas')?v:'';
   $('fNotas').value=v==='notas'?'notas':'';
   if(eraNotas!==(v==='notas')) cambiaNotas();
@@ -3492,17 +3728,25 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&$('mRev').classLis
    en la fecha «Recordarme el…» y el shell actualiza el contador y las alertas de vencimiento. */
 const segsFirmante=()=>{ if(_segCache&&_segDe===NOMBRE_FIRMANTE) return _segCache;
   try{ _segCache=SG.cargar(SG_REPO,SG.SEG_KEY,NOMBRE_FIRMANTE); }catch(e){ _segCache=[]; } _segDe=NOMBRE_FIRMANTE; return _segCache; };
-function segDeRad(x){ if(!x||!x.fSol) return null; const d=clave(x.fSol), r=String(x.radicado||'').trim();
-  return segsFirmante().find(s=>s.rad===r&&s.desde===d)||null; }
+function segDeRad(x){ if(!x||!x.fSol) return null; const r=String(x.radicado||'').trim(), d=clave(x.fEfe||x.fSol), d0=clave(x.fSol);
+  return segsFirmante().find(s=>s.rad===r&&(s.desde===d||s.desde===d0))||segsFirmante().find(s=>r&&s.rad===r)||null; }
+function pendientesAuto(x){
+  const out=[];
+  if(!x) return out;
+  if(!x.nProc) out.push('Sin proceso creado en SAC');
+  (x.procesos||[]).filter(p=>tramiteAdmitido(p.codTram)).forEach(p=>{ try{ if(esProcesoRevision(p)&&!p.obsRevision) out.push('Revisión del proceso '+p.numero+' sin observación'+(p.estadoRevision?' ('+estadoRevNom(p.estadoRevision)+')':'')); }catch(e){} });
+  return out;
+}
 function abreSegRad(x){
   if(!x||!x.fSol) return;
-  SEG_X=x; const sg=segDeRad(x), desde=clave(x.fSol), info=SG.infoRad(desde);
-  SEG_TIPO=sg?sg.tipo||'otro':'insumo'; SEG_REC=sg?sg.recordar||'':(SG.sugerenciasRecordar(desde).find(o=>o.lb==='2 días antes de vencer')||{k:''}).k;
+  SEG_X=x; const sg=segDeRad(x), desde=clave(x.fEfe||x.fSol), info=SG.infoRad(desde);
+  SEG_REC=sg?sg.recordar||'':(SG.sugerenciasRecordar(desde).find(o=>o.lb==='2 días antes de vencer')||{k:''}).k;
   let ov=document.getElementById('segRadOv');
   if(!ov){ ov=document.createElement('div'); ov.id='segRadOv'; ov.className='segRadOv'; document.body.appendChild(ov);
     ov.addEventListener('mousedown',e=>{ if(e.target===ov) cierraSegRad(); });
     ov.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.stopPropagation(); cierraSegRad(); } if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)) guardaSegRad(); }); }
-  const sug=SG.sugerenciasRecordar(desde);
+  const sug=SG.sugerenciasRecordar(desde), auto=pendientesAuto(x);
+  const dato=(l,v)=>v?'<div><dt>'+l+'</dt><dd>'+esc(v)+'</dd></div>':'';
   ov.innerHTML='<div class="segRadBox" role="dialog" aria-modal="true" aria-labelledby="segRadTit">'+
     '<div class="srHead"><span class="srIco fase-'+info.fase+'">'+m2i('pin')+'</span><div class="srTt"><b id="segRadTit">'+(sg?'Editar seguimiento':'Seguir radicado')+'</b>'+
       '<small>'+esc(x.radicado)+' · llegó el '+esc(SG.fCorta(desde))+'</small></div>'+
@@ -3510,38 +3754,61 @@ function abreSegRad(x){
       '<button type="button" class="srX" aria-label="Cerrar">×</button></div>'+
     '<div class="srBar fase-'+info.fase+'"><i style="width:'+Math.min(100,Math.round(Math.max(info.n,0)/20*100))+'%"></i><span class="m15"></span></div>'+
     '<p class="srEst">'+esc(info.texto)+' · vence el <b>'+esc(SG.fLarga(info.d15))+'</b>'+(info.restan?' · faltan <b>'+info.restan+'</b> día(s) hábil(es)':'')+'</p>'+
-    '<div class="srF"><span>Tipo de seguimiento</span><div class="srChips" id="srTipos">'+
-      SG.TIPOS_SEG.map(t=>'<button type="button" data-t="'+t.id+'" aria-pressed="'+(t.id===SEG_TIPO)+'">'+esc(t.lb)+'</button>').join('')+'</div></div>'+
+    '<dl class="srDl">'+dato('Cuenta',x.cuenta)+dato('Solicitante',x.solicitante)+dato('Gestor',x.respEq||x.responsable)+dato('Procesos',(x.procesos||[]).map(p=>p.numero).join(', '))+'</dl>'+
+    '<label class="srF"><span>Motivo del seguimiento</span><textarea id="srNota" rows="3" maxlength="600" placeholder="Ej.: se pidió visita técnica a Operaciones; revisar la respuesta antes del día 13…">'+esc(sg?SG.motivo(sg)==='Seguimiento'?'':sg.nota||SG.motivo(sg):'')+'</textarea></label>'+
+    '<label class="srF"><span>Otros pendientes</span>'+
+      (auto.length?'<div class="srAuto">'+auto.map(t=>'<button type="button" data-pa="'+esc(t)+'" title="Agregar a pendientes">+ '+esc(t)+'</button>').join('')+'</div>':'')+
+      '<textarea id="srPend" rows="2" maxlength="400" placeholder="Ej.: ingresar la revisión en SAC, adjuntar acta, firmar…">'+esc(sg?sg.pend||'':'')+'</textarea></label>'+
     '<div class="srF"><span>Recordarme el</span><div class="srChips" id="srRec">'+
       sug.map(o=>'<button type="button" data-k="'+o.k+'" aria-pressed="'+(o.k===SEG_REC)+'">'+esc(o.lb)+' <em>'+esc(SG.fCorta(o.k))+'</em></button>').join('')+
       '<button type="button" data-k="" aria-pressed="'+(!SEG_REC)+'">Sin recordatorio</button></div>'+
-      '<input type="date" class="srFecha" id="srFecha" value="'+SEG_REC+'" aria-label="Otra fecha para el recordatorio"></div>'+
-    '<label class="srF"><span>Nota (aparece en el calendario)</span><textarea id="srNota" rows="3" maxlength="600" placeholder="Ej.: se solicitó visita técnica a Operaciones; revisar respuesta…">'+esc(sg?sg.nota||'':'')+'</textarea></label>'+
+      '<div class="srFH"><input type="date" class="srFecha" id="srFecha" value="'+SEG_REC+'" aria-label="Otra fecha para el recordatorio">'+
+      '<label class="srHora">a partir de las <input type="time" id="srHora" value="'+esc((sg&&sg.hora)||SG.HORA_DEF)+'" step="300"></label></div></div>'+
     '<div class="srPie">'+(sg?'<button type="button" class="srQuitar" id="srQuitar">Dejar de seguir</button>':'<span></span>')+
       '<div><button type="button" class="srCal" id="srCal">'+m2i('calendar')+'Ver calendario</button>'+
       '<button type="button" class="srOk" id="srOk">'+m2i('check')+(sg?'Guardar':'Seguir')+'</button></div></div></div>';
   const marca=(cont,attr,val)=>cont.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===val)));
-  ov.querySelector('#srTipos').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; SEG_TIPO=b.dataset.t; marca(e.currentTarget,'t',SEG_TIPO); };
   ov.querySelector('#srRec').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; SEG_REC=b.dataset.k; ov.querySelector('#srFecha').value=SEG_REC; marca(e.currentTarget,'k',SEG_REC); };
   ov.querySelector('#srFecha').onchange=e=>{ SEG_REC=e.target.value||''; marca(ov.querySelector('#srRec'),'k',SEG_REC); };
+  const au=ov.querySelector('.srAuto'); if(au) au.onclick=e=>{ const b=e.target.closest('[data-pa]'); if(!b) return; const t=ov.querySelector('#srPend'); t.value=(t.value.trim()?t.value.trim()+'\n':'')+b.dataset.pa; b.remove(); };
   ov.querySelector('.srX').onclick=cierraSegRad;
   ov.querySelector('#srOk').onclick=guardaSegRad;
-  ov.querySelector('#srCal').onclick=()=>{ cierraSegRad(); abreCalendario(); };
+  ov.querySelector('#srCal').onclick=()=>{ cierraSegRad(); abreCalendario({rad:String(x.radicado||'').trim(),desde}); };
   const q=ov.querySelector('#srQuitar');
   if(q) q.onclick=()=>{ const s0=segDeRad(SEG_X); if(s0) SG.quitarSeguimiento(SG_REPO,NOMBRE_FIRMANTE,s0.id); _segCache=null; cierraSegRad(); pintaRadicados(); avisoPlazo('Radicado <b>'+esc(SEG_X.radicado)+'</b> retirado del seguimiento.'); };
   ov.classList.add('on');
-  setTimeout(()=>{ const t=ov.querySelector('#srTipos [aria-pressed="true"]')||ov.querySelector('#srOk'); if(t) t.focus(); },40);
+  setTimeout(()=>{ const t=ov.querySelector('#srNota'); if(t) t.focus(); },40);
 }
 function cierraSegRad(){ const ov=document.getElementById('segRadOv'); if(ov) ov.classList.remove('on'); }
 function guardaSegRad(){
   const x=SEG_X; if(!x) return;
-  const fe=document.getElementById('srFecha'); if(fe&&fe.value) SEG_REC=fe.value;
+  const v=id=>(document.getElementById(id)||{}).value||'';
+  if(v('srFecha')) SEG_REC=v('srFecha');
   try{
-    const s=SG.guardarSeguimiento(SG_REPO,NOMBRE_FIRMANTE,{rad:String(x.radicado||'').trim(),desde:clave(x.fSol),tipo:SEG_TIPO,
-      nota:(document.getElementById('srNota')||{}).value||'',recordar:SEG_REC,cuenta:x.cuenta||''});
+    const s=SG.guardarSeguimiento(SG_REPO,NOMBRE_FIRMANTE,{rad:String(x.radicado||'').trim(),desde:clave(x.fEfe||x.fSol),
+      nota:v('srNota'),pend:v('srPend'),recordar:SEG_REC,hora:v('srHora')||SG.HORA_DEF,cuenta:x.cuenta||''});
     _segCache=null; cierraSegRad(); pintaRadicados();
-    avisoPlazo('Radicado <b>'+esc(x.radicado)+'</b> en seguimiento · '+esc(SG.tipoLb(s.tipo))+(s.recordar?' · nota en el calendario el '+esc(SG.fCorta(s.recordar)):''));
+    if(s.recordar){ try{ if('Notification' in window && Notification.permission==='default') Notification.requestPermission(); }catch(e){} }
+    avisoPlazo('Radicado <b>'+esc(x.radicado)+'</b> en seguimiento'+(s.recordar?' · te lo recuerdo el '+esc(SG.fCorta(s.recordar))+' desde las '+esc(s.hora||SG.HORA_DEF):''));
   }catch(e){ reportaError('No se pudo guardar el seguimiento',e); }
+}
+/* v72 · índice de radicados para el Calendario y Generación documental (autocompletar y sincronizar) */
+let _idxT=0;
+function publicaIndice(){
+  clearTimeout(_idxT);
+  _idxT=setTimeout(()=>{
+    try{
+      const m={};
+      DATOS.forEach(d=>{
+        const k=String(d.llave||d.radicado||'').replace(/\D/g,''); const f=d.fEfe||d.fSol; if(!k||!f||isNaN(f)) return;
+        m[k]={rad:String(d.radicado||k), desde:clave(f), dia:d.dia??null, cuenta:d.cuenta||'', solicitante:d.solicitante||'', gestor:d.respEq||d.responsable||'',
+          tramites:(d.tramites||[]).join(' · '), medio:d.medio||'', procesos:(d.procesos||[]).filter(p=>tramiteAdmitido(p.codTram)).map(p=>({n:String(p.numero||''),t:p.tramite||''})),
+          pendientes:pendientesAuto(d), nota:marcaDe(d).nota||''};
+      });
+      const top=window.top||window; top.__adRadIndex={v:Date.now(),m};
+      try{ top.dispatchEvent(new CustomEvent(SG.IDX_EVENTO)); }catch(e){}
+    }catch(e){ /* sin shell */ }
+  },400);
 }
 let _segT=0;
 const segCambio=()=>{ _segCache=null; clearTimeout(_segT); _segT=setTimeout(()=>{ try{ if(document.getElementById('tRad')) pintaRadicados(); }catch(e){} },40); };
@@ -3551,9 +3818,9 @@ try{ if(window.parent&&window.parent!==window) window.parent.addEventListener(SG
 /* ===== v41 · Calendario v40 (módulo aparte) en ventana flotante =====
    Abre modules/calendario.html en un iframe sobre el Cuadro de Mando.
    Pasa el firmante (?u=) para que cada usuario tenga su propia agenda. */
-function abreCalendario(){
+function abreCalendario(op){
   /* v71: si está dentro del Asistente, el calendario se abre en la ventana global del shell */
-  try{ if(window.parent&&window.parent!==window&&window.parent.__adCalendario){ window.parent.__adCalendario.abrir(); return; } }catch(e){}
+  try{ if(window.parent&&window.parent!==window&&window.parent.__adCalendario){ window.parent.__adCalendario.abrir(false,op&&op.rad?op:undefined); return; } }catch(e){}
   let ov=document.getElementById('calFlot');
   if(!ov){
     ov=document.createElement('div'); ov.id='calFlot';

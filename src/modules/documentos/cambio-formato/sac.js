@@ -49,7 +49,7 @@ async function cargaSac(file,progreso){
   });
   SAC={rows:r.rows,tab:r.tab,cols,idx,nombre:file.name}; SAC_C=new Map(); return true;
 }
-function objFilaSac(i){ const o={}; for(const k in SAC.cols){ const id=SAC.cols[k][i]; if(id>=0) o[k]=SAC.tab[id]; } return o; }
+function objFilaSac(i){ if(SAC.filas) return SAC.filas[i]||{}; const o={}; for(const k in SAC.cols){ const id=SAC.cols[k][i]; if(id>=0) o[k]=SAC.tab[id]; } return o; }
 /* Todas las filas del SAC cuyo valor en la columna «col» sea «valor» (un radicado puede tener varios procesos). */
 function sacFilas(col,valor){
   valor=String(valor||'').trim(); if(!SAC||!valor||!/^\w+$/.test(valor)) return [];
@@ -66,6 +66,20 @@ function buscaEnSac(d){
     depto:titulo(g('DEPTO_SOLICITANTE','DEPTO_SUSCRIPTOR')),nombre:(g('NOMBRE_SOLICITANTE')?ordenaNombre(g('NOMBRE_SOLICITANTE'),g('CEDULA_SOLICITANTE')):ordenaNombre(g('NOMBRE_SUSCRIPTOR'),g('CEDULA_SUSCRIPTOR'))),telefono:/^[0-9 +()-]{7,}$/.test(tel)&&!/^(\d)\1+$/.test(tel.replace(/\D/g,''))?tel:''};
 }
 
+/* v72 · ruta rápida: reutiliza las filas que «Cargue de datos y Perfil» ya leyó (sin volver a descomprimir ni leer el Excel). */
+const COLS_EXTRA=['DEPTO_SUSCRIPTOR','CELULAR_SUSCRIPTOR','TELEFONO_SUSCRIPTOR'];
+function sacDesdeFilas(filas,nombre){
+  if(!Array.isArray(filas)||!filas.length) return false;
+  const muestra=filas.slice(0,300); if(!muestra.some(f=>f&&COLS_EXTRA.some(c=>Object.prototype.hasOwnProperty.call(f,c)))) return false;
+  const idx={};
+  SAC_INDEXADAS.forEach(c=>{
+    const m=new Map();
+    for(let i=0;i<filas.length;i++){ const v=filas[i]&&filas[i][c]; if(v==null) continue; const k=String(v).trim(); if(!k) continue;
+      const p=m.get(k); if(p===undefined) m.set(k,i); else if(typeof p==='number') m.set(k,[p,i]); else if(p.length<30) p.push(i); }
+    idx[c]=m;
+  });
+  SAC_ULT++; SAC={rows:filas.length,filas,idx,nombre:nombre||'SAC TRÁMITE.xlsx'}; SAC_C=new Map(); return true;
+}
 /* Olvida el SAC cargado (cuando se quita o se reemplaza desde el Módulo 1). */
 function olvidaSac(){ SAC=null; SAC_C.clear(); SAC_ULT++; }
-export { SAC, SAC_ULT, buscaEnSac, cargaSac, olvidaSac, sacFilas };
+export { SAC, SAC_ULT, buscaEnSac, cargaSac, olvidaSac, sacFilas, sacDesdeFilas };

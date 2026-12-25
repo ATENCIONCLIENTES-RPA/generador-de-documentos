@@ -1946,7 +1946,7 @@ const Core = (function () {
     if (Z.promedio === null) { Z.activo = false; return Z; }
     Z.subs = A.subsistencia || 173; Z.subsFuente = A.subsFuente;
     Z.saldoBruto = A.saldoBase !== null && A.saldoBase !== undefined ? A.saldoBase : 0; Z.cregExcl = A.cregFactura > 0 ? A.cregFactura : 0;
-    Z.saldo = Math.max(0, Z.saldoBruto - Z.cregExcl); Z.saldoFactura = A.saldoFactura; Z.saldoCuenta = A.cliente.saldoActual;
+    Z.saldo = Math.max(0, Z.saldoBruto);   /* v78 · el CREG hace parte de los valores en reclamación: el saldo es el de la factura completa */ Z.saldoFactura = A.saldoFactura; Z.saldoCuenta = A.cliente.saldoActual;
     Z.meses = meses; Z.r = calcularSumas({ meses, promedio: null, subsistencia: Z.subs, saldo: Z.saldo });
     const vig = res[0] || { pctAlumbrado: 0, pctContribucion: 0, periodo: null };
     Z.vig = vig; Z.pAP = st.pctAP !== null && st.pctAP !== undefined ? st.pctAP : vig.pctAlumbrado; Z.pCT = st.pctCT !== null && st.pctCT !== undefined ? st.pctCT : vig.pctContribucion;

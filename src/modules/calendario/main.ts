@@ -225,40 +225,61 @@ function renderSeg(){
   const L=S.segs.map(s=>({s,r:SG.infoRad(s.desde)})).sort((x,y)=>(y.r.n-x.r.n)||String(x.s.rad).localeCompare(String(y.s.rad)));
   $('segCnt').textContent=L.length?L.length+' radicado'+(L.length>1?'s':''):'';
   $('segL').innerHTML=L.length?L.map(({s,r})=>'<li class="cz-'+r.fase+(S.cnt&&S.cnt.id===s.id?' on':'')+(SG.esUrgente(s)?' urg':'')+'" data-seg="'+s.id+'" tabindex="0"><span class="sgN"><b>'+(r.n||'—')+'</b><small>día</small></span>'
-      +'<span class="sgT"><b>'+esc(s.rad||'Sin número')+'</b><span>'+esc(SG.tipoLb(s.tipo))+' · vence '+fCorta(r.d15)+'</span>'+(s.recordar?'<em>'+ic('clock')+'Recordar '+fCorta(s.recordar)+'</em>':'')+(s.nota?'<em class="nt">'+esc(s.nota)+'</em>':'')+'</span>'
+      +'<span class="sgT"><b>'+esc(s.rad||'Sin número')+'</b><span>Vence '+fCorta(r.d15)+'</span>'+'<em class="nt">'+esc(SG.motivo(s))+'</em>'+(s.recordar?'<em>'+ic('clock')+'Recordar '+fCorta(s.recordar)+' · '+esc(s.hora||SG.HORA_DEF)+'</em>':'')+(s.pend?'<em class="pd">'+ic('alert')+esc(s.pend)+'</em>':'')+'</span>'
       +'<button type="button" class="icoBtn" data-sed="'+s.id+'" aria-label="Editar seguimiento">'+ic('pen')+'</button></li>').join('')
     :'<li class="vacio sm"><div class="vI">'+ic('pin')+'</div>Pulse <b>Seguir</b> en un día del calendario o en «Radicados del día» del Cuadro de Mando.</li>';
 }
 /* ---------- modal de seguimiento ---------- */
-let segTipo='insumo',segRec='';
+let segRec='',segHora=SG.HORA_DEF,segAuto=[];
 function abrirSeg(pre){
   pre=pre||{};const s=pre.id?S.segs.find(x=>x.id===pre.id):null;S.segEdit=s?s.id:null;
   $('sTit').textContent=s?'Editar seguimiento':'Seguir radicado';
-  $('sRad').value=s?s.rad||'':pre.rad||'';$('sDesde').value=s?s.desde:pre.desde||S.sel;$('sNota').value=s?s.nota||'':'';
-  segTipo=s?s.tipo||'otro':'insumo';segRec=s?s.recordar||'':'';
-  $('sDel').hidden=!s;$('sErr').textContent='';pintaSeg();
+  $('sRad').value=s?s.rad||'':pre.rad||'';$('sDesde').value=s?s.desde:pre.desde||S.sel;$('sNota').value=s?s.nota||(s.tipo&&s.tipo!=='otro'?SG.tipoLb(s.tipo):''):pre.nota||'';
+  $('sPend').value=s?s.pend||'':'';segRec=s?s.recordar||'':'';segHora=s&&s.hora||SG.HORA_DEF;$('sHora').value=segHora;
+  $('sDel').hidden=!s;$('sErr').textContent='';if(!s&&pre.rad)autoRad(true);pintaSeg();
   $('ovSeg').classList.add('on');$('ovSeg').setAttribute('aria-hidden','false');setTimeout(()=>$(s||pre.rad?'sNota':'sRad').focus(),60);
+}
+/* v72 · al escribir el radicado trae su fecha de llegada y su ficha desde el Cuadro de Mando */
+function autoRad(forzar){
+  const info=SG.buscarRad($('sRad').value);
+  if(info&&info.desde&&(forzar||!S.segEdit||$('sDesde').value!==info.desde)){$('sDesde').value=info.desde}
+  return info;
+}
+function fichaRad(info){
+  const f=$('sFicha'),desde=$('sDesde').value;segAuto=[];
+  if(!okK(desde)){f.hidden=true;f.innerHTML='';$('sAuto').innerHTML='';return}
+  const r=SG.infoRad(desde),cel=(t,v)=>v?'<div><dt>'+t+'</dt><dd title="'+esc(v)+'">'+esc(v)+'</dd></div>':'';
+  segAuto=info&&info.pendientes?info.pendientes.slice(0,6):[];
+  f.hidden=false;
+  f.innerHTML='<div class="sFichaIn cz-'+r.fase+'"><div class="sfN"><b>'+(r.n||'—')+'</b><small>día</small></div><dl>'
+    +cel('Llegó',fCorta(desde))+cel('Vence (día 15)',fCorta(r.d15))+cel('Estado',r.texto)
+    +(info?cel('Cuenta',info.cuenta)+cel('Solicitante',info.solicitante)+cel('Gestor',info.gestor)+cel('Trámite',info.tramites)
+      +cel('Procesos',(info.procesos||[]).map(p=>p.n).filter(Boolean).join(', ')):'')+'</dl>'
+    +(info?'<span class="sfSync" title="Datos tomados del Cuadro de Mando">'+ic('check')+'Sincronizado con el Cuadro</span>':(SG.hayIndice()&&$('sRad').value.replace(/\D/g,'').length>=6?'<span class="sfSync no">No está en el Cuadro de Mando</span>':''))+'</div>';
+  const ya=$('sPend').value;
+  $('sAuto').innerHTML=segAuto.filter(t=>ya.indexOf(t)<0).map(t=>'<button type="button" data-pa="'+esc(t)+'" title="Agregar a otros pendientes">+ '+esc(t)+'</button>').join('');
 }
 function pintaSeg(){
   const desde=$('sDesde').value;
-  $('sTipo').innerHTML=SG.TIPOS_SEG.map(t=>'<button type="button" data-t="'+t.id+'" aria-pressed="'+(t.id===segTipo)+'">'+esc(t.lb)+'</button>').join('');
   const sug=okK(desde)?SG.sugerenciasRecordar(desde):[];
   $('sRec').innerHTML='<button type="button" data-r="" aria-pressed="'+(!segRec)+'">Sin recordatorio</button>'+sug.map(x=>'<button type="button" data-r="'+x.k+'" aria-pressed="'+(x.k===segRec)+'">'+esc(x.lb)+' · '+fCorta(x.k)+'</button>').join('');
-  $('sRecF').value=segRec&&!sug.some(x=>x.k===segRec)?segRec:'';
-  if(okK(desde)){const r=SG.infoRad(desde);$('sSub').textContent='Hoy va en el día '+(r.n||'—')+' · vence el '+fLarga(r.d15)}else $('sSub').textContent='Elija la fecha de llegada';
+  $('sRecF').value=segRec&&!sug.some(x=>x.k===segRec)?segRec:'';$('sHora').disabled=!segRec;
+  if(okK(desde)){const r=SG.infoRad(desde);$('sSub').textContent='Hoy va en el día '+(r.n||'—')+' · vence el '+fLarga(r.d15)}else $('sSub').textContent='Escriba el radicado o elija la fecha de llegada';
+  fichaRad(SG.buscarRad($('sRad').value));
 }
 function cerrarSeg(){$('ovSeg').classList.remove('on');$('ovSeg').setAttribute('aria-hidden','true');S.segEdit=null}
 function guardarSeg(){
   const desde=$('sDesde').value,rad=$('sRad').value.trim();
   if(!okK(desde)){$('sErr').textContent='Elija la fecha de llegada del radicado.';return}
-  const s=SG.guardarSeguimiento(REPO2,DUENO,{id:S.segEdit||undefined,rad,desde,tipo:segTipo,nota:$('sNota').value,recordar:segRec});
+  const s=SG.guardarSeguimiento(REPO2,DUENO,{id:S.segEdit||undefined,rad,desde,tipo:'',nota:$('sNota').value,recordar:segRec,hora:$('sHora').value||SG.HORA_DEF,pend:$('sPend').value,cuenta:(SG.buscarRad(rad)||{}).cuenta||''});
+  if(segRec){try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(x){}}
   S.segs=cargaSegs();S.notas=cargaNotas();cerrarSeg();S.cnt={desde,rad,id:s.id};S.popCnt=true;render();verCelda(desde,true);
-  toast((rad?'Radicado '+rad:'Radicado del '+fCorta(desde))+' en seguimiento'+(s.recordar?' · recordatorio el '+fCorta(s.recordar):''));
+  toast((rad?'Radicado '+rad:'Radicado del '+fCorta(desde))+' en seguimiento'+(s.recordar?' · recordatorio el '+fCorta(s.recordar)+' desde las '+(s.hora||SG.HORA_DEF):''));
 }
 function quitarSeg(id){
   const s=SG.quitarSeguimiento(REPO2,DUENO,id);if(!s)return;
   S.segs=cargaSegs();S.notas=cargaNotas();if(S.cnt&&S.cnt.id===id)S.cnt=null;render();
-  toast('Radicado retirado del seguimiento',()=>{SG.guardarSeguimiento(REPO2,DUENO,{rad:s.rad,desde:s.desde,tipo:s.tipo,nota:s.nota,recordar:s.recordar});S.segs=cargaSegs();S.notas=cargaNotas();render()});
+  toast('Radicado retirado del seguimiento',()=>{SG.guardarSeguimiento(REPO2,DUENO,{rad:s.rad,desde:s.desde,tipo:s.tipo,nota:s.nota,recordar:s.recordar,hora:s.hora,pend:s.pend});S.segs=cargaSegs();S.notas=cargaNotas();render()});
 }
 
 /* ===================== Alerta de vencimiento (abre el calendario automáticamente) ===================== */
@@ -416,7 +437,13 @@ $('segL').addEventListener('click',e=>{const d=e.target.closest('[data-sed]');if
   const l=e.target.closest('[data-seg]');if(l){const s=S.segs.find(x=>x.id===l.dataset.seg);if(s){$('cDesde').value=s.desde;$('cRad').value=s.rad||'';$('cAl').value=hoyK();renderCalc();pintar(s.desde,s.rad,s.id)}}});
 $('segL').addEventListener('keydown',e=>{if(e.key==='Enter'){const l=e.target.closest('[data-seg]');if(l)l.click()}});
 /* modal de seguimiento */
-$('sTipo').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;segTipo=b.dataset.t;pintaSeg()});
+let _sugT=0;
+function sugiere(inp){clearTimeout(_sugT);_sugT=setTimeout(()=>{const L=SG.sugerirRad(inp.value,8);$('sRadL').innerHTML=L.map(r=>'<option value="'+esc(r.rad)+'">'+esc(fCorta(r.desde)+(r.solicitante?' · '+r.solicitante:''))+'</option>').join('')},120)}
+$('sRad').addEventListener('input',()=>{sugiere($('sRad'));if(autoRad(false))$('sErr').textContent='';pintaSeg()});
+$('sAuto').addEventListener('click',e=>{const b=e.target.closest('[data-pa]');if(!b)return;const t=$('sPend');t.value=(t.value.trim()?t.value.trim()+'\n':'')+b.dataset.pa;pintaSeg()});
+$('sPend').addEventListener('input',()=>fichaRad(SG.buscarRad($('sRad').value)));
+$('sHora').addEventListener('change',e=>{segHora=e.target.value||SG.HORA_DEF});
+$('cRad').addEventListener('input',()=>{sugiere($('cRad'));const i=SG.buscarRad($('cRad').value);if(i&&i.desde){$('cDesde').value=i.desde;renderCalc()}});
 $('sRec').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;segRec=b.dataset.r;pintaSeg()});
 $('sRecF').addEventListener('change',e=>{segRec=okK(e.target.value)?e.target.value:'';pintaSeg()});
 $('sDesde').addEventListener('change',pintaSeg);
@@ -457,14 +484,18 @@ let hoyRef=hoyK();setInterval(()=>{if(hoyK()!==hoyRef){hoyRef=hoyK();render()}},
 if(!INTEGRADO){try{const t=localStorage.getItem('essa.tema');if(t)document.documentElement.dataset.theme=t}catch(e){}}
 $('cAl').value=hoyK();
 migrarCalendarioAnterior();
+try{if(SG.sincronizar(REPO2,DUENO))S.segs=cargaSegs()}catch(e){}
 render();
+for(const w of [window,window.parent,window.top]){try{w&&w.addEventListener(SG.IDX_EVENTO,()=>{try{if(SG.sincronizar(REPO2,DUENO)){S.segs=cargaSegs();render()}}catch(e){}})}catch(e){}}
 /* v71 · Abierto por la alerta global del Asistente: muestra el aviso y pinta el radicado más próximo a vencer */
 function enfocaAlerta(){ALERTA=true;S.segs=cargaSegs();S.notas=cargaNotas();render();
   const u=S.segs.filter(s=>SG.esUrgente(s)).sort((a,b)=>SG.diaEn(b.desde,hoyK())-SG.diaEn(a.desde,hoyK()))[0];
   if(u)pintar(u.desde,u.rad,u.id)}
 if(ALERTA_PARAM)setTimeout(enfocaAlerta,250);
-window.addEventListener('message',e=>{const d=e.data||{};if(d.tipo==='essa-cal-alerta')enfocaAlerta();else if(d.tipo==='essa-cal-refresca')recarga()});
-requestAnimationFrame(()=>{irMes(hoy0,false);renderBar();verCelda(S.sel,false);
+window.addEventListener('message',e=>{const d=e.data||{};if(d.tipo==='essa-cal-alerta')enfocaAlerta();else if(d.tipo==='essa-cal-refresca')recarga();
+  else if(d.tipo==='essa-cal-seguir'){recarga();const i=SG.buscarRad(d.rad);const desde=d.desde||(i&&i.desde)||'';const ya=S.segs.find(x=>x.rad&&x.rad.replace(/\D/g,'')===String(d.rad||'').replace(/\D/g,''));if(ya){pintar(ya.desde,ya.rad,ya.id);abrirSeg({id:ya.id})}else{if(okK(desde))pintar(desde,d.rad);abrirSeg({rad:d.rad,desde:okK(desde)?desde:S.sel})}}
+  else if(d.tipo==='essa-cal-seg'){recarga();const s=S.segs.find(x=>x.id===d.id);if(s){pintar(s.desde,s.rad,s.id);abrirSeg({id:s.id})}}});
+requestAnimationFrame(()=>{irMes(hoy0,false);renderBar();verCelda(S.sel,false);requestAnimationFrame(()=>document.documentElement.classList.add('calListo'));
   if(ALERTA_PARAM){const u=S.segs.filter(s=>SG.esUrgente(s)).sort((a,b)=>diaEn(b.desde,hoyK())-diaEn(a.desde,hoyK()))[0];if(u)pintar(u.desde,u.rad,u.id)}});
 window.__cal={S,render,irA,pintar,abreCtx,abrirSeg};
 })();

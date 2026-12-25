@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 // @ts-nocheck
+import { quitarResaltado, cambiarMayusculas, limpiarFormato } from './editor-extras';
 /* Editor libre sobre la vista fiel del Word (como en Word: seleccionar varios párrafos, borrar, unir, partir, quitar espacios).
    Las tablas, imágenes, saltos de página y encabezados quedan protegidos.
    (Descripción anterior)
@@ -186,9 +187,17 @@ export function createWordEditor(opts) {
     '<button type="button" data-cmd="italic" title="Cursiva (Ctrl+K)" aria-label="Cursiva"><i>K</i></button>' +
     '<button type="button" data-cmd="underline" title="Subrayado (Ctrl+S)" aria-label="Subrayado"><u>S</u></button>' +
     '<span class="wvTbAl" role="group" aria-label="Alineación">' + ALINS.map((a) => '<button type="button" data-al="' + a[0] + '" title="' + a[1] + '" aria-label="' + a[1] + '">' + icoAl(a[0]) + '</button>').join('') + '</span>' +
-    '<button type="button" data-cmd="hl" class="wvTbHl" title="Resaltar en amarillo / quitar" aria-label="Resaltar en amarillo"><span>ab</span></button>' +
+    '<button type="button" data-cmd="strikeThrough" title="Tachado" aria-label="Tachado"><s>abc</s></button>' +
+    '<span class="wvTbSep" aria-hidden="true"></span>' +
+    '<button type="button" data-cmd="hl" class="wvTbHl" title="Resaltar en amarillo" aria-label="Resaltar en amarillo"><span>ab</span></button>' +
+    '<button type="button" data-cmd="unhl" class="wvTbUnhl" title="Quitar resaltado (lo seleccionado, o el resaltado donde está el cursor)" aria-label="Quitar resaltado"><span>ab</span></button>' +
     '<span class="wvTbCol"><button type="button" data-cmd="color" title="Color del texto" aria-label="Color del texto"><span class="a">A</span><span class="bar"></span></button><button type="button" data-cmd="colmenu" class="car" title="Más colores" aria-label="Elegir color" aria-haspopup="true">▾</button>' +
-    '<span class="wvTbPal" hidden>' + COLORES.map((c) => '<button type="button" data-col="' + c + '" style="background:' + c + '" title="' + c + '" aria-label="Color ' + c + '"></button>').join('') + '</span></span>';
+    '<span class="wvTbPal" hidden>' + COLORES.map((c) => '<button type="button" data-col="' + c + '" style="background:' + c + '" title="' + c + '" aria-label="Color ' + c + '"></button>').join('') + '</span></span>' +
+    '<span class="wvTbSep" aria-hidden="true"></span>' +
+    '<button type="button" data-cmd="caso" title="Cambiar mayúsculas / minúsculas / tipo oración (Mayús+F3)" aria-label="Cambiar mayúsculas y minúsculas">Aa</button>' +
+    '<button type="button" data-cmd="limpia" title="Quitar todo el formato de lo seleccionado" aria-label="Quitar formato"><span class="wvTbClr">T<i>×</i></span></button>' +
+    '<button type="button" data-cmd="undo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">↶</button>' +
+    '<button type="button" data-cmd="redo" title="Rehacer (Ctrl+Y)" aria-label="Rehacer">↷</button>';
   tbHost.appendChild(tb);
   const pal = tb.querySelector('.wvTbPal'), barra = tb.querySelector('.wvTbCol .bar'); let colorActual = '#C00000'; barra.style.background = colorActual;
   // raíz editable: el cuerpo de cada página (.wvBd) o un párrafo de tabla
@@ -269,9 +278,13 @@ export function createWordEditor(opts) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.col) { colorActual = b.dataset.col; barra.style.background = colorActual; pal.hidden = true; exec('foreColor', colorActual); return; }
     if (b.dataset.al) { alinea(b.dataset.al); return; }
-    const c = b.dataset.cmd; if (c === 'colmenu') { pal.hidden = !pal.hidden; return; }
+    const c = b.dataset.cmd; if (c === 'colmenu') { pal.hidden = !pal.hidden; if (!pal.hidden) { const r = b.getBoundingClientRect(); pal.style.top = (r.bottom + 6) + 'px'; pal.style.left = Math.max(8, Math.min(r.right - 150, window.innerWidth - 160)) + 'px'; pal.style.right = 'auto'; } return; }
     if (c === 'color') return exec('foreColor', colorActual);
-    if (c === 'hl') { const p = restaura(); if (!p) return; const v = hex(document.queryCommandValue('backColor')); document.execCommand('styleWithCSS', false, true); document.execCommand('hiliteColor', false, v === 'FFFF00' ? 'transparent' : '#FFFF00'); marca(); return; }
+    if (c === 'hl') { const p = restaura(); if (!p) return; document.execCommand('styleWithCSS', false, true); document.execCommand('hiliteColor', false, '#FFFF00'); marca(); return; }
+    if (c === 'unhl') { const p = restaura(); if (!p) return; if (quitarResaltado(p)) marca(); return; }
+    if (c === 'caso') { const p = restaura(); if (!p) return; if (cambiarMayusculas()) marca(); return; }
+    if (c === 'limpia') { const p = restaura(); if (!p) return; if (limpiarFormato(p)) marca(); return; }
+    if (c === 'undo' || c === 'redo') { const p = restaura(); if (!p) return; document.execCommand(c); marca(); return; }
     exec(c);
   });
   document.addEventListener('click', (e) => { if (!pal.hidden && !e.target.closest('.wvTbCol')) pal.hidden = true; });
@@ -290,6 +303,7 @@ export function createWordEditor(opts) {
       const r = editable(e.target); if (!r) return;
       // dentro de una celda de tabla Enter es salto de línea; en el cuerpo, Enter crea párrafo y Mayús+Enter salto de línea
       if (e.key === 'Enter' && (e.shiftKey || r.tagName === 'P')) { e.preventDefault(); document.execCommand('insertLineBreak'); marca(); return; }
+      if (e.key === 'F3' && e.shiftKey) { e.preventDefault(); if (cambiarMayusculas()) marca(); return; }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) { const k = e.key.toLowerCase(); const m = { n: 'bold', b: 'bold', k: 'italic', i: 'italic', s: 'underline', u: 'underline' }[k]; if (m) { e.preventDefault(); document.execCommand('styleWithCSS', false, true); document.execCommand(m); marca(); } }
     });
     h.addEventListener('paste', (e) => {

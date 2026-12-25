@@ -9,7 +9,7 @@ import JSZip from './jszip.js';
 import { convierteRebote, extraeDatos } from './convert.js';
 import { toast } from './toast.js';
 import { plantilla } from './plantilla.js';
-import { SAC, cargaSac, olvidaSac } from './sac.js';
+import { SAC, cargaSac, olvidaSac, sacDesdeFilas } from './sac.js';
 import { normalizaDireccion } from '../../../services/direccion';
 
 export function montaCambioFormato({ root, host, ad, onClose }) {
@@ -354,7 +354,13 @@ export function montaCambioFormato({ root, host, ad, onClose }) {
         if (blob !== SAC_BLOB) {
           SAC_BLOB = blob;
           SAC_FILE = new File([blob], (sacState.file && sacState.file.name) || 'SAC TRÁMITE.xlsx', { type: blob.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-          await cargaSacDesdeModulo();
+          /* v72 · si el Cuadro ya tiene las filas leídas, se usan directamente (abre sin volver a leer el Excel) */
+          let rapido = false; try { rapido = sacDesdeFilas(store.getRows && store.getRows('sac'), SAC_FILE.name); } catch (e) { rapido = false; }
+          if (rapido) {
+            SAC_ESTADO = 'ready'; SAC_ERROR = '';
+            ITEMS.forEach(it => { if (it.error) return; it.procAck = false; completaSacItem(it); syncInputs(it); it.obs = computeObs(it); updateCard(it, { skipObs: true }); });
+            refreshDock(); syncAll();
+          } else await cargaSacDesdeModulo();
         }
       } else if (sacState && sacState.status === 'error') {
         /* El archivo está en Cargue de datos y Perfil pero no se pudo leer: se refleja el error y se bloquea la generación. */

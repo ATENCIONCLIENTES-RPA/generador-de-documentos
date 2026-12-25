@@ -865,3 +865,40 @@ html[data-theme="dark"] .facPop.fpGrid tfoot tr.tot td{background:#2b3a4e}
 .sugTema .sgRes{display:flex;flex-direction:column;gap:6px}
 .sugTema .tRes{flex-wrap:wrap}.sugTema .tAcc{margin-left:auto}
 .sugTema .sgPie{margin-top:4px;padding-top:8px;border-top:1px solid var(--line)}
+
+/* v72–v73 · barra de formato de la biblioteca: se parte en varias líneas si no cabe (zoom) */
+.tdFmt{flex-wrap:wrap;max-width:100%}
+.tdFmt .unhlB span{position:relative;padding:0 3px;font:700 12px Arial;border:1px dashed #C9A800;border-radius:2px}
+.tdFmt .unhlB span::after{content:"";position:absolute;left:-2px;right:-2px;top:50%;height:1.5px;background:#C8102E;transform:rotate(-18deg)}
+.tdFmt .clrB{position:relative;font-weight:700}.tdFmt .clrB i{position:absolute;right:4px;bottom:2px;font-size:9px;font-style:normal;color:#C8102E}
+.tdFmt s{font:14px Georgia,serif}
+/* v77 · adaptación a portátil / zoom */
+#temaDlg>*{max-height:calc(100vh - 16px);max-width:calc(100vw - 16px);overflow:auto}
+.sugTema{max-width:calc(100vw - 16px)}
+/* v78 · espacio superior para «Parámetros · Peticiones/Reclamos · Para revisar» que el módulo pone encima de esta columna */
+html.ad-embedded .leftCol{padding-top:44px!important}
+/* v78 · cabecera de la vista: solo «Añadir párrafos» y la barra del editor, SIEMPRE en una línea (si no cabe, la barra se desplaza) */
+.pcard.prev>h3.prevBar{flex-wrap:nowrap!important;gap:8px;padding:6px 10px!important;min-height:44px;white-space:nowrap}
+.pcard.prev>h3.prevBar #edN{display:none!important}
+.pcard.prev>h3.prevBar .sugBtn{margin-left:0!important;flex:none}
+.pcard.prev>h3.prevBar .wvTb{flex:1 1 auto!important;min-width:0!important;margin-left:0!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important}
+/* v78 · valores en reclamación en un solo cuadro */
+#cardSumas .recUnico{margin:6px 0 10px;padding:0;border:0;background:none;box-shadow:none}
+#cardSumas .recUnico .recH:empty{display:none}
+#cardSumas .recUnico tfoot .recSaldo td{color:var(--mut);font-weight:600}
+#cardSumas .promSolo{grid-template-columns:minmax(0,260px)}
+.pcard.prev.esperaSel>h3.prevBar{display:none!important}
+/* v78 · barra del editor compacta para que quepa completa junto a «Añadir párrafos» */
+.pcard.prev>h3.prevBar .wvTb{gap:1px;padding:2px 4px}
+.pcard.prev>h3.prevBar .wvTb select{height:28px;padding:0 2px}
+.pcard.prev>h3.prevBar .wvTb .wvTbFont{max-width:92px}
+.pcard.prev>h3.prevBar .wvTb .wvTbSize{width:64px}
+.pcard.prev>h3.prevBar .wvTb button{min-width:25px;padding:0 3px;font-size:14px}
+.pcard.prev>h3.prevBar .wvTb .wvTbAl{padding:0 2px;margin:0 1px}
+.pcard.prev>h3.prevBar .wvTb .wvTbSep{margin:0 2px}
+.pcard.prev>h3.prevBar .wvTb::-webkit-scrollbar{height:4px}
+@media (max-width:1280px){.pcard.prev>h3.prevBar .wvTb .wvTbFont{max-width:74px}.pcard.prev>h3.prevBar .wvTb .wvTbSize{width:54px}.pcard.prev>h3.prevBar .wvTb button{min-width:23px;padding:0 2px}}
+@media (min-width:1101px) and (max-width:1340px){.pcard.prev>h3.prevBar .sugBtn .sgAd{display:none}.pcard.prev>h3.prevBar .sugBtn{padding-left:8px;padding-right:9px}.pcard.prev>h3.prevBar{padding-left:8px!important;padding-right:8px!important;gap:6px}}
+@media (min-width:1101px) and (max-width:1250px){.pcard.prev>h3.prevBar .wvTb .wvTbFont{max-width:60px}.pcard.prev>h3.prevBar .wvTb .wvTbSize{width:46px}.pcard.prev>h3.prevBar .wvTb button{min-width:21px;padding:0 1px;font-size:13.5px}.pcard.prev>h3.prevBar .wvTb .wvTbAl,.pcard.prev>h3.prevBar .wvTb .wvTbSep{margin:0}}
+@media (min-width:1101px) and (max-width:1230px){.pcard.prev>h3.prevBar .wvTb .wvTbFont{max-width:52px}.pcard.prev>h3.prevBar .wvTb .wvTbSize{width:42px}.pcard.prev>h3.prevBar .wvTb button{min-width:20px}}
+@media (min-width:1101px) and (max-width:1230px){.pcard.prev>h3.prevBar .sugBtn{font-size:0;gap:0;padding:0 9px}.pcard.prev>h3.prevBar .sugBtn .sgIc{font-size:15px}.pcard.prev>h3.prevBar .sugBtn .sgIc::after{content:" ¶";font-weight:800}.pcard.prev>h3.prevBar .sugBtn .sgN{font-size:10.5px;margin-left:4px}}

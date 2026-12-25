@@ -521,3 +521,5 @@ html.ad-embedded .recover-banner{margin-top:14px;}
 .dd-txt{display:flex;flex-direction:column;min-width:0;line-height:1.3;}
 .dd-txt b{font-size:11.5px;font-weight:750;color:var(--texto);}
 .dd-txt small{font-size:10px;color:var(--texto-suave);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+/* v72: sin barra inferior fija */
+.main{padding-bottom:32px}

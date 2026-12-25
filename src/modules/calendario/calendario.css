@@ -843,3 +843,23 @@ html[data-theme="dark"] #mCal .sgN{color:#11151D}
 }
 /* barra de avance: color según la fase (verde, naranja día 15, violeta correspondencia) */
 #mCal .cTrack i{background:var(--zf)!important;background-size:auto!important}
+/* v72 · ficha del radicado, hora y pendientes en el seguimiento */
+#mCal .sRecRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
+#mCal .sHora{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--c-tx2);white-space:nowrap;text-transform:none;letter-spacing:0;font-weight:600}
+#mCal .sHora svg{width:13px;height:13px;color:var(--c-blue)}
+#mCal .sHora input:disabled{opacity:.45}
+#mCal #sFicha .sFichaIn{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;padding:9px 10px;border-radius:12px;background:var(--c-soft);border:1px solid var(--c-line);animation:calFade .2s ease both}
+#mCal #sFicha .sfN{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:12px;background:var(--g-blue);color:#fff;line-height:1}
+#mCal #sFicha .sfN b{font-size:19px}#mCal #sFicha .sfN small{font-size:9px;opacity:.85}
+#mCal #sFicha .cz-d15 .sfN{background:linear-gradient(180deg,#F97316,#EA580C)}
+#mCal #sFicha .cz-corr .sfN{background:linear-gradient(180deg,#8B5CF6,#6D28D9)}
+#mCal #sFicha .cz-venc .sfN{background:linear-gradient(180deg,#E11D48,#B4121F)}
+#mCal #sFicha dl{flex:1;min-width:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:4px 10px}
+#mCal #sFicha dt{font-size:9.5px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--c-tx3,var(--c-tx2))}
+#mCal #sFicha dd{margin:0;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mCal #sFicha .sfSync{flex-basis:100%;display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:#15803D}
+#mCal #sFicha .sfSync svg{width:12px;height:12px}
+#mCal #sFicha .sfSync.no{color:var(--c-tx2)}
+#mCal .chips.auto:empty{display:none}
+#mCal .chips.auto button{border-style:dashed;border-color:#F59E0B;background:rgba(245,158,11,.1);color:#B45309}
+#mCal .segL .pd{color:#B45309}

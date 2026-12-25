@@ -10,6 +10,42 @@ export const EVENTO_CAMBIO = 'ad-seg-cambio';
 export interface Repo { getItem(k: string): string | null; setItem(k: string, v: string): unknown }
 export interface Seguimiento {
   id: string; rad: string; desde: string; tipo?: string; nota?: string; recordar?: string; cuenta?: string; notaId?: string; creado?: number; mod?: number;
+  /* v72: hora del recordatorio (HH:MM), otros pendientes, aviso ya mostrado y aplazamiento */
+  hora?: string; pend?: string; avisado?: string; pospuesto?: number;
+}
+/* v72 · ficha del radicado publicada por el Cuadro de Mando (para autocompletar y sincronizar) */
+export interface RadInfo {
+  rad: string; desde: string; dia?: number | null; cuenta?: string; solicitante?: string; gestor?: string; tramites?: string; medio?: string;
+  procesos?: Array<{ n: string; t?: string; rev?: string }>; pendientes?: string[]; nota?: string;
+}
+export const IDX_EVENTO = 'ad-rad-index';
+export const HORA_DEF = '08:00';
+const soloDig = (v: unknown): string => String(v == null ? '' : v).replace(/\D/g, '');
+function indice(): Record<string, RadInfo> | null {
+  for (const w of [window, window.parent, window.top]) {
+    try { const ix = w && (w as any).__adRadIndex; if (ix && ix.m) return ix.m as Record<string, RadInfo>; } catch { /* otro origen */ }
+  }
+  return null;
+}
+export const hayIndice = (): boolean => !!indice();
+export function buscarRad(rad: unknown): RadInfo | null {
+  const k = soloDig(rad); if (k.length < 6) return null; const m = indice(); return (m && m[k]) || null;
+}
+export function sugerirRad(pref: unknown, max = 6): RadInfo[] {
+  const k = soloDig(pref); const m = indice(); if (!m || k.length < 4) return [];
+  const out: RadInfo[] = []; for (const r in m) { if (r.startsWith(k)) { out.push(m[r]); if (out.length >= max) break; } }
+  return out;
+}
+/* motivo visible: la nota escrita (o el tipo, en seguimientos creados antes de la v72) */
+export const motivo = (s: Seguimiento): string => (s.nota || '').trim() || (s.tipo && s.tipo !== 'otro' ? tipoLb(s.tipo) : 'Seguimiento');
+export const claveAviso = (s: Seguimiento): string => (s.recordar || '') + ' ' + (s.hora || HORA_DEF);
+export function momentoAviso(s: Seguimiento): number {
+  if (!s.recordar || !okK(s.recordar)) return Infinity;
+  const [h, mi] = String(s.hora || HORA_DEF).split(':').map(Number); const d = D(s.recordar); d.setHours(h || 0, mi || 0, 0, 0); return d.getTime();
+}
+/* recordatorios que ya deben mostrarse */
+export function avisosPendientes(segs: Seguimiento[], ahora = Date.now()): Seguimiento[] {
+  return segs.filter(s => s.recordar && ahora >= momentoAviso(s) && s.avisado !== claveAviso(s) && !(s.pospuesto && ahora < s.pospuesto));
 }
 export interface InfoRad { n: number; fase: string; texto: string; d10: string; d15: string; d16: string; d20: string; restan: number; pasados: number }
 
@@ -87,14 +123,17 @@ export function guardarSeguimiento(repo: Repo, dueno: string, dato: Partial<Segu
   const notas = cargar<any>(repo, NOTAS_KEY, dueno);
   let s = (dato.id && segs.find(x => x.id === dato.id)) || segs.find(x => x.rad && x.rad === dato.rad && x.desde === dato.desde) || null;
   if (!s) { s = { id: uid(), rad: '', desde: dato.desde, creado: Date.now() }; segs.push(s); }
-  Object.assign(s, { rad: String(dato.rad || '').trim(), desde: dato.desde, tipo: dato.tipo || 'otro', nota: String(dato.nota || '').trim(),
-    recordar: okK(dato.recordar) ? dato.recordar : '', cuenta: dato.cuenta || s.cuenta || '', mod: Date.now() });
+  const antes = claveAviso(s);
+  Object.assign(s, { rad: String(dato.rad || '').trim(), desde: dato.desde, tipo: dato.tipo || s.tipo || '', nota: String(dato.nota || '').trim(),
+    recordar: okK(dato.recordar) ? dato.recordar : '', hora: /^\d{2}:\d{2}$/.test(String(dato.hora || '')) ? dato.hora : (s.hora || HORA_DEF),
+    pend: dato.pend !== undefined ? String(dato.pend || '').trim() : (s.pend || ''), cuenta: dato.cuenta || s.cuenta || '', mod: Date.now() });
+  if (claveAviso(s) !== antes) { s.avisado = ''; s.pospuesto = 0; }
   /* nota vinculada en el calendario */
   let nt = s.notaId ? notas.find((x: any) => x.id === s!.notaId) : null;
   if (s.recordar) {
-    const titulo = tipoLb(s.tipo) + (s.rad ? ' · ' + s.rad : '');
+    const titulo = 'Seguimiento' + (s.rad ? ' · ' + s.rad : '') + (s.hora ? ' · ' + s.hora : '');
     if (!nt) { nt = { id: uid(), creado: Date.now(), tipo: 'nota' }; notas.push(nt); s.notaId = nt.id; }
-    Object.assign(nt, { titulo, fecha: s.recordar, rad: s.rad, desc: s.nota || '', segId: s.id, ini: null, fin: null, mod: Date.now() });
+    Object.assign(nt, { titulo, fecha: s.recordar, rad: s.rad, desc: [s.nota || '', s.pend ? 'Pendiente: ' + s.pend : ''].filter(Boolean).join('\n'), segId: s.id, ini: null, fin: null, mod: Date.now() });
   } else if (nt) { notas.splice(notas.indexOf(nt), 1); s.notaId = ''; }
   guardar(repo, NOTAS_KEY, dueno, notas); guardar(repo, SEG_KEY, dueno, segs); avisaCambio();
   return s;
@@ -117,4 +156,18 @@ export function sugerenciasRecordar(desde: string): Array<{ k: string; lb: strin
   if (d13 > h) out.push({ k: d13, lb: '2 días antes de vencer' });
   if (d15 >= h) out.push({ k: d15, lb: 'Día de vencimiento' });
   return out.filter((x, i, a) => a.findIndex(y => y.k === x.k) === i);
+}
+
+/* v72 · cambios puntuales (aviso mostrado, aplazar, sincronizar fecha) sin tocar la nota */
+export function actualizarSeg(repo: Repo, dueno: string, id: string, patch: Partial<Seguimiento>): Seguimiento | null {
+  const segs = cargar<Seguimiento>(repo, SEG_KEY, dueno); const s = segs.find(x => x.id === id); if (!s) return null;
+  Object.assign(s, patch, { mod: Date.now() }); guardar(repo, SEG_KEY, dueno, segs); avisaCambio(); return s;
+}
+/* Sincroniza los seguimientos con el Cuadro de Mando: si la fecha de llegada del radicado cambió, se corrige. */
+export function sincronizar(repo: Repo, dueno: string): number {
+  const m = indice(); if (!m) return 0;
+  const segs = cargar<Seguimiento>(repo, SEG_KEY, dueno); let n = 0;
+  segs.forEach(s => { const r = s.rad && m[soloDig(s.rad)]; if (r && r.desde && r.desde !== s.desde) { s.desde = r.desde; if (!s.cuenta && r.cuenta) s.cuenta = r.cuenta; n++; } });
+  if (n) { guardar(repo, SEG_KEY, dueno, segs); avisaCambio(); }
+  return n;
 }

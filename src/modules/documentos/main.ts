@@ -2002,3 +2002,7 @@ function formatoTitulo(v){
     }
   });
 })();
+
+
+/* v79 · la fila «Parámetros · Peticiones/Reclamos · Para revisar» se oculta al desplazarse o al abrir el detalle de una factura en Reclamos */
+window.addEventListener('message',(e:MessageEvent)=>{ const d:any=e.data; if(d&&d.tipo==='ad-rec-barra') document.documentElement.classList.toggle('rec-barra-oculta',!!d.oculto); });

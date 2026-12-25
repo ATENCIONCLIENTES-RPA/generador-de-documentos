@@ -1374,3 +1374,22 @@ html[data-theme="dark"] .pl-sec{background:#161C26}
 .cv-pet-wrap{position:fixed;inset:0;z-index:9500;background:var(--fondo,#F8FAFC)}
 .cv-pet-wrap iframe{display:block;width:100%;height:100%;border:0}
 body.cv-pet-on{overflow:hidden}
+/* v77 · adaptación a portátil / zoom: la cabecera y los datos del solicitante bajan de línea en vez de salirse */
+@media (max-width:1280px){
+  .app-header{flex-wrap:wrap;row-gap:8px}
+  #panelSolicitante .field-row{flex-wrap:wrap;overflow:visible;row-gap:8px}
+  #panelSolicitante .field-row>.field{flex:1 1 170px;min-width:150px}
+}
+/* v78 · Reclamos: «Parámetros», Peticiones/Reclamos y «Para revisar» van juntos a la izquierda, encima de la columna de
+   parámetros, sin ocupar una fila propia: la vista de la respuesta sube y gana espacio vertical. */
+html[data-gen-mode="reclamo"] .modo-gen-wrap{display:flex!important;justify-content:flex-start;align-items:center;gap:10px;height:0;min-height:0!important;padding-top:0!important;overflow:visible;position:relative;z-index:6}
+html[data-gen-mode="reclamo"] .modo-gen-wrap>*{transform:translateY(26px)}
+html[data-gen-mode="reclamo"] .gen-param-title{margin-left:0!important;font-size:17px}
+html[data-gen-mode="reclamo"] .modo-gen{padding:3px;gap:2px}
+html[data-gen-mode="reclamo"] .modo-gen button{padding:5px 13px!important;font-size:12.5px!important}
+html[data-gen-mode="reclamo"] .rev-bar-btn{padding:5px 10px;font-size:12px}
+@media (max-width:1343px){html[data-gen-mode="reclamo"] .rev-bar-btn span:not(.rbi){display:none}}
+
+/* v79 · la fila superpuesta se oculta con el desplazamiento y con el detalle de factura abierto */
+html[data-gen-mode="reclamo"] .modo-gen-wrap>*{transition:opacity .18s ease,transform .18s ease,visibility .18s}
+html[data-gen-mode="reclamo"].rec-barra-oculta .modo-gen-wrap>*{opacity:0;visibility:hidden;pointer-events:none;transform:translateY(6px)}
