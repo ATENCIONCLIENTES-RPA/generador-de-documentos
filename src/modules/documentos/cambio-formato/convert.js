@@ -95,6 +95,7 @@ function extraeSalida(T,iniCuerpo){
 /* Radicados de entrada: conserva TODOS los que traiga la carta, vengan en un mismo renglón
    («20260320059355 y 20260320056887 del 5 de noviembre de 2026»), separados por comas o
    uno por línea. La fecha se toma del renglón o del más cercano que la traiga. */
+const FECHA_PROPIA=/^[^\d]{0,40}?(\d{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+de(?:l)?\s+\d{4})?)/i;
 function extraeRadicados(T,desde,hasta){
   const out=[];
   const add=(r,f)=>{ r=String(r||'').replace(/\D/g,''); if(!/^\d{10,16}$/.test(r)) return;
@@ -107,7 +108,11 @@ function extraeRadicados(T,desde,hasta){
     if(!/radicad/i.test(t)) continue;
     let f=fechaEn(t);
     if(!f) for(let j=i+1;j<Math.min(zona.length,i+4);j++){ f=fechaEn(zona[j]); if(f) break; }
-    (t.match(/\b\d{12,16}\b/g)||[]).forEach(n=>add(n,f));
+    /* v81 · cada radicado conserva la fecha que el documento le pone a continuación (aunque no traiga el año);
+       solo si no tiene una propia se usa la fecha general del renglón */
+    { const ns=[...t.matchAll(/\b\d{12,16}\b/g)];
+      ns.forEach((mm,k)=>{ const fin=k+1<ns.length?ns[k+1].index:t.length; const tramo=t.slice(mm.index+mm[0].length,fin);
+        const mf=FECHA_PROPIA.exec(tramo); add(mm[0], mf?mf[1].replace(/\s+/g,' ').trim():f); }); }
     /* Renglones siguientes con uno o varios radicados (y opcionalmente su fecha). */
     for(let j=i+1;j<Math.min(zona.length,i+7);j++){
       const u=String(zona[j]||'').trim(); if(!u) continue;

@@ -28,7 +28,23 @@ function ordenaNombre(nombre,ced){
 }
 const MESES_ES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const fechaEsISO=t=>{ const m=/(\d{1,2})\s+de\s+([a-záéíóúñ]+)\s+de\s+(\d{4})/i.exec(String(t||'')); if(!m) return ''; const i=MESES_ES.indexOf(sinTodo(m[2])); return i<0?'':m[3]+'-'+String(i+1).padStart(2,'0')+'-'+m[1].padStart(2,'0'); };
-const serialISO=n=>{ n=+n; return n>0?new Date(Date.UTC(1899,11,30)+n*86400000).toISOString().slice(0,10):''; };
+/* v81 · la fecha del SAC puede llegar como número de serie de Excel, como fecha (Date), en milisegundos o como texto
+   (dd/mm/aaaa, aaaa-mm-dd…): nunca debe romper la lectura de la carta («Invalid time value»). */
+const isoDe=d=>{ if(!(d instanceof Date)||!isFinite(d.getTime())) return ''; const y=d.getFullYear(); if(y<1900||y>2200) return ''; return y+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+const serialISO=n=>{
+  try{
+    if(n==null||n==='') return '';
+    if(n instanceof Date) return isoDe(n);
+    if(typeof n==='string'){ const t=n.trim(); let m;
+      if((m=/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/.exec(t))) return isoDe(new Date(+m[3],+m[2]-1,+m[1]));
+      if((m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t))) return isoDe(new Date(+m[1],+m[2]-1,+m[3]));
+      if(!/^\d+(\.\d+)?$/.test(t)) return '';
+    }
+    const x=+n; if(!isFinite(x)||x<=0) return '';
+    if(x<200000){ const d=new Date(Date.UTC(1899,11,30)+Math.floor(x)*86400000); return isFinite(d.getTime())?d.toISOString().slice(0,10):''; }   // serie de Excel
+    return isoDe(new Date(x));   // milisegundos
+  }catch(e){ return ''; }
+};
 const fechaBonita=iso=>{ const [y,m,d]=iso.split('-'); return (+d)+' de '+MESES_ES[+m-1]+' de '+y; };
 
 export { PART_NOM, fechaBonita, fechaEsISO, ordenaNombre, serialISO, sinTodo, titulo };

@@ -28,6 +28,18 @@ function cleanTbl(code, rid) {
 }
 const cleanHdr = (code) => FORMAT_HEADERS['FPSAC' + code].hdr;
 
+/* v83 · plantillas de terminación de contrato, suspensión, daños en electrodomésticos y cambio de uso:
+   envío por correo electrónico → FPSAC069; envío por correo físico → FPSAC058. Solo cambia el encabezado. */
+const sinTildes = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function esGrupoCitacion(name) { return /terminacion\s+(de(l)?\s+)?contrato|suspension|dan(o|os)\b.*electro|electrodomestic|cambio\s+de\s+uso/.test(sinTildes(name)); }
+export function envioFisico(doc, name) {
+  if (/fisic/.test(sinTildes(name))) return true;
+  if (/correo/.test(sinTildes(name))) return false;
+  const body = doc.getElementsByTagNameNS(W, 'body')[0]; let s = '';
+  if (body) Array.from(body.childNodes).forEach((n) => { if (n.nodeType === 1) { const t = txt(n); if (!(n.localName === 'tbl' && isFormat(t))) s += t + '\n'; } });
+  return /citaci[oó]n\s*para\s*notificaci[oó]n\s*personal/i.test(s);
+}
+
 /** Devuelve 'decision' | 'comunicacion'. */
 export function formatKind(doc, name) {
   const body = doc.getElementsByTagNameNS(W, 'body')[0];
@@ -48,8 +60,10 @@ export async function applyFormatHeaders(ZIP, blob, name) {
   if (!docF || !relF || !ctF) return { blob, info: null };
   const doc = P(await docF.async('string')), rels = P(await relF.async('string')), ct = P(await ctF.async('string'));
   if ([doc, rels, ct].some((d) => d.getElementsByTagName('parsererror').length)) return { blob, info: null };
-  const kind = formatKind(doc, name);
-  const target = (code) => (kind === 'comunicacion' ? '064' : (code === '058' ? '058' : ''));
+  const grupo = esGrupoCitacion(name);
+  const codGrupo = grupo ? (envioFisico(doc, name) ? '058' : '069') : '';
+  const kind = grupo ? (codGrupo === '058' ? 'citacion-fisico' : 'citacion-correo') : formatKind(doc, name);
+  const target = (code) => (grupo ? codGrupo : kind === 'comunicacion' ? '064' : (code === '058' ? '058' : ''));
   const info = { kind, inline: 0, headers: 0, added: false };
   const relEls = () => Array.from(rels.getElementsByTagNameNS(PR, 'Relationship'));
   const usedIds = new Set(relEls().map((r) => r.getAttribute('Id')));
@@ -87,7 +101,7 @@ export async function applyFormatHeaders(ZIP, blob, name) {
 
   // 3) Sin encabezado de formato: se agrega el oficial
   if (!found) {
-    const code = kind === 'comunicacion' ? '064' : '058';
+    const code = grupo ? codGrupo : kind === 'comunicacion' ? '064' : '058';
     const fname = 'header_fpsac' + code + '.xml';
     zip.file('word/' + fname, cleanHdr(code));
     zip.file('word/_rels/' + fname + '.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' + PR + '"><Relationship Id="rId1" Type="' + RT + '/image" Target="' + ensureMedia(code) + '"/></Relationships>');
